@@ -1868,7 +1868,7 @@ export default function TestPage({
       const classicalPyCode = generateClassicalHpcPythonCode(
         effectiveSector,
         effectiveScenarioId,
-        'HPC / Classical Optimization Engine',
+        selectedScenario?.modelCode || 'HPC / Classical Optimization Engine', // <-- CORRETTO
         sourceCsv1,
         sourceCsv2,
         effectiveStrategy,
@@ -2815,7 +2815,7 @@ ${ui.quantumFooterHint}`;
         fonteDati={isDemoActive ? 'demo' : 'utente'}
         qasmCode={finalQasm || (selectedScenario?.type === 'classical' ? '' : generateQiskitCode(assetSector || selectedSector || 'Finanza e Mercati', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente'))}
         pythonCode={finalPython || (selectedScenario?.type === 'classical' 
-        ? generateClassicalHpcPythonCode(assetSector || selectedSector || 'Finanza e Mercati', selectedScenario?.name || selectedScenario?.id || 'Scenario Classico', selectedScenario?.id || 'HPC-Model', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedStrategy || 'Prudente', uploadedFile1Name, uploadedFile2Name, isDemoActive)
+        ? generateClassicalHpcPythonCode(assetSector || selectedSector || 'Finanza e Mercati', selectedScenario?.name || selectedScenario?.id || 'Scenario Classico', selectedScenario?.modelCode || selectedScenario?.id || 'HPC-Model', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedStrategy || 'Prudente', uploadedFile1Name, uploadedFile2Name, isDemoActive)
         : generateQiskitPythonCode(assetSector || selectedSector || 'Finanza e Mercati', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente', uploadedFile1Name, uploadedFile2Name, isDemoActive, selectedScenario?.modelCode || ''))}
         jsonCode={finalJson || JSON.stringify({
           settore: assetSector || selectedSector || 'Finanza e Mercati',
