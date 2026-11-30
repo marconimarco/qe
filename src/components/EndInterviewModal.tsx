@@ -4,6 +4,7 @@ import { X, ExternalLink, Activity, Cpu, Play, CheckCircle2, Server, FileText, D
 import { CodeBlockWithCopy, IstogrammaQuantisticoUniversale, IbmQuantumComposerMockup } from './TestPage';
 import { useTranslation } from '../lib/TranslationContext';
 import { getAgentUi } from '../lib/agentAiTranslations';
+import { ClassicalExecutionResult } from '../engines/classicalExecutionEngine';
 
 interface EndInterviewModalProps {
   isOpen: boolean;
@@ -19,6 +20,7 @@ interface EndInterviewModalProps {
   sector: string;
   scenarioType?: 'quantum' | 'classical';
   fonteDati?: 'utente' | 'demo';
+  classicalResult?: ClassicalExecutionResult | null;
   onSendToIBM: () => void;
 }
 
@@ -184,7 +186,7 @@ const INTERVIEW_MODAL_COPY: Record<string, {
 };
 
 export default function EndInterviewModal({
-  isOpen, onClose, qasmCode, pythonCode, jsonCode, interviewText = '', onDownloadInterview, theta, phi, targetAlgoritmo, sector, scenarioType = 'quantum', fonteDati = 'utente', onSendToIBM
+  isOpen, onClose, qasmCode, pythonCode, jsonCode, interviewText = '', onDownloadInterview, theta, phi, targetAlgoritmo, sector, scenarioType = 'quantum', fonteDati = 'utente', classicalResult = null, onSendToIBM
 }: EndInterviewModalProps) {
   const { language } = useTranslation();
   const ui = getAgentUi(language);
@@ -468,6 +470,64 @@ export default function EndInterviewModal({
                       </p>
                     </div>
                   </div>
+
+                  {classicalResult && (
+                    <div className="p-4 bg-slate-900/80 border border-emerald-500/35 rounded-xl flex flex-col gap-3 shadow-lg">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+                        <div className="flex items-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                          <h4 className="font-mono text-xs font-bold text-emerald-300 uppercase tracking-wider">
+                            {language === 'it' ? 'Risultato Reale del Calcolo Classico' : 'Computed Classical Calculation Result'}
+                          </h4>
+                        </div>
+                        <span className="text-[10px] font-mono text-slate-400">
+                          {classicalResult.engineName}
+                        </span>
+                      </div>
+
+                      <p className="text-sm text-slate-100 leading-relaxed font-sans bg-emerald-950/25 border border-emerald-500/20 rounded-lg p-3">
+                        {classicalResult.plainExplanation}
+                      </p>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        {classicalResult.kpis.map((kpi, idx) => (
+                          <div key={idx} className="p-2.5 bg-slate-950/80 border border-white/10 rounded-lg">
+                            <span className="text-[10px] font-mono text-slate-400 uppercase block">{kpi.label}</span>
+                            <span className="text-sm font-mono font-bold text-emerald-300 mt-0.5 block">{kpi.value}</span>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="max-h-[220px] overflow-y-auto rounded-lg border border-white/10 bg-slate-950/90">
+                        <table className="w-full text-left font-mono text-xs">
+                          <thead className="bg-slate-900 text-[10px] text-slate-400 uppercase sticky top-0">
+                            <tr>
+                              <th className="px-3 py-2">{language === 'it' ? 'Elemento' : 'Item'}</th>
+                              <th className="px-3 py-2">{language === 'it' ? 'Metrica' : 'Metric'}</th>
+                              <th className="px-3 py-2">{language === 'it' ? 'Valore Calcolato' : 'Computed Value'}</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-white/5">
+                            {classicalResult.rows.map((row, rIdx) => (
+                              <tr key={`${row.id}-${rIdx}`} className="hover:bg-white/5">
+                                <td className="px-3 py-2 text-slate-200 font-semibold">{row.label}</td>
+                                <td className="px-3 py-2 text-slate-400">{row.metricLabel}</td>
+                                <td className={`px-3 py-2 font-bold ${
+                                  row.status === 'optimal'
+                                    ? 'text-emerald-300'
+                                    : row.status === 'attention'
+                                      ? 'text-amber-300'
+                                      : 'text-slate-300'
+                                }`}>
+                                  {row.metricValue}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

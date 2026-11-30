@@ -12,6 +12,7 @@ import aiStudioPrompt from '../promptText.txt?raw';
 import { getStoredApiKey } from '../services/apiKeyService';
 import { getDemoCsvBySector } from "../engines/demoCsv";
 import { generateQiskitCode, generateQiskitPythonCode, generateClassicalHpcPythonCode, parseCsv1Deterministic, parseCsv2MatrixDeterministic, classifyUploadedCsv, validaMatriceFile2, MAX_QUANTUM_QUBITS } from "../engines/codeGenerators";
+import { executeClassicalCalculation, formatClassicalResultForChat, ClassicalExecutionResult } from "../engines/classicalExecutionEngine";
 import { getTaxonomicSector, purgeParasiticStrings, getScenarioEntanglementProfile } from "../engines/taxonomicEngine";
 import { 
   CurrentUserSession, 
@@ -483,6 +484,7 @@ export default function TestPage({
   const [finalQasm, setFinalQasm] = useState("");
   const [finalPython, setFinalPython] = useState("");
   const [finalJson, setFinalJson] = useState("");
+  const [classicalResult, setClassicalResult] = useState<ClassicalExecutionResult | null>(null);
   const [selectedVincolo, setSelectedVincolo] = useState<'blocco_rigido' | 'legame_morbido' | 'nessun_vincolo'>('blocco_rigido');
 
   // Live listener for real-time permission revocation
@@ -844,6 +846,18 @@ export default function TestPage({
         lines.push(`  - ${ui.modalHpcTargetLabel}: ${ui.modalHpcTargetVal} (${ui.modalHpcTargetSub})`);
         lines.push(`  - ${ui.modalHpcMathLabel}: NumPy / SciPy / ML (${ui.modalHpcMathSub})`);
         lines.push(`  - ${ui.modalHpcNoiseLabel}: ${ui.modalHpcNoiseVal} (${ui.modalHpcNoiseSub})`);
+        if (classicalResult) {
+          lines.push('');
+          lines.push('[1B] Risultato Calcolato in Tempo Reale');
+          lines.push(`  - Motore: ${classicalResult.engineName}`);
+          lines.push(`  - Sintesi: ${classicalResult.plainExplanation}`);
+          classicalResult.kpis.forEach(k => {
+            lines.push(`  - ${k.label}: ${k.value}`);
+          });
+          classicalResult.rows.forEach(r => {
+            lines.push(`    * ${r.label}: ${r.metricValue}`);
+          });
+        }
         lines.push('');
         lines.push(`[2] ${ui.modalHpcSummaryTitle}`);
         lines.push(`  ${ui.modalHpcSummaryBody}`);
@@ -1881,6 +1895,17 @@ export default function TestPage({
       setTheta(0);
       setPhi(0);
 
+      const execRes = executeClassicalCalculation({
+        csv1: sourceCsv1,
+        csv2: sourceCsv2,
+        modelCode: selectedScenario?.modelCode || 'HPC Pipeline',
+        strategy: effectiveStrategy,
+        sectorName: taxSector.name,
+        scenarioName: localizedScenarioName,
+        language,
+      });
+      setClassicalResult(execRes);
+
       const jsonObj = {
         settore: taxSector.name,
         scenario: localizedScenarioName,
@@ -1889,7 +1914,13 @@ export default function TestPage({
         strategia: effectiveStrategy,
         entanglement: "nessuno (calcolo convenzionale classico)",
         calcolo_quantistico: false,
-        predisposizione_grafico: false
+        predisposizione_grafico: false,
+        risultato_calcolato: {
+          motore: execRes.engineName,
+          sintesi: execRes.plainExplanation,
+          indicatori: execRes.kpis,
+          valori: execRes.rows.slice(0, 50),
+        }
       };
 
       const jsonString = JSON.stringify(jsonObj, null, 2);
@@ -1897,12 +1928,14 @@ export default function TestPage({
       pendingAutoDownloadRef.current = true;
       setShowEndModal(true);
 
-      return ui.classicalDoneSummary(
-        taxSector.name,
-        localizedScenarioName,
-        selectedScenario?.modelCode || 'HPC Pipeline',
-        effectiveStrategy
-      );
+      return formatClassicalResultForChat({
+        result: execRes,
+        sectorName: taxSector.name,
+        scenarioName: localizedScenarioName,
+        modelCode: selectedScenario?.modelCode || 'HPC Pipeline',
+        strategy: effectiveStrategy,
+        language,
+      });
     }
 
     const qasmOut = generateQiskitCode(effectiveSector, sourceCsv1, sourceCsv2, vincolo, effectiveStrategy);
@@ -1918,6 +1951,7 @@ export default function TestPage({
       isDemoActive,
       selectedScenario?.modelCode || '' // <-- AGGIUNGI QUESTO
     );
+    setClassicalResult(null);
     setFinalQasm(qasmOut);
     setFinalPython(pythonSnippet);
 
@@ -2027,6 +2061,7 @@ ${ui.quantumFooterHint}`;
     setFinalQasm('');
     setFinalPython('');
     setFinalJson('');
+    setClassicalResult(null);
     setShowEndModal(false);
   };
 
@@ -2813,6 +2848,7 @@ ${ui.quantumFooterHint}`;
         onClose={() => setShowEndModal(false)}
         scenarioType={selectedScenario?.type || (selectedInfra === 'classical' ? 'classical' : 'quantum')}
         fonteDati={isDemoActive ? 'demo' : 'utente'}
+        classicalResult={classicalResult}
         qasmCode={finalQasm || (selectedScenario?.type === 'classical' ? '' : generateQiskitCode(assetSector || selectedSector || 'Finanza e Mercati', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente'))}
         pythonCode={finalPython || (selectedScenario?.type === 'classical' 
         ? generateClassicalHpcPythonCode(assetSector || selectedSector || 'Finanza e Mercati', selectedScenario?.name || selectedScenario?.id || 'Scenario Classico', selectedScenario?.modelCode || selectedScenario?.id || 'HPC-Model', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedStrategy || 'Prudente', uploadedFile1Name, uploadedFile2Name, isDemoActive)
