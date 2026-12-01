@@ -295,8 +295,7 @@ const SECTOR_DATA: Record<string, { icon: string; scenarios: SectorScenario[] }>
     scenarios: [
       { id: "fin-q-1", name: "Hedging Multilivello Cross-Asset (Ottimizzazione Combinatoria)", type: "quantum", modelCode: "Qiskit_QUBO", focus: "Ottimizzazione", description: "Ottimizzazione combinatoria su derivati e copertura swap cross-asset" },
       { id: "fin-q-2", name: "Ottimizzazione Portafoglio con Vincoli di Cardinalità (QUBO)", type: "quantum", modelCode: "Qiskit_QUBO", focus: "Ottimizzazione", description: "Risoluzione combinatoria per ribilanciamento pesi ed esclusione titoli" },
-      { id: "fin-q-3", name: "Allocazione Capitali per Requisiti Solvibilità (Basel IV)", type: "quantum", modelCode: "Qiskit_QAE", focus: "Stima Rischio", description: "Calcolo deterministico requisiti di capitale e buffer di riserva" },
-      { id: "fin-q-4", name: "Arbitraggio di Volatilità su Opzioni Index-Linked", type: "quantum", modelCode: "Qiskit_AngleOpt", focus: "Arbitraggio", description: "Mappatura su piano angolare dei delta di volatilità implicita" },
+      { id: "fin-q-3", name: "Allocazione Capitali per Requisiti Solvibilità (Basel IV)", type: "quantum", modelCode: "Qiskit_BaselIV", focus: "Stima Rischio", description: "Calcolo deterministico requisiti di capitale e buffer di riserva" },      { id: "fin-q-4", name: "Arbitraggio di Volatilità su Opzioni Index-Linked", type: "quantum", modelCode: "Qiskit_AngleOpt", focus: "Arbitraggio", description: "Mappatura su piano angolare dei delta di volatilità implicita" },
       { id: "fin-q-5", name: "Ottimizzazione Portafoglio Socialmente Responsabile (ESG)", type: "quantum", modelCode: "Qiskit_QAOA", focus: "Sostenibilità", description: "Vincoli multipli di sostenibilità e massimizzazione Sharpe ratio" },
       { id: "fin-q-6", name: "Market Timing Esatto per Liquidazione Asset", type: "quantum", modelCode: "Qiskit_AngleOpt", focus: "Market Timing", description: "Individuazione del momento ottimale di disinvestimento a minimo slippage" },
       { id: "fin-q-7", name: "Selezione Paniere Sintetico per Tracking ETF", type: "quantum", modelCode: "Qiskit_QUBO", focus: "Asset Tracking", description: "Selezione combinatoria di sottoinsiemi di titoli per replicare l'indice" },
@@ -749,7 +748,7 @@ export default function TestPage({
               file1Label,
               file2Label,
               isDemoActive,
-              selectedScenario?.modelCode || '' // <-- AGGIUNTO QUI
+              selectedScenario?.modelCode || '' // <-- AGGIUNTO
             ));
 
       const fallbackThetaRad = (theta * Math.PI) / 180;
@@ -1980,7 +1979,7 @@ export default function TestPage({
       });
     }
 
-    const qasmOut = generateQiskitCode(effectiveSector, sourceCsv1, sourceCsv2, vincolo, effectiveStrategy);
+    const qasmOut = generateQiskitCode(effectiveSector, sourceCsv1, sourceCsv2, vincolo, effectiveStrategy, selectedScenario?.modelCode || '');
     // In TestPage.tsx, cerca la chiamata a generateQiskitPythonCode e aggiungi il parametro finale
     const pythonSnippet = generateQiskitPythonCode(
       effectiveSector,
