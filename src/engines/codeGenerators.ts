@@ -1335,79 +1335,8 @@ export const generateQiskitCode = (
   csv2: string,
   vincolo: string,
   strategy: string,
-  modelCode: string = ""  // <-- AGGIUNGI QUESTO PARAMETRO
+  modelCode: string = ""
 ): string => {
-  const codeUpper = (modelCode || '').toUpperCase();
-
-  // =========================================================================
-  // SELEZIONE DEL MOTORE QUANTISTICO SPECIFICO
-  // =========================================================================
-  if (codeUpper.includes('VQE')) return generaVQECodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('QUBO') || codeUpper.includes('QAOA')) return generaQUBOCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('FOLDING') || codeUpper.includes('PEPTIDE')) return generaFoldingCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('GROVER')) return generaGroverCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('QKD')) return generaQKDCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('MICROGRID')) return generaMicrogridCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('GRIDSTABILITY') || codeUpper.includes('STABILITY')) return generaGridStabilityCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('CATALISI') || codeUpper.includes('CATALYST')) return generaCatalisiCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('DOCKING') || codeUpper.includes('DRUGSCREEN')) return generaDockingCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('POLYMER') || codeUpper.includes('FUELCELL')) return generaTrasportoProtonicoCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('SUPERCONDUCT')) return generaHubbardCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('5G') || codeUpper.includes('NETWORK5G')) return genera5GCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('FREQPLAN')) return generaFrequenzeCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('DDOS')) return generaDDoSCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('NETWORKSLICING')) return generaNetworkSlicingCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('IGRT') || codeUpper.includes('RADIOTERAPIA')) return generaRadioterapiaCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('GWAS')) return generaGWASCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('PHARMACOGEN')) return generaFarmacogenomicaCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('QMRI') || codeUpper.includes('RMN')) return generaImagingRMNCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('BIOMARKERS')) return generaBiomarcatoriCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('MICROBIOME')) return generaMicrobiomaCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('BIOSCAFFOLD')) return generaScaffoldCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('HLA')) return generaHLACodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('ANTIBIOTICS')) return generaAntibioticiCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('SINGLECELL') || codeUpper.includes('scRNA')) return generaScRNACodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('BASEL') || codeUpper.includes('SOLVENCY')) return generaBaselIVCodice(csv1);
-  if (codeUpper.includes('QAE') || codeUpper.includes('MONTECARLO')) return generaMonteCarloCodice(csv1);
-  if (codeUpper.includes('ANGLEOPT') || codeUpper.includes('VOLATILITY')) return generaArbitraggioVolatilitaCodice(csv1);
-  if (codeUpper.includes('MARKETTIMING')) return generaMarketTimingCodice(csv1);
-  if (codeUpper.includes('FOREXHEDGING')) return generaHedgingFXCode(csv1);
-  if (codeUpper.includes('FOREXARBITRAGE')) return generaArbitraggioFXCode(csv1);
-  if (codeUpper.includes('PRICING')) return generaPricingDerivatiCodice(csv1);
-  if (codeUpper.includes('VAR') || codeUpper.includes('VALUEATRISK')) return generaVaRCodice(csv1);
-  if (codeUpper.includes('AML')) return generaAMLCodice(csv1);
-  if (codeUpper.includes('CVA')) return generaCVACodice(csv1);
-  if (codeUpper.includes('QML') || codeUpper.includes('CLUSTERING')) return generaClusteringCodice(csv1);
-  if (codeUpper.includes('CREDITSCORING')) return generaScoringCreditizioCodice(csv1);
-  if (codeUpper.includes('DEFAULT') || codeUpper.includes('SUBPRIME')) return generaDefaultSubprimeCodice(csv1);
-  if (codeUpper.includes('TURNISTICA') || codeUpper.includes('SHIFTSCHEDULING')) return generaSchedulazioneTurniCodice(csv1);
-  if (codeUpper.includes('DRONEROUTING')) return generaRoutingDroniCodice(csv1);
-  if (codeUpper.includes('MULTIMODAL')) return generaIntermodalitaCodice(csv1);
-  if (codeUpper.includes('GATEALLOCATION')) return generaAllocazioneGateCodice(csv1);
-  if (codeUpper.includes('MULTIECHELON') || codeUpper.includes('INVENTORY')) return generaScorteMultiEchelonCodice(csv1);
-  if (codeUpper.includes('SUPPLYRISK')) return generaRischioFornituraCodice(csv1);
-  if (codeUpper.includes('CROSSDOCKING')) return generaCrossDockingCodice(csv1);
-  if (codeUpper.includes('PREVISIONEDOMANDA') || codeUpper.includes('ANTISFRECO')) return generaPrevisioneDomandaCodice(csv1);
-  if (codeUpper.includes('PRICINGDINAMICO') || codeUpper.includes('MARKDOWN')) return generaPricingDinamicoCodice(csv1);
-  if (codeUpper.includes('KNAPSACK') || codeUpper.includes('LAYOUTSCAFFALE')) return generaLayoutScaffaleCodice(csv1);
-  if (codeUpper.includes('QMEANS') || codeUpper.includes('CLUSTERINGCRM')) return generaClusteringCRMCodice(csv1);
-  if (codeUpper.includes('TELEMETRIA') || codeUpper.includes('ROADMAINT')) return generaTelemetriaCodice(csv1);
-  if (codeUpper.includes('INJECTION') || codeUpper.includes('INIEZIONE')) return generaIniezioneCodice(csv1);
-  if (codeUpper.includes('MALWARE')) return generaMalwareCodice(csv1);
-  if (codeUpper.includes('SIEM')) return generaSIEMCodice(csv1);
-  if (codeUpper.includes('PQC')) return generaPQCCodice(csv1);
-  if (codeUpper.includes('BIOMETRIC')) return generaBiometricCodice(csv1);
-  if (codeUpper.includes('RANSOMWARE')) return generaRansomwareCodice(csv1);
-  if (codeUpper.includes('BOTNET')) return generaBotnetCodice(csv1);
-  if (codeUpper.includes('ORSCHEDULE') || codeUpper.includes('TURNISALEOP')) return generaTurniSaleOpCodice(csv1);
-  if (codeUpper.includes('VACCINE') || codeUpper.includes('COLDCHAIN')) return generaVacciniCodice(csv1);
-  if (codeUpper.includes('DIABETES')) return generaDiabeteCodice(csv1);
-  if (codeUpper.includes('VENTILATION')) return generaVentilazioneCodice(csv1);
-  if (codeUpper.includes('TRIAGE')) return generaTriageCodice(csv1);
-
-  // =========================================================================
-  // FALLBACK: VECCHIO CIRCUITO GENERICO (RY+CX/CP)
-  // =========================================================================
   const { risorse, mappaQubit } = parseCsv1Deterministic(csv1);
   const totalInputRows = risorse.length > 0 ? risorse.length : 4;
   const numQubits = Math.min(totalInputRows, MAX_QUANTUM_QUBITS);
@@ -1454,7 +1383,8 @@ export const generateQiskitCode = (
     measureBlocks += `measure q[${i}] -> c[${i}];\n`;
   }
 
-  return `OPENQASM 3.0;\ninclude "stdgates.inc";\n\nqubit[${numQubits}] q;\nbit[${numQubits}] c;\n\n// 1. INIZIALIZZAZIONE STATO DINAMICA (${numQubits} QUBIT)\n${initBlocks.trim()}\n\nbarrier q;\n\n// 2. VINCOLI ED ENTANGLEMENT\n${constraintBlocks}\n\nbarrier q;\n\n// 3. MISURAZIONE FINALE\n${measureBlocks.trim()}`;
+  const modelHeader = modelCode ? `// Modello: ${modelCode}\n` : '';
+  return `OPENQASM 3.0;\ninclude "stdgates.inc";\n${modelHeader}\nqubit[${numQubits}] q;\nbit[${numQubits}] c;\n\n// 1. INIZIALIZZAZIONE STATO DINAMICA (${numQubits} QUBIT)\n${initBlocks.trim()}\n\nbarrier q;\n\n// 2. VINCOLI ED ENTANGLEMENT\n${constraintBlocks}\n\nbarrier q;\n\n// 3. MISURAZIONE FINALE\n${measureBlocks.trim()}`;
 };
 
 export const generateQiskitPythonCode = (

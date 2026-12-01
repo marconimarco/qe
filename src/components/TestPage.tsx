@@ -722,7 +722,8 @@ export default function TestPage({
             effectiveCsv1,
             effectiveCsv2,
             effectiveVincolo,
-            effectiveStrategy
+            effectiveStrategy,
+            selectedScenario?.modelCode || ''
           );
 
       const effectivePython =
@@ -2840,7 +2841,7 @@ ${ui.quantumFooterHint}`;
                     <button
                       onClick={() => {
                         setShowEndModal(false);
-                        const qCode = finalQasm || generateQiskitCode(assetSector || selectedSector || 'Finanza e Mercati', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente');
+                        const qCode = finalQasm || generateQiskitCode(assetSector || selectedSector || 'Finanza e Mercati', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente', selectedScenario?.modelCode || '');
                         if (setSharedQasm) {
                           setSharedQasm(qCode);
                         }
@@ -2894,7 +2895,7 @@ ${ui.quantumFooterHint}`;
         scenarioType={selectedScenario?.type || (selectedInfra === 'classical' ? 'classical' : 'quantum')}
         fonteDati={isDemoActive ? 'demo' : 'utente'}
         classicalResult={classicalResult}
-        qasmCode={finalQasm || (selectedScenario?.type === 'classical' ? '' : generateQiskitCode(assetSector || selectedSector || 'Finanza e Mercati', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente'))}
+        qasmCode={finalQasm || (selectedScenario?.type === 'classical' ? '' : generateQiskitCode(assetSector || selectedSector || 'Finanza e Mercati', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente', selectedScenario?.modelCode || ''))}
         pythonCode={finalPython || (selectedScenario?.type === 'classical' 
         ? generateClassicalHpcPythonCode(assetSector || selectedSector || 'Finanza e Mercati', selectedScenario?.name || selectedScenario?.id || 'Scenario Classico', selectedScenario?.modelCode || selectedScenario?.id || 'HPC-Model', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedStrategy || 'Prudente', uploadedFile1Name, uploadedFile2Name, isDemoActive)
         : generateQiskitPythonCode(assetSector || selectedSector || 'Finanza e Mercati', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente', uploadedFile1Name, uploadedFile2Name, isDemoActive, selectedScenario?.modelCode || ''))}
@@ -2916,7 +2917,7 @@ ${ui.quantumFooterHint}`;
         sector={assetSector || selectedSector || 'Finanza e Mercati'}
         onSendToIBM={() => {
           setShowEndModal(false);
-          const qCode = finalQasm || generateQiskitCode(assetSector || selectedSector || 'Finanza e Mercati', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente');
+          const qCode = finalQasm || generateQiskitCode(assetSector || selectedSector || 'Finanza e Mercati', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente', selectedScenario?.modelCode || '');
           if (setSharedQasm) {
             setSharedQasm(qCode);
           }
