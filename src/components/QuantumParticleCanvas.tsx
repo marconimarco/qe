@@ -28,16 +28,30 @@ export default function QuantumParticleCanvas() {
     if (!ctx) return;
 
     let animationFrameId: number;
-    let width = (canvas.width = window.innerWidth);
-    let height = (canvas.height = window.innerHeight);
+    const parent = canvas.parentElement;
+    const getDimensions = () => ({
+      w: parent?.clientWidth || window.innerWidth,
+      h: parent?.clientHeight || window.innerHeight,
+    });
+    const initial = getDimensions();
+    let width = (canvas.width = initial.w);
+    let height = (canvas.height = initial.h);
 
     const handleResize = () => {
       if (!canvas) return;
-      width = canvas.width = window.innerWidth;
-      height = canvas.height = window.innerHeight;
+      const dims = getDimensions();
+      width = canvas.width = dims.w;
+      height = canvas.height = dims.h;
     };
 
     window.addEventListener('resize', handleResize);
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' && parent
+        ? new ResizeObserver(() => handleResize())
+        : null;
+    if (resizeObserver && parent) {
+      resizeObserver.observe(parent);
+    }
 
     // Color palette inspired by quantum energy levels and atomic shells
     const colors = [
@@ -200,6 +214,7 @@ export default function QuantumParticleCanvas() {
 
     return () => {
       window.removeEventListener('resize', handleResize);
+      resizeObserver?.disconnect();
       cancelAnimationFrame(animationFrameId);
     };
   }, []);

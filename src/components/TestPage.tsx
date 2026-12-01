@@ -1,4 +1,5 @@
 import EndInterviewModal from "./EndInterviewModal";
+import QuantumParticleCanvas from "./QuantumParticleCanvas";
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { 
   ArrowLeft, Send, Terminal, Loader2, Sparkles, Cpu, RotateCcw, 
@@ -2316,6 +2317,15 @@ ${ui.quantumFooterHint}`;
 
       <div className="flex flex-1 min-h-0 overflow-hidden justify-center bg-slate-950/50 w-full px-4 py-2 sm:py-3">
         <div className="w-full max-w-[1170px] mx-auto h-full min-h-0 flex flex-col border border-white/15 rounded-2xl relative bg-slate-950/90 shadow-[0_10px_50px_rgba(0,0,0,0.85)] overflow-hidden">
+          {currentPhase !== '5_done' && (
+            <>
+              <QuantumParticleCanvas />
+              <div className="absolute inset-0 pointer-events-none z-0">
+                <div className="absolute top-[-20%] left-1/2 -translate-x-1/2 w-[620px] h-[420px] bg-quantum-primary/10 blur-[140px] rounded-full" />
+                <div className="absolute bottom-[-15%] right-[-10%] w-[440px] h-[440px] bg-quantum-secondary/10 blur-[130px] rounded-full" />
+              </div>
+            </>
+          )}
           
           {currentPhase === '5_done' && (
           <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 flex flex-col gap-3.5">
@@ -2369,7 +2379,7 @@ ${ui.quantumFooterHint}`;
           <div className={
             currentPhase === '5_done'
               ? 'shrink-0 max-h-[64vh] overflow-y-auto border-t border-white/10 bg-slate-900/90 p-3.5 sm:p-4 flex flex-col gap-2.5'
-              : 'flex-1 min-h-0 overflow-y-auto bg-slate-900/90 p-5 sm:p-8 flex flex-col gap-4'
+              : 'relative z-10 flex-1 min-h-0 overflow-y-auto bg-transparent p-5 sm:p-8 flex flex-col gap-4'
           }>
             
             {currentPhase === '0_cat' && (() => {
