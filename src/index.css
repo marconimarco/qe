@@ -76,3 +76,17 @@
 .login-pulse-border {
   animation: quantum-border-pulse 2.8s ease-in-out infinite;
 }
+
+@keyframes scenario-marquee {
+  0%, 10% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.group:hover .scenario-marquee-track {
+  animation: scenario-marquee 9s linear infinite;
+}
+

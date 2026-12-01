@@ -438,6 +438,47 @@ const SECTOR_DATA: Record<string, { icon: string; scenarios: SectorScenario[] }>
     ]
   }
 };
+
+function HoverScrollDescription({ text }: { text: string }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLSpanElement>(null);
+  const [isOverflowing, setIsOverflowing] = useState(false);
+
+  useEffect(() => {
+    const checkOverflow = () => {
+      if (!containerRef.current || !textRef.current) return;
+      setIsOverflowing(textRef.current.scrollWidth > containerRef.current.clientWidth + 1);
+    };
+
+    checkOverflow();
+    window.addEventListener('resize', checkOverflow);
+    return () => window.removeEventListener('resize', checkOverflow);
+  }, [text]);
+
+  return (
+    <div
+      ref={containerRef}
+      className="relative w-full overflow-hidden text-[10px] text-slate-400 group-hover:text-slate-300 leading-relaxed"
+    >
+      <span
+        ref={textRef}
+        className={`block whitespace-nowrap truncate ${isOverflowing ? 'group-hover:opacity-0' : ''}`}
+      >
+        {text}
+      </span>
+      {isOverflowing && (
+        <div
+          aria-hidden="true"
+          className="hidden group-hover:inline-flex items-center whitespace-nowrap absolute inset-y-0 left-0 scenario-marquee-track"
+        >
+          <span className="pr-10">{text}</span>
+          <span className="pr-10">{text}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function TestPage({ 
   onBack, 
   onOpenIbm, 
@@ -2274,16 +2315,10 @@ ${ui.quantumFooterHint}`;
       </div>
 
       <div className="flex flex-1 min-h-0 overflow-hidden justify-center bg-slate-950/50 w-full px-4 py-2 sm:py-3">
-        <div 
-          style={{ maxWidth: '900px', marginLeft: 'auto', marginRight: 'auto' }}
-          className="w-full max-w-4xl mx-auto h-full min-h-0 flex flex-col border border-white/15 rounded-2xl relative bg-slate-950/90 shadow-[0_10px_50px_rgba(0,0,0,0.85)] overflow-hidden"
-        >
+        <div className="w-full max-w-[1170px] mx-auto h-full min-h-0 flex flex-col border border-white/15 rounded-2xl relative bg-slate-950/90 shadow-[0_10px_50px_rgba(0,0,0,0.85)] overflow-hidden">
           
-          <div className={
-            currentPhase === '0_cat'
-              ? 'shrink-0 max-h-[30%] overflow-y-auto scrollbar-hide p-4 sm:p-5 flex flex-col gap-3'
-              : 'flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 flex flex-col gap-3.5'
-          }>
+          {currentPhase === '5_done' && (
+          <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 flex flex-col gap-3.5">
             {messages.map((msg, i) => {
               const isCsvUploadMsg = msg.kind === 'csv_upload' || msg.text.includes('[CARICAMENTO FILE CSV') || msg.text.includes('[CARICAMENTO DATASET DEMO');
               const isCsvConfirm = msg.kind === 'csv_confirm' || msg.text.includes('[CONFERMA UFFICIALE: FILE CSV') || msg.text.includes('[CONFERMA: DATASET CSV DEMO');
@@ -2329,24 +2364,25 @@ ${ui.quantumFooterHint}`;
             )}
             <div ref={messagesEndRef} />
           </div>
+          )}
 
           <div className={
-            currentPhase === '0_cat'
-              ? 'flex-1 min-h-0 border-t border-white/10 bg-slate-900/90 p-4 sm:p-5 flex flex-col justify-between gap-3 overflow-hidden'
-              : 'shrink-0 max-h-[64vh] overflow-y-auto border-t border-white/10 bg-slate-900/90 p-3.5 sm:p-4 flex flex-col gap-2.5'
+            currentPhase === '5_done'
+              ? 'shrink-0 max-h-[64vh] overflow-y-auto border-t border-white/10 bg-slate-900/90 p-3.5 sm:p-4 flex flex-col gap-2.5'
+              : 'flex-1 min-h-0 overflow-y-auto bg-slate-900/90 p-5 sm:p-8 flex flex-col gap-4'
           }>
             
             {currentPhase === '0_cat' && (() => {
               const sectors = Object.keys(SECTOR_DATA);
               return (
-                <div className="flex-1 min-h-0 flex flex-col gap-3">
-                  <div className="shrink-0 flex items-center justify-between text-xs font-mono text-cyan-300 font-semibold">
+                <div className="w-full max-w-4xl mx-auto my-auto flex flex-col gap-6 py-2">
+                  <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-cyan-300 font-semibold">
                     <span className="flex items-center gap-1.5">
                       <Zap className="w-3.5 h-3.5 text-amber-400" /> {ui.clickCategoryHeader}
                     </span>
                     <span className="text-[11px] text-slate-400 font-normal">{ui.sectorsSummary}</span>
                   </div>
-                  <div className="flex-1 min-h-0 grid grid-cols-1 sm:grid-cols-2 sm:grid-rows-4 gap-2.5 sm:gap-4 overflow-y-auto sm:overflow-visible scrollbar-hide">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-6 gap-x-8 sm:gap-y-7 sm:gap-x-12">
                     {sectors.map((sector, idx) => {
                       const count = SECTOR_DATA[sector].scenarios.length;
                       const focusTags = Array.from(
@@ -2366,8 +2402,8 @@ ${ui.quantumFooterHint}`;
                             handleQuickClick(localizedSectorName);
                           }}
                           disabled={isLoading}
-                          className={`px-4 py-3 rounded-xl text-left font-mono text-xs transition-all flex items-center justify-between gap-3 group shadow-sm cursor-pointer ${
-                            isLastOdd ? 'sm:col-span-2' : ''
+                          className={`px-4 py-3.5 rounded-xl text-left font-mono text-xs transition-all flex items-center justify-between gap-3 group shadow-sm cursor-pointer ${
+                            isLastOdd ? 'sm:col-span-2 sm:max-w-[calc(50%-1.5rem)] sm:mx-auto sm:w-full' : ''
                           } ${
                             isAllowed
                               ? 'bg-slate-800/90 hover:bg-cyan-950/80 hover:border-cyan-500/60 border border-white/15 text-white'
@@ -2422,8 +2458,8 @@ ${ui.quantumFooterHint}`;
               const displaySelectedSector = getLocalizedSectorName(selectedSector, language);
 
               return (
-                <div className="flex flex-col gap-2 max-h-72 sm:max-h-84 overflow-y-auto pr-1">
-                  <div className="sticky top-0 bg-slate-900/95 backdrop-blur-md py-1.5 z-10 flex flex-col gap-2 border-b border-white/10 pb-2">
+                <div className="w-full max-w-5xl mx-auto flex-1 min-h-0 flex flex-col gap-4 overflow-y-auto pr-1">
+                  <div className="sticky top-0 bg-slate-900/95 backdrop-blur-md py-1.5 z-10 flex flex-col gap-2.5 border-b border-white/10 pb-3">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between text-xs font-mono text-cyan-300 font-semibold gap-1">
                       <span className="flex items-center gap-1.5">
                         <Compass className="w-3.5 h-3.5 text-amber-400" /> {ui.chooseScenarioFor} {displaySelectedSector}:
@@ -2450,13 +2486,13 @@ ${ui.quantumFooterHint}`;
                       {ui.noScenarioFound} "{scenarioSearch}".
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-8 sm:gap-y-4 sm:gap-x-12 pt-1">
                       {filteredScens.map(({ canonical, localized }) => (
                         <button
                           key={canonical.id}
                           onClick={() => handleQuickClick(localized.name)}
                           disabled={isLoading}
-                          className="px-3.5 py-2.5 bg-slate-800/85 hover:bg-slate-800 hover:border-cyan-500/60 border border-white/15 rounded-lg text-left font-mono text-xs text-white transition-all flex flex-col gap-1 group shadow-sm"
+                          className="px-4 py-3 bg-slate-800/85 hover:bg-slate-800 hover:border-cyan-500/60 border border-white/15 rounded-xl text-left font-mono text-xs text-white transition-all flex flex-col gap-1.5 group shadow-sm cursor-pointer"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-semibold text-slate-100 group-hover:text-cyan-200 truncate">
@@ -2475,9 +2511,7 @@ ${ui.quantumFooterHint}`;
                               </span>
                             </div>
                           </div>
-                          <span className="text-[10px] text-slate-400 group-hover:text-slate-300 line-clamp-1 leading-relaxed">
-                            {localized.description}
-                          </span>
+                          <HoverScrollDescription text={localized.description} />
                         </button>
                       ))}
                     </div>
@@ -2487,8 +2521,8 @@ ${ui.quantumFooterHint}`;
             })()}
 
             {currentPhase === '2_csv' && (
-              <div className="flex flex-col gap-2">
-                <div className="text-xs font-mono text-cyan-300 font-semibold flex items-center justify-between">
+              <div className="w-full max-w-3xl mx-auto my-auto flex flex-col gap-7 py-2">
+                <div className="text-xs font-mono text-cyan-300 font-semibold flex flex-wrap items-center justify-between gap-2">
                   <span className="flex items-center gap-1.5">
                     <Database className="w-3.5 h-3.5 text-cyan-400" /> {ui.phase2Title}
                   </span>
@@ -2560,9 +2594,9 @@ ${ui.quantumFooterHint}`;
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <label className="px-4 py-3 bg-amber-500/25 hover:bg-amber-500/35 border-2 border-amber-500 text-amber-300 font-bold font-mono text-xs rounded-lg cursor-pointer transition-all flex items-center justify-center gap-2 shadow-lg animate-pulse">
-                    <Upload className="w-4 h-4 text-amber-400" />
+                <div className="flex flex-wrap items-center justify-center gap-y-6 gap-x-5 py-2">
+                  <label className="w-full sm:w-auto sm:min-w-[240px] max-w-xs px-5 py-3 bg-amber-500/25 hover:bg-amber-500/35 border-2 border-amber-500 text-amber-300 font-bold font-mono text-xs rounded-xl cursor-pointer transition-all flex items-center justify-center gap-2.5 shadow-lg animate-pulse">
+                    <Upload className="w-4 h-4 text-amber-400 shrink-0" />
                     <span className="uppercase tracking-wider">{ui.uploadCsvBtn}</span>
                     <input 
                       type="file" 
@@ -2578,10 +2612,10 @@ ${ui.quantumFooterHint}`;
                   <button
                     onClick={handleDemoCsv}
                     disabled={isLoading}
-                    className="px-4 py-3 bg-cyan-950/80 hover:bg-cyan-900 border-2 border-cyan-500/70 text-cyan-200 hover:text-white font-bold font-mono text-xs rounded-lg transition-all flex items-center justify-center gap-2 shadow-lg hover:shadow-cyan-500/20"
+                    className="w-full sm:w-auto sm:min-w-[240px] max-w-xs px-5 py-3 bg-cyan-950/80 hover:bg-cyan-900 border-2 border-cyan-500/70 text-cyan-200 hover:text-white font-bold font-mono text-xs rounded-xl transition-all flex items-center justify-center gap-2.5 shadow-lg hover:shadow-cyan-500/20 cursor-pointer"
                     title={ui.demoCsvTitle}
                   >
-                    <Download className="w-4 h-4 text-cyan-400 animate-bounce" />
+                    <Download className="w-4 h-4 text-cyan-400 animate-bounce shrink-0" />
                     <span>{ui.demoCsvBtn}</span>
                   </button>
                 </div>
@@ -2615,15 +2649,15 @@ ${ui.quantumFooterHint}`;
             )}
 
             {currentPhase === '3a_per' && (
-              <div className="flex flex-col gap-2.5">
-                <div className="flex items-center justify-between text-xs font-mono text-cyan-300 font-semibold">
+              <div className="w-full max-w-3xl mx-auto my-auto flex flex-col gap-7 py-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-cyan-300 font-semibold">
                   <span className="flex items-center gap-1.5">
                     <Calendar className="w-3.5 h-3.5 text-amber-400" /> {ui.phase3aTitle}
                   </span>
                   <span className="text-[11px] text-slate-400 font-normal">{ui.phase3aSub}</span>
                 </div>
 
-                <div className="p-3 bg-cyan-950/40 border-2 border-cyan-500/50 rounded-xl flex flex-col gap-2.5 shadow-lg">
+                <div className="p-4 sm:p-5 bg-cyan-950/40 border-2 border-cyan-500/50 rounded-xl flex flex-col gap-4 shadow-lg">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-mono text-cyan-300 font-bold flex items-center gap-1.5">
                       <Calendar className="w-4 h-4 text-cyan-400" /> {ui.calTitle}
@@ -2666,7 +2700,7 @@ ${ui.quantumFooterHint}`;
                     </div>
                   </div>
 
-                  <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pt-1 border-t border-cyan-500/20">
+                  <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pt-3 border-t border-cyan-500/20">
                     <span className="text-[11px] font-mono text-slate-300">
                       {ui.selectedRangePrefix} <strong className="text-cyan-300">{ui.fromWord} {formatDateToIT(startDateInput)} {ui.toWord} {formatDateToIT(endDateInput)}</strong>
                     </span>
@@ -2674,7 +2708,7 @@ ${ui.quantumFooterHint}`;
                       type="button"
                       onClick={handleApplyDateRange}
                       disabled={!calculateDaysDifference(startDateInput, endDateInput) || isLoading}
-                      className="w-full sm:w-auto px-4 py-2 bg-gradient-to-r from-cyan-500 to-teal-400 hover:from-cyan-400 hover:to-teal-300 disabled:opacity-40 text-slate-950 font-bold text-xs font-mono rounded-lg transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full sm:w-auto px-5 py-2.5 bg-gradient-to-r from-cyan-500 to-teal-400 hover:from-cyan-400 hover:to-teal-300 disabled:opacity-40 text-slate-950 font-bold text-xs font-mono rounded-lg transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <Calendar className="w-4 h-4 text-slate-950" />
                       <span>{ui.confirmDatesPrefix} {ui.fromWord} {formatDateToIT(startDateInput)} {ui.toWord} {formatDateToIT(endDateInput)}</span>
@@ -2682,15 +2716,15 @@ ${ui.quantumFooterHint}`;
                   </div>
                 </div>
 
-                <div className="flex flex-col gap-1.5 pt-1">
+                <div className="flex flex-col gap-3 pt-1">
                   <span className="text-[11px] font-mono text-slate-400">{ui.orPresetWindow}</span>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-5 gap-x-3.5">
                     {ui.presets.map((p) => (
                       <button
                         key={p.val}
                         onClick={() => handleQuickClick(p.val)}
                         disabled={isLoading}
-                        className="p-2.5 bg-slate-800/90 hover:bg-cyan-950 hover:border-cyan-500/60 border border-white/15 rounded-lg font-mono text-xs text-white transition-all text-left flex flex-col gap-0.5 group"
+                        className="px-3.5 py-3 bg-slate-800/90 hover:bg-cyan-950 hover:border-cyan-500/60 border border-white/15 rounded-xl font-mono text-xs text-white transition-all text-left flex flex-col gap-1 group cursor-pointer shadow-sm"
                       >
                         <span className="font-semibold text-cyan-200 group-hover:text-cyan-300">{p.label}</span>
                         <span className="text-[10px] text-slate-400">{p.desc}</span>
@@ -2699,7 +2733,7 @@ ${ui.quantumFooterHint}`;
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 pt-1 border-t border-white/10 mt-0.5">
+                <div className="flex items-center gap-3 pt-3 border-t border-white/10">
                   <span className="text-[11px] font-mono text-slate-400 whitespace-nowrap">{ui.orFreeText}</span>
                   <input
                     type="text"
@@ -2735,29 +2769,29 @@ ${ui.quantumFooterHint}`;
                 const taxSector = getTaxonomicSector(selectedSector, selectedScenario?.id || "", language);
 
                 return (
-                  <div className="flex flex-col gap-2">
-                    <div className="text-xs font-mono text-cyan-300 font-semibold flex items-center gap-1.5">
+                  <div className="w-full flex flex-col items-center gap-7 text-center my-auto py-2">
+                    <div className="text-xs font-mono text-cyan-300 font-semibold flex items-center justify-center gap-1.5">
                       <Zap className="w-3.5 h-3.5 text-amber-400" /> {ui.phase3bTitle}
                     </div>
-                    <div className="text-[11px] text-slate-300 italic mb-1">
+                    <div className="text-xs text-slate-300 italic max-w-2xl leading-relaxed">
                       {taxSector.spiegazioneStrategia}
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="w-full max-w-3xl flex flex-col sm:flex-row items-stretch justify-center gap-y-7 gap-x-10 sm:gap-x-14 pt-2">
                       <button
                         onClick={() => handleQuickClick(taxSector.stratAggTitle)}
                         disabled={isLoading}
-                        className="px-3 py-2.5 bg-slate-800/90 hover:bg-amber-950/40 hover:border-amber-500/60 border border-amber-500/30 rounded-lg font-mono text-xs text-amber-200 transition-all text-left flex flex-col gap-0.5 shadow-sm"
+                        className="w-full sm:w-[300px] px-5 py-4 bg-slate-800/90 hover:bg-amber-950/40 hover:border-amber-500/60 border border-amber-500/30 rounded-xl font-mono text-xs text-amber-200 transition-all text-left flex flex-col gap-1.5 shadow-sm cursor-pointer"
                       >
                         <span className="font-bold">{taxSector.stratAggTitle}</span>
-                        <span className="text-[10px] text-slate-400">{ui.stratAggDesc}</span>
+                        <span className="text-[10px] text-slate-400 leading-relaxed">{ui.stratAggDesc}</span>
                       </button>
                       <button
                         onClick={() => handleQuickClick(taxSector.stratPrudTitle)}
                         disabled={isLoading}
-                        className="px-3 py-2.5 bg-slate-800/90 hover:bg-cyan-950/40 hover:border-cyan-500/60 border border-cyan-500/30 rounded-lg font-mono text-xs text-cyan-200 transition-all text-left flex flex-col gap-0.5 shadow-sm"
+                        className="w-full sm:w-[300px] px-5 py-4 bg-slate-800/90 hover:bg-cyan-950/40 hover:border-cyan-500/60 border border-cyan-500/30 rounded-xl font-mono text-xs text-cyan-200 transition-all text-left flex flex-col gap-1.5 shadow-sm cursor-pointer"
                       >
                         <span className="font-bold">{taxSector.stratPrudTitle}</span>
-                        <span className="text-[10px] text-slate-400">{ui.stratPrudDesc}</span>
+                        <span className="text-[10px] text-slate-400 leading-relaxed">{ui.stratPrudDesc}</span>
                       </button>
                     </div>
                   </div>
@@ -2766,14 +2800,14 @@ ${ui.quantumFooterHint}`;
             )}
 
             {currentPhase === '4c_close' && (
-              <div className="flex flex-col gap-2">
-                <div className="text-xs font-mono text-cyan-300 font-semibold flex items-center gap-1.5">
+              <div className="w-full max-w-xl mx-auto my-auto flex flex-col items-center gap-4 text-center">
+                <div className="text-xs font-mono text-cyan-300 font-semibold flex items-center justify-center gap-1.5">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> {ui.phase4cTitle}
                 </div>
                 <button
                   onClick={() => handleQuickClick(ui.phase4cBtn)}
                   disabled={isLoading}
-                  className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold font-mono text-xs rounded-lg transition-all flex items-center justify-center gap-2 shadow-lg"
+                  className="px-6 py-3 bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold font-mono text-xs rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg cursor-pointer"
                 >
                   {ui.phase4cBtn}
                 </button>
@@ -2821,24 +2855,26 @@ ${ui.quantumFooterHint}`;
               </div>
             )}
 
-            <div className="shrink-0 flex items-center gap-2 pt-1">
-              <input 
-                type="text"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-                placeholder={isLoading ? ui.inputPlaceholderLoading : ui.inputPlaceholderReady}
-                className="flex-1 bg-slate-950 border border-white/20 rounded-lg px-4 py-2.5 text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400 transition-all"
-                disabled={isLoading}
-              />
-              <button 
-                onClick={handleSend}
-                disabled={isLoading || !input.trim()}
-                className="bg-cyan-500 hover:bg-cyan-400 disabled:opacity-30 text-slate-950 font-semibold rounded-lg px-3.5 py-2.5 transition-all flex items-center gap-1 text-xs font-mono"
-              >
-                <Send className="w-3.5 h-3.5" /> {ui.sendBtn}
-              </button>
-            </div>
+            {currentPhase === '5_done' && (
+              <div className="shrink-0 flex items-center gap-2 pt-1">
+                <input 
+                  type="text"
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && handleSend()}
+                  placeholder={isLoading ? ui.inputPlaceholderLoading : ui.inputPlaceholderReady}
+                  className="flex-1 bg-slate-950 border border-white/20 rounded-lg px-4 py-2.5 text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400 transition-all"
+                  disabled={isLoading}
+                />
+                <button 
+                  onClick={handleSend}
+                  disabled={isLoading || !input.trim()}
+                  className="bg-cyan-500 hover:bg-cyan-400 disabled:opacity-30 text-slate-950 font-semibold rounded-lg px-3.5 py-2.5 transition-all flex items-center gap-1 text-xs font-mono"
+                >
+                  <Send className="w-3.5 h-3.5" /> {ui.sendBtn}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>
