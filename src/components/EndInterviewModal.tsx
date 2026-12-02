@@ -6,9 +6,7 @@ import { useTranslation } from '../lib/TranslationContext';
 import { getAgentUi } from '../lib/agentAiTranslations';
 import { ClassicalExecutionResult } from '../engines/classicalExecutionEngine';
 
-interface EndInterviewModalProps {
-  isOpen: boolean;
-  onClose: () => void;
+export interface EndInterviewResultsProps {
   qasmCode: string;
   pythonCode: string;
   jsonCode: string;
@@ -22,6 +20,13 @@ interface EndInterviewModalProps {
   fonteDati?: 'utente' | 'demo';
   classicalResult?: ClassicalExecutionResult | null;
   onSendToIBM: () => void;
+  onClose?: () => void;
+  isInline?: boolean;
+}
+
+interface EndInterviewModalProps extends Omit<EndInterviewResultsProps, 'isInline'> {
+  isOpen: boolean;
+  onClose: () => void;
 }
 
 function BlochSphere({ theta, phi, targetAlgoritmo }: { theta: number; phi: number; targetAlgoritmo: string }) {
@@ -185,9 +190,9 @@ const INTERVIEW_MODAL_COPY: Record<string, {
   },
 };
 
-export default function EndInterviewModal({
-  isOpen, onClose, qasmCode, pythonCode, jsonCode, interviewText = '', onDownloadInterview, theta, phi, targetAlgoritmo, sector, scenarioType = 'quantum', fonteDati = 'utente', classicalResult = null, onSendToIBM
-}: EndInterviewModalProps) {
+export function EndInterviewResultsView({
+  onClose, qasmCode, pythonCode, jsonCode, interviewText = '', onDownloadInterview, theta, phi, targetAlgoritmo, sector, scenarioType = 'quantum', fonteDati = 'utente', classicalResult = null, onSendToIBM, isInline = false
+}: EndInterviewResultsProps) {
   const { language } = useTranslation();
   const ui = getAgentUi(language);
   const interviewCopy = INTERVIEW_MODAL_COPY[language] || INTERVIEW_MODAL_COPY.it;
@@ -217,54 +222,52 @@ export default function EndInterviewModal({
   const quantumOutcome = ui.modalOutcomeQuantumHtml(thetaRad.toFixed(4));
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-          <motion.div
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="absolute inset-0 bg-black/80 backdrop-blur-sm"
-            onClick={onClose}
-          />
+    <div className={isInline ? 'flex-1 min-h-0 flex flex-col overflow-hidden bg-slate-950/90' : 'flex-1 min-h-0 flex flex-col overflow-hidden'}>
+      {/* Header */}
+      <div className="shrink-0 flex items-center justify-between p-4 border-b border-white/10 bg-slate-900/50">
+        <div className="flex items-center gap-2">
+          <Activity className={`w-5 h-5 ${isQuantumScenario ? 'text-amber-400' : 'text-emerald-400'}`} />
+          <h2 className="font-mono text-base sm:text-lg font-bold text-white flex items-center gap-2 flex-wrap">
+            {ui.modalTitle}
+            <span className={`text-xs px-2 py-0.5 rounded border ${
+              isQuantumScenario
+                ? 'bg-purple-950/70 text-purple-300 border-purple-500/40'
+                : 'bg-emerald-950/70 text-emerald-300 border-emerald-500/40'
+            }`}>
+              {isQuantumScenario ? ui.modalPipelineQuantum : ui.modalPipelineClassical}
+            </span>
+            <span className={`text-xs px-2.5 py-0.5 rounded-full border font-semibold flex items-center gap-1.5 ${
+              fonteDati === 'utente'
+                ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/50 shadow-[0_0_10px_rgba(16,185,129,0.2)]'
+                : 'bg-sky-950/80 text-sky-300 border-sky-500/50 shadow-[0_0_10px_rgba(14,165,233,0.2)]'
+            }`}
+            title={fonteDati === 'utente' ? ui.modalSourceUserDesc : ui.modalSourceDemoDesc}
+            >
+              {fonteDati === 'utente' ? ui.modalSourceUserShort : ui.modalSourceDemoShort}
+            </span>
+          </h2>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {isInline && onDownloadInterview && (
+            <button
+              type="button"
+              onClick={onDownloadInterview}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-500/40 text-xs font-mono font-semibold transition-all cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5 text-cyan-300" />
+              <span>{interviewCopy.downloadBtn}</span>
+            </button>
+          )}
+          {!isInline && onClose && (
+            <button onClick={onClose} className="p-1 hover:bg-white/10 rounded-lg transition-colors cursor-pointer">
+              <X className="w-5 h-5 text-slate-400" />
+            </button>
+          )}
+        </div>
+      </div>
 
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            className="relative w-full max-w-5xl bg-slate-950 border border-white/20 rounded-xl overflow-hidden shadow-2xl max-h-[90vh] flex flex-col"
-          >
-            {/* Header */}
-            <div className="flex items-center justify-between p-4 border-b border-white/10 bg-slate-900/50">
-              <div className="flex items-center gap-2">
-                <Activity className={`w-5 h-5 ${isQuantumScenario ? 'text-amber-400' : 'text-emerald-400'}`} />
-                <h2 className="font-mono text-lg font-bold text-white flex items-center gap-2 flex-wrap">
-                  {ui.modalTitle}
-                  <span className={`text-xs px-2 py-0.5 rounded border ${
-                    isQuantumScenario
-                      ? 'bg-purple-950/70 text-purple-300 border-purple-500/40'
-                      : 'bg-emerald-950/70 text-emerald-300 border-emerald-500/40'
-                  }`}>
-                    {isQuantumScenario ? ui.modalPipelineQuantum : ui.modalPipelineClassical}
-                  </span>
-                  <span className={`text-xs px-2.5 py-0.5 rounded-full border font-semibold flex items-center gap-1.5 ${
-                    fonteDati === 'utente'
-                      ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/50 shadow-[0_0_10px_rgba(16,185,129,0.2)]'
-                      : 'bg-sky-950/80 text-sky-300 border-sky-500/50 shadow-[0_0_10px_rgba(14,165,233,0.2)]'
-                  }`}
-                  title={fonteDati === 'utente' ? ui.modalSourceUserDesc : ui.modalSourceDemoDesc}
-                  >
-                    {fonteDati === 'utente' ? ui.modalSourceUserShort : ui.modalSourceDemoShort}
-                  </span>
-                </h2>
-              </div>
-              <div className="flex items-center gap-2">
-                <button onClick={onClose} className="p-1 hover:bg-white/10 rounded-lg transition-colors cursor-pointer">
-                  <X className="w-5 h-5 text-slate-400" />
-                </button>
-              </div>
-            </div>
-
-            {/* Content */}
-            <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-6 scrollbar-thin scrollbar-thumb-slate-700">
+      {/* Content */}
+      <div className="flex-1 min-h-0 overflow-y-auto p-5 sm:p-6 flex flex-col gap-6 scrollbar-thin scrollbar-thumb-slate-700">
 
               {/* Banner Informativo Fonte Dati */}
               <div className={`p-3 rounded-xl border flex items-center justify-between gap-3 text-xs font-mono shadow-sm ${
@@ -297,15 +300,15 @@ export default function EndInterviewModal({
                 <h3 className="font-mono text-sm font-bold text-cyan-300 border-b border-white/10 pb-2">
                   {isQuantumScenario ? ui.modalSectionQuantum : ui.modalSectionClassical}
                 </h3>
-                <div className={`grid grid-cols-1 ${isQuantumScenario ? 'lg:grid-cols-3' : 'lg:grid-cols-2'} gap-4`}>
-                  <div className="flex flex-col gap-2 min-h-[200px]">
+                <div className={`grid grid-cols-1 ${isQuantumScenario ? 'lg:grid-cols-3' : 'lg:grid-cols-2'} gap-4 items-start`}>
+                  <div className="flex flex-col gap-2 min-w-0">
                     <CodeBlockWithCopy
                       code={jsonCode || "{\n  \"status\": \"idle\"\n}"}
                       language="json"
                       title={ui.modalManifestTitle}
                     />
                   </div>
-                  <div className="flex flex-col gap-2 min-h-[200px]">
+                  <div className="flex flex-col gap-2 min-w-0">
                     <CodeBlockWithCopy
                       code={pythonCode || "# Python"}
                       language="python"
@@ -313,7 +316,7 @@ export default function EndInterviewModal({
                     />
                   </div>
                   {isQuantumScenario && (
-                    <div className="flex flex-col gap-2 min-h-[200px]">
+                    <div className="flex flex-col gap-2 min-w-0">
                       <CodeBlockWithCopy
                         code={qasmCode || "// OpenQASM 3.0"}
                         language="qasm"
@@ -323,8 +326,8 @@ export default function EndInterviewModal({
                   )}
                 </div>
 
-                {/* Trascrizione completa dell'intervista insieme ai codici */}
-                {interviewText && (
+                {/* Trascrizione completa dell'intervista (solo nel modale, omessa nella vista inline) */}
+                {!isInline && interviewText && (
                   <div className="rounded-xl overflow-hidden border border-cyan-500/30 bg-slate-950 shadow-xl flex flex-col mt-1">
                     <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-slate-900/90 border-b border-white/10 text-[11px] font-mono">
                       <div className="flex items-center gap-2 flex-wrap">
@@ -584,16 +587,42 @@ export default function EndInterviewModal({
                       {ui.modalClassicalDoneDesc}
                     </p>
                   </div>
-                  <button
-                    onClick={onClose}
-                    className="mt-2 px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-mono font-bold text-xs rounded-lg transition-all cursor-pointer"
-                  >
-                    {ui.modalCloseBtn}
-                  </button>
+                  {!isInline && onClose && (
+                    <button
+                      onClick={onClose}
+                      className="mt-2 px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-mono font-bold text-xs rounded-lg transition-all cursor-pointer"
+                    >
+                      {ui.modalCloseBtn}
+                    </button>
+                  )}
                 </div>
               )}
 
-            </div>
+      </div>
+    </div>
+  );
+}
+
+export default function EndInterviewModal({
+  isOpen, onClose, ...rest
+}: EndInterviewModalProps) {
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+          <motion.div
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="absolute inset-0 bg-black/80 backdrop-blur-sm"
+            onClick={onClose}
+          />
+
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95, y: 20 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95, y: 20 }}
+            className="relative w-full max-w-5xl bg-slate-950 border border-white/20 rounded-xl overflow-hidden shadow-2xl max-h-[90vh] flex flex-col"
+          >
+            <EndInterviewResultsView onClose={onClose} {...rest} />
           </motion.div>
         </div>
       )}

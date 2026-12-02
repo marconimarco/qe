@@ -1,8 +1,8 @@
-import EndInterviewModal from "./EndInterviewModal";
+import { EndInterviewResultsView } from "./EndInterviewModal";
 import QuantumParticleCanvas from "./QuantumParticleCanvas";
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { 
-  ArrowLeft, Send, Terminal, Loader2, Sparkles, Cpu, RotateCcw, 
+  ArrowLeft, Terminal, Loader2, Sparkles, Cpu, RotateCcw, 
   CheckCircle2, Layers, Zap, Shield, Database, Activity, Compass, 
   HelpCircle, ChevronRight, Sliders, Upload, Copy, Check, Calendar, 
   FileText, FileCheck, Search, Download, Lock, AlertTriangle, Play
@@ -213,11 +213,13 @@ export function validaFileCaricato(contenuto: string, nomeFile: string, language
   }
 }
 
-// Componente CodeBlock con pulsante per copiare il codice con 1 clic
+// Componente CodeBlock con pulsante per copiare il codice con 1 clic (anteprima prime 10 righe scrollabile)
 export function CodeBlockWithCopy({ code, language, title }: { code: string; language: string; title: string }) {
   const { language: appLanguage } = useTranslation();
   const ui = getAgentUi(appLanguage);
   const [copied, setCopied] = useState(false);
+
+  const lineCount = useMemo(() => (code ? code.split(/\r?\n/).length : 0), [code]);
 
   const handleCopy = () => {
     navigator.clipboard.writeText(code);
@@ -225,17 +227,43 @@ export function CodeBlockWithCopy({ code, language, title }: { code: string; lan
     setTimeout(() => setCopied(false), 2200);
   };
 
+  const previewLabel =
+    appLanguage === 'it'
+      ? `Anteprima: prime 10 righe di ${lineCount}`
+      : appLanguage === 'de'
+        ? `Vorschau: erste 10 von ${lineCount} Zeilen`
+        : appLanguage === 'fr'
+          ? `Aperçu : 10 premières lignes sur ${lineCount}`
+          : appLanguage === 'zh'
+            ? `预览：前 10 行（共 ${lineCount} 行）`
+            : appLanguage === 'ja'
+              ? `プレビュー：最初の10行（全${lineCount}行）`
+              : `Preview: first 10 of ${lineCount} lines`;
+
+  const scrollHint =
+    appLanguage === 'it'
+      ? 'Scorri con il mouse ↕'
+      : appLanguage === 'de'
+        ? 'Zum Ansehen scrollen ↕'
+        : appLanguage === 'fr'
+          ? 'Faites défiler ↕'
+          : appLanguage === 'zh'
+            ? '鼠标滚动查看全部 ↕'
+            : appLanguage === 'ja'
+              ? 'スクロールして全表示 ↕'
+              : 'Scroll to view all ↕';
+
   return (
-    <div className="my-2.5 rounded-xl overflow-hidden border border-white/20 bg-slate-950 shadow-xl flex flex-col h-full">
+    <div className="my-2.5 rounded-xl overflow-hidden border border-white/20 bg-slate-950 shadow-xl flex flex-col">
       <div className="flex items-center justify-between px-3.5 py-2 bg-slate-900/90 border-b border-white/10 text-[11px] font-mono shrink-0">
-        <span className="text-cyan-300 font-semibold tracking-wide flex items-center gap-1.5">
-          <Terminal className="w-3.5 h-3.5 text-amber-400" />
-          {title}
+        <span className="text-cyan-300 font-semibold tracking-wide flex items-center gap-1.5 truncate pr-2">
+          <Terminal className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+          <span className="truncate">{title}</span>
         </span>
         <button
           onClick={handleCopy}
           type="button"
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-white/10 hover:bg-cyan-500/20 hover:text-cyan-300 hover:border-cyan-500/40 border border-white/15 text-white text-[11px] font-semibold transition-all cursor-pointer"
+          className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-white/10 hover:bg-cyan-500/20 hover:text-cyan-300 hover:border-cyan-500/40 border border-white/15 text-white text-[11px] font-semibold transition-all cursor-pointer shrink-0"
         >
           {copied ? (
             <>
@@ -250,9 +278,15 @@ export function CodeBlockWithCopy({ code, language, title }: { code: string; lan
           )}
         </button>
       </div>
-      <pre className="p-3.5 text-[11px] font-mono text-slate-200 overflow-auto leading-relaxed flex-1 bg-slate-950/90 border-t border-white/5">
+      <pre className="p-3.5 text-[11px] font-mono text-slate-200 whitespace-pre overflow-auto leading-[18px] max-h-[208px] bg-slate-950/90 border-t border-white/5 scrollbar-thin scrollbar-thumb-slate-700">
         <code>{code}</code>
       </pre>
+      {lineCount > 10 && (
+        <div className="px-3.5 py-1.5 bg-slate-900/80 border-t border-white/10 text-[10px] font-mono text-slate-400 flex items-center justify-between gap-2 shrink-0">
+          <span>{previewLabel}</span>
+          <span className="text-cyan-400/90">{scrollHint}</span>
+        </div>
+      )}
     </div>
   );
 }
@@ -521,7 +555,6 @@ export default function TestPage({
   const [selectedPeriod, setSelectedPeriod] = useState<string>('');
   const [selectedStrategy, setSelectedStrategy] = useState<string>('');
   const [selectedInfra, setSelectedInfra] = useState<'quantum' | 'classical'>('quantum');
-  const [showEndModal, setShowEndModal] = useState(false);
   const [finalQasm, setFinalQasm] = useState("");
   const [finalPython, setFinalPython] = useState("");
   const [finalJson, setFinalJson] = useState("");
@@ -1646,12 +1679,21 @@ export default function TestPage({
 
   const resolveScenarioCanonical = (text: string): SectorScenario | null => {
     const lower = text.trim().toLowerCase();
+    const sectorScenarios = selectedSector && SECTOR_DATA[selectedSector]
+      ? SECTOR_DATA[selectedSector].scenarios
+      : [];
     const allScenarios = Object.values(SECTOR_DATA).flatMap(d => d.scenarios);
-    return allScenarios.find(s => {
+    const pool = sectorScenarios.length > 0 ? [...sectorScenarios, ...allScenarios] : allScenarios;
+
+    const exact = pool.find(s => {
+      const locS = getLocalizedTestScenario(s, language);
+      return s.name.toLowerCase() === lower || locS.name.toLowerCase() === lower || s.id.toLowerCase() === lower;
+    });
+    if (exact) return exact;
+
+    return pool.find(s => {
       const locS = getLocalizedTestScenario(s, language);
       return (
-        s.name.toLowerCase() === lower ||
-        locS.name.toLowerCase() === lower ||
         lower.includes(s.name.toLowerCase()) ||
         s.name.toLowerCase().includes(lower) ||
         lower.includes(locS.name.toLowerCase()) ||
@@ -1724,7 +1766,6 @@ export default function TestPage({
         setSelectedVincolo('nessun_vincolo');
         setVincoloStile('nessun_vincolo');
         nextPhase = '5_done';
-        setShowEndModal(true);
       } else {
         setSelectedInfra('quantum');
         const srcCsv1 = customCsv1Content ?? currentCsv1;
@@ -1755,7 +1796,6 @@ export default function TestPage({
         setSelectedVincolo(autoVincolo);
         setVincoloStile(autoVincolo);
         nextPhase = '5_done';
-        setShowEndModal(true);
       }
     } else if (
       activePhase === '4a_infra' ||
@@ -1767,7 +1807,6 @@ export default function TestPage({
       userMessage.includes('tutto perfetto')
     ) {
       nextPhase = '5_done';
-      setShowEndModal(true);
     }
 
     const isStructuredSelection =
@@ -1781,9 +1820,10 @@ export default function TestPage({
     if (isStructuredSelection) {
       if (activePhase === '3b_strat' || nextPhase === '5_done') {
         const currentStrategy = userMessage || selectedStrategy || 'Prudente';
+        const rawModelCode = selectedScenario?.modelCode || '';
         const targetAlgo = selectedScenario?.type === 'classical'
-          ? 'Python_HPC_' + (selectedScenario?.modelCode || 'Pipeline')
-          : 'Qiskit_' + (selectedScenario?.modelCode || 'QAOA');
+          ? (rawModelCode.startsWith('Python_HPC_') ? rawModelCode : 'Python_HPC_' + (rawModelCode || 'Pipeline'))
+          : (rawModelCode.startsWith('Qiskit_') ? rawModelCode : 'Qiskit_' + (rawModelCode || 'QAOA'));
         setTargetAlgoritmo(targetAlgo);
         const style = resolvedVincoloForCall || selectedVincolo || 'blocco_rigido';
         const finalExplanation = buildFinalOutcomeExplanation(
@@ -1849,7 +1889,6 @@ export default function TestPage({
           replyText = replyText.replace(jsonMatch[0], () => finalExplanation).replace(/```[\s\S]*?```/g, '').trim();
           nextPhase = '5_done';
           isSimDone = true;
-          setShowEndModal(true);
         } catch (e) {
           // parsing error fallback
         }
@@ -1884,7 +1923,6 @@ export default function TestPage({
           fallbackReply = fallbackReply.replace(jsonMatch[0], () => finalExplanation).replace(/```[\s\S]*?```/g, '').trim();
           nextPhase = '5_done';
           isSimDone = true;
-          setShowEndModal(true);
         } catch (e) {
           // ignore
         }
@@ -1968,7 +2006,6 @@ export default function TestPage({
       const jsonString = JSON.stringify(jsonObj, null, 2);
       setFinalJson(jsonString);
       pendingAutoDownloadRef.current = true;
-      setShowEndModal(true);
 
       return formatClassicalResultForChat({
         result: execRes,
@@ -2044,7 +2081,6 @@ export default function TestPage({
     const jsonString = JSON.stringify(jsonObj, null, 2);
     setFinalJson(jsonString);
     pendingAutoDownloadRef.current = true;
-    setShowEndModal(true);
 
     if (liveUser) {
       logUserAccess({
@@ -2104,7 +2140,6 @@ ${ui.quantumFooterHint}`;
     setFinalPython('');
     setFinalJson('');
     setClassicalResult(null);
-    setShowEndModal(false);
   };
 
   const radTheta = (theta * Math.PI) / 180;
@@ -2295,22 +2330,12 @@ ${ui.quantumFooterHint}`;
           </button>
 
           {(targetAlgoritmo !== 'IDLE' || currentPhase === '5_done') && (
-            <>
-              <button
-                onClick={() => setShowEndModal(true)}
-                className="px-3 py-1.5 border border-amber-500/60 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 rounded-md transition-all font-mono text-xs flex items-center gap-1.5 font-bold shadow-[0_0_12px_rgba(245,158,11,0.25)] cursor-pointer"
-                title={ui.popupResultsTooltip}
-              >
-                <Activity className="w-3.5 h-3.5" />
-                <span>{ui.popupResults}</span>
-              </button>
-              <button
-                onClick={handleResetInterview}
-                className="px-3 py-1.5 border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 rounded-md transition-all font-mono text-xs flex items-center gap-1.5 cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" /> {ui.newInterview}
-              </button>
-            </>
+            <button
+              onClick={handleResetInterview}
+              className="px-3 py-1.5 border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 rounded-md transition-all font-mono text-xs flex items-center gap-1.5 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> {ui.newInterview}
+            </button>
           )}
         </div>
       </div>
@@ -2327,58 +2352,53 @@ ${ui.quantumFooterHint}`;
             </>
           )}
           
-          {currentPhase === '5_done' && (
-          <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 flex flex-col gap-3.5">
-            {messages.map((msg, i) => {
-              const isCsvUploadMsg = msg.kind === 'csv_upload' || msg.text.includes('[CARICAMENTO FILE CSV') || msg.text.includes('[CARICAMENTO DATASET DEMO');
-              const isCsvConfirm = msg.kind === 'csv_confirm' || msg.text.includes('[CONFERMA UFFICIALE: FILE CSV') || msg.text.includes('[CONFERMA: DATASET CSV DEMO');
-              const isSimComplete = msg.kind === 'sim_complete' || msg.text.includes('[SIMULAZIONE COMPLETATA');
-
-              return (
-                <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                  <div className={`max-w-[88%] rounded-xl p-4 font-['Comfortaa'] font-light text-sm leading-relaxed ${
-                    msg.role === 'user' 
-                      ? isCsvUploadMsg 
-                        ? 'bg-emerald-950/50 text-emerald-200 border-2 border-emerald-500/60 shadow-[0_0_15px_rgba(16,185,129,0.2)]'
-                        : 'bg-cyan-500/15 text-cyan-200 border border-cyan-500/40 shadow-sm' 
-                      : isCsvConfirm
-                        ? 'bg-emerald-950/30 text-slate-100 border-2 border-emerald-500/60 shadow-[0_0_20px_rgba(16,185,129,0.2)]'
-                        : isSimComplete
-                          ? 'bg-slate-900/95 text-slate-100 border-2 border-amber-500/60 shadow-[0_0_25px_rgba(245,158,11,0.2)]'
-                          : 'bg-slate-900/90 text-slate-100 border border-white/10 shadow-sm'
-                  }`}>
-                    {msg.role === 'model' && (
-                      <div className="flex items-center justify-between gap-2 mb-2 pb-1.5 border-b border-white/10 text-[11px] font-bold tracking-wider text-cyan-400 uppercase">
-                        <span className="flex items-center gap-1.5">
-                          <Cpu className="w-3.5 h-3.5" /> Solution Architect AI
-                        </span>
-                        {isCsvConfirm && (
-                          <span className="flex items-center gap-1 text-emerald-400 text-[10px] font-mono lowercase">
-                            <CheckCircle2 className="w-3 h-3" /> {ui.csvValidatedBadge}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                    {renderFormattedMessage(msg.text, msg.kind)}
-                  </div>
-                </div>
-              );
-            })}
-            {isLoading && (
-              <div className="flex justify-start">
-                <div className="bg-slate-900/80 text-cyan-300 border border-cyan-500/30 rounded-xl px-4 py-3 font-mono text-xs flex items-center gap-2">
-                  <Loader2 className="w-4 h-4 animate-spin text-cyan-400" /> 
-                  <span>{ui.processingArch}</span>
-                </div>
-              </div>
-            )}
-            <div ref={messagesEndRef} />
-          </div>
-          )}
+          {currentPhase === '5_done' && (() => {
+            const isClassicalDone =
+              selectedScenario?.type === 'classical' ||
+              selectedInfra === 'classical' ||
+              targetAlgoritmo.startsWith('Python_HPC_');
+            return (
+              <EndInterviewResultsView
+                isInline={true}
+                scenarioType={isClassicalDone ? 'classical' : 'quantum'}
+                fonteDati={isDemoActive ? 'demo' : 'utente'}
+                classicalResult={classicalResult}
+                qasmCode={finalQasm || (isClassicalDone ? '' : generateQiskitCode(assetSector || selectedSector || 'Finanza e Mercati', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente', selectedScenario?.modelCode || ''))}
+                pythonCode={finalPython || (isClassicalDone
+                  ? generateClassicalHpcPythonCode(assetSector || selectedSector || 'Finanza e Mercati', selectedScenario?.name || selectedScenario?.id || 'Scenario Classico', selectedScenario?.modelCode || selectedScenario?.id || 'HPC-Model', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedStrategy || 'Prudente', uploadedFile1Name, uploadedFile2Name, isDemoActive)
+                  : generateQiskitPythonCode(assetSector || selectedSector || 'Finanza e Mercati', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente', uploadedFile1Name, uploadedFile2Name, isDemoActive, selectedScenario?.modelCode || ''))}
+                jsonCode={finalJson || JSON.stringify({
+                  settore: assetSector || selectedSector || 'Finanza e Mercati',
+                  scenario: selectedScenario?.name || 'Ottimizzazione',
+                  strategia: selectedStrategy || 'Prudente',
+                  entanglement: selectedVincolo === 'nessun_vincolo' ? 'none' : (selectedVincolo === 'blocco_rigido' ? 'cx' : 'cp'),
+                  theta_radianti: parseFloat(radTheta.toFixed(6)),
+                  thetas_radianti: [parseFloat(radTheta.toFixed(6))],
+                  phi_radianti: (phi * Math.PI) / 180,
+                  predisposizione_grafico: !isClassicalDone
+                }, null, 2)}
+                interviewText={fullInterviewText}
+                onDownloadInterview={() => downloadInterviewTxt(buildCompleteBundleTxt(), true)}
+                theta={theta}
+                phi={phi}
+                targetAlgoritmo={targetAlgoritmo !== 'IDLE' ? targetAlgoritmo : (isClassicalDone ? 'Python_HPC_' + (selectedScenario?.modelCode || 'Pipeline') : 'Qiskit_QAOA')}
+                sector={assetSector || selectedSector || 'Finanza e Mercati'}
+                onSendToIBM={() => {
+                  const qCode = finalQasm || generateQiskitCode(assetSector || selectedSector || 'Finanza e Mercati', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente', selectedScenario?.modelCode || '');
+                  if (setSharedQasm) {
+                    setSharedQasm(qCode);
+                  }
+                  if (onOpenIbm) {
+                    onOpenIbm();
+                  }
+                }}
+              />
+            );
+          })()}
 
           <div className={
             currentPhase === '5_done'
-              ? 'shrink-0 max-h-[64vh] overflow-y-auto border-t border-white/10 bg-slate-900/90 p-3.5 sm:p-4 flex flex-col gap-2.5'
+              ? 'shrink-0 border-t border-white/10 bg-slate-900/90 p-3 sm:p-4 flex flex-col gap-2.5'
               : 'relative z-10 flex-1 min-h-0 overflow-y-auto bg-transparent p-5 sm:p-8 flex flex-col gap-4'
           }>
             
@@ -2827,20 +2847,17 @@ ${ui.quantumFooterHint}`;
             {currentPhase === '5_done' && (
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between p-2.5 bg-emerald-950/40 border border-emerald-500/40 rounded-lg gap-2 shadow-lg">
                 <span className="text-xs font-mono text-emerald-300 flex items-center gap-1.5 font-semibold">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" /> {ui.phase5Banner}
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />{' '}
+                  {(selectedScenario?.type === 'classical' || selectedInfra === 'classical' || targetAlgoritmo.startsWith('Python_HPC_'))
+                    ? (language === 'it'
+                        ? 'Calcolo classico HPC completato. Risultati e codici Python/JSON pronti.'
+                        : 'Classical HPC calculation completed. Results and Python/JSON code ready.')
+                    : ui.phase5Banner}
                 </span>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <button
-                    onClick={() => setShowEndModal(true)}
-                    className="px-3 py-1.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold text-xs font-mono rounded transition-all flex items-center gap-1.5 shadow-[0_0_12px_rgba(245,158,11,0.25)] cursor-pointer"
-                  >
-                    <Activity className="w-3.5 h-3.5" />
-                    <span>{ui.popupResults}</span>
-                  </button>
                   {selectedScenario?.type !== 'classical' && selectedInfra !== 'classical' && (
                     <button
                       onClick={() => {
-                        setShowEndModal(false);
                         const qCode = finalQasm || generateQiskitCode(assetSector || selectedSector || 'Finanza e Mercati', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente', selectedScenario?.modelCode || '');
                         if (setSharedQasm) {
                           setSharedQasm(qCode);
@@ -2864,68 +2881,9 @@ ${ui.quantumFooterHint}`;
                 </div>
               </div>
             )}
-
-            {currentPhase === '5_done' && (
-              <div className="shrink-0 flex items-center gap-2 pt-1">
-                <input 
-                  type="text"
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-                  placeholder={isLoading ? ui.inputPlaceholderLoading : ui.inputPlaceholderReady}
-                  className="flex-1 bg-slate-950 border border-white/20 rounded-lg px-4 py-2.5 text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400 transition-all"
-                  disabled={isLoading}
-                />
-                <button 
-                  onClick={handleSend}
-                  disabled={isLoading || !input.trim()}
-                  className="bg-cyan-500 hover:bg-cyan-400 disabled:opacity-30 text-slate-950 font-semibold rounded-lg px-3.5 py-2.5 transition-all flex items-center gap-1 text-xs font-mono"
-                >
-                  <Send className="w-3.5 h-3.5" /> {ui.sendBtn}
-                </button>
-              </div>
-            )}
           </div>
         </div>
       </div>
-
-      <EndInterviewModal
-        isOpen={showEndModal}
-        onClose={() => setShowEndModal(false)}
-        scenarioType={selectedScenario?.type || (selectedInfra === 'classical' ? 'classical' : 'quantum')}
-        fonteDati={isDemoActive ? 'demo' : 'utente'}
-        classicalResult={classicalResult}
-        qasmCode={finalQasm || (selectedScenario?.type === 'classical' ? '' : generateQiskitCode(assetSector || selectedSector || 'Finanza e Mercati', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente', selectedScenario?.modelCode || ''))}
-        pythonCode={finalPython || (selectedScenario?.type === 'classical' 
-        ? generateClassicalHpcPythonCode(assetSector || selectedSector || 'Finanza e Mercati', selectedScenario?.name || selectedScenario?.id || 'Scenario Classico', selectedScenario?.modelCode || selectedScenario?.id || 'HPC-Model', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedStrategy || 'Prudente', uploadedFile1Name, uploadedFile2Name, isDemoActive)
-        : generateQiskitPythonCode(assetSector || selectedSector || 'Finanza e Mercati', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente', uploadedFile1Name, uploadedFile2Name, isDemoActive, selectedScenario?.modelCode || ''))}
-        jsonCode={finalJson || JSON.stringify({
-          settore: assetSector || selectedSector || 'Finanza e Mercati',
-          scenario: selectedScenario?.name || 'Ottimizzazione',
-          strategia: selectedStrategy || 'Prudente',
-          entanglement: selectedVincolo === 'nessun_vincolo' ? 'none' : (selectedVincolo === 'blocco_rigido' ? 'cx' : 'cp'),
-          theta_radianti: parseFloat(radTheta.toFixed(6)),
-          thetas_radianti: [parseFloat(radTheta.toFixed(6))],
-          phi_radianti: (phi * Math.PI) / 180,
-          predisposizione_grafico: selectedScenario?.type !== 'classical'
-        }, null, 2)}
-        interviewText={fullInterviewText}
-        onDownloadInterview={() => downloadInterviewTxt(buildCompleteBundleTxt(), true)}
-        theta={theta}
-        phi={phi}
-        targetAlgoritmo={targetAlgoritmo !== 'IDLE' ? targetAlgoritmo : (selectedScenario?.type === 'classical' ? 'Python_HPC_' + (selectedScenario?.modelCode || 'Pipeline') : 'Qiskit_QAOA')}
-        sector={assetSector || selectedSector || 'Finanza e Mercati'}
-        onSendToIBM={() => {
-          setShowEndModal(false);
-          const qCode = finalQasm || generateQiskitCode(assetSector || selectedSector || 'Finanza e Mercati', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente', selectedScenario?.modelCode || '');
-          if (setSharedQasm) {
-            setSharedQasm(qCode);
-          }
-          if (onOpenIbm) {
-            onOpenIbm();
-          }
-        }}
-      />
 
       {categoryDeniedModal?.isOpen && (
         <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-fadeIn select-none">
