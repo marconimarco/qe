@@ -4,6 +4,125 @@
 export const SOGLIA_CRITICA_RIGIDA = 0.60;
 export const MAX_QUANTUM_QUBITS = 127;
 
+export interface ParsedHorizon {
+  days: number;
+  label: string;
+  years: number;
+  sqrtYears: number;
+}
+
+export function parseHorizonDays(periodo?: string): ParsedHorizon {
+  const raw = (periodo || '').trim();
+  const lower = raw.toLowerCase();
+  let days = 90;
+
+  // 1. Explicit day counts: "(83 giorni totali)", "(30 days)", "45 gg", "83 Tage", "83 jours", "30 天", "30 日間"
+  const dayMatch =
+    lower.match(/\(?\s*(\d+)\s*(?:total\s*)?(?:giorni(?:\s*totali)?|days?|gg|tage(?:\s*gesamt)?|jours?(?:\s*au\s*total)?|天|日間?)\b/i) ||
+    lower.match(/(\d+)\s*[天日]/);
+  if (dayMatch) {
+    const parsed = parseInt(dayMatch[1], 10);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      days = Math.min(3650, Math.max(1, parsed));
+    }
+  } else {
+    // 2. Month counts: "3 mesi", "6 months", "12 mesi", "1 mese", etc.
+    const monthMatch = lower.match(/(\d+)\s*(?:mesi|mese|months?|monat(?:e|en)?|mois|个月|か月|ヶ月)/i);
+    if (monthMatch) {
+      const m = parseInt(monthMatch[1], 10);
+      if (Number.isFinite(m) && m > 0) {
+        days = m === 12 ? 365 : m * 30;
+      }
+    } else if (/anno|year|jahr|année|\ban\b|年/i.test(lower)) {
+      days = 365;
+    } else if (/semestre|semester|halbjahr|semest|半年/i.test(lower)) {
+      days = 180;
+    } else if (/trimestre|quarter|quartal|trim|季度|四半期/i.test(lower)) {
+      days = 90;
+    } else if (/mese|month|monat|mois|月/i.test(lower)) {
+      days = 30;
+    }
+  }
+
+  const years = days / 365;
+  return {
+    days,
+    label: raw || '1 Trimestre (90 giorni)',
+    years,
+    sqrtYears: Math.sqrt(years),
+  };
+}
+
+export function computeHorizonAmplitudeFactor(days: number): number {
+  const safeDays = Math.max(1, days);
+  return Math.max(0.7, Math.min(1.3, 1 + 0.12 * Math.log10(safeDays / 90)));
+}
+
+function injectHorizonIntoPythonScript(
+  script: string,
+  horizon: ParsedHorizon,
+  isQuantum: boolean
+): string {
+  const cleanLabel = horizon.label.replace(/["\\\r\n]/g, ' ').trim();
+  const yearsStr = horizon.years.toFixed(4);
+  const ampFactor = computeHorizonAmplitudeFactor(horizon.days).toFixed(6);
+
+  let updated = script;
+  if (isQuantum) {
+    // Scale RY weights & inject Hamiltonian time evolution RZ(T) before measurement when standard qc circuit exists
+    if (!updated.includes('GIORNI_ORIZZONTE')) {
+      const horizonBlock =
+        `ORIZZONTE_TEMPORALE = "${cleanLabel}"\n` +
+        `GIORNI_ORIZZONTE = ${horizon.days}\n` +
+        `T_EVOLUZIONE_ANNI = ${yearsStr}\n` +
+        `FATTORE_AMPIEZZA_T = ${ampFactor}\n`;
+      if (/^pesi\s*=/m.test(updated)) {
+        updated = updated.replace(/^pesi\s*=/m, `${horizonBlock}pesi =`);
+      } else {
+        const lines = updated.split('\n');
+        const insertIdx = lines.findIndex((l) => !l.startsWith('#') && !l.startsWith('import ') && !l.startsWith('from ') && l.trim().length > 0);
+        if (insertIdx > 0) {
+          lines.splice(insertIdx, 0, horizonBlock.trimEnd());
+          updated = lines.join('\n');
+        } else {
+          updated = horizonBlock + '\n' + updated;
+        }
+      }
+      // Inject Hamiltonian RZ phase evolution before qc.measure if circuit has qc.ry(...) and qc.measure(...)
+      if (updated.includes('qc.measure(') && !updated.includes('Evoluzione Temporale Hamiltoniana')) {
+        updated = updated.replace(
+          /qc\.measure\(/,
+          `# Evoluzione Temporale Hamiltoniana sull'orizzonte T=${horizon.days} giorni\nfor _q_idx in range(num_qubits):\n    _p_eff = min(0.99, max(0.01, float(pesi[_q_idx]) * FATTORE_AMPIEZZA_T)) if _q_idx < len(pesi) else 0.5\n    qc.rz(2.0 * np.pi * T_EVOLUZIONE_ANNI * _p_eff, q[_q_idx])\nqc.measure(`
+        );
+      }
+    }
+    return updated;
+  }
+
+  // Classical script updates
+  if (!updated.includes('GIORNI_ORIZZONTE')) {
+    const horizonBlock =
+      `ORIZZONTE_TEMPORALE = "${cleanLabel}"\n` +
+      `GIORNI_ORIZZONTE = ${horizon.days}\n` +
+      `T_ANNI = ${yearsStr}\n` +
+      `SQRT_T_ANNI = ${horizon.sqrtYears.toFixed(6)}\n`;
+
+    // Adapt classic specialized templates if present
+    updated = updated.replace(/"T":\s*1\b/g, `"T": ${yearsStr}`);
+    updated = updated.replace(/\bgiorni=100\b/g, `giorni=${horizon.days}`);
+
+    const lines = updated.split('\n');
+    const insertIdx = lines.findIndex((l) => !l.startsWith('#') && !l.startsWith('import ') && !l.startsWith('from ') && l.trim().length > 0);
+    if (insertIdx > 0) {
+      lines.splice(insertIdx, 0, horizonBlock.trimEnd());
+      updated = lines.join('\n');
+    } else {
+      updated = horizonBlock + '\n' + updated;
+    }
+  }
+  return updated;
+}
+
 interface ParsedRisorsa { id: string; nome: string; peso: number; }
 interface ParsedRelazione { id_controllo: number; id_target: number; valore_peso: number; nome_controllo: string; nome_target: string; }
 
@@ -529,7 +648,7 @@ for s, stato in enumerate(stati):
 print("=" * 70)`;
 }
 
-function generaSLSQPCodice(sector: string, scenarioName: string, csv1: string, csv2: string, strategy: string, file1Name: string, file2Name: string, isDemo: boolean): string {
+function generaSLSQPCodice(sector: string, scenarioName: string, csv1: string, csv2: string, strategy: string, file1Name: string, file2Name: string, isDemo: boolean, periodo: string = '1 Trimestre (90 giorni)'): string {
   const cleanStrategy = strategy ? strategy.replace(/[^a-zA-Z0-9 _-]/g, '').trim() : 'Prudente';
   const cleanSector = sector.replace(/[^a-zA-Z0-9 _-]/g, '_') || 'Generale';
   const cleanScenario = scenarioName.replace(/[^a-zA-Z0-9 _-]/g, '_') || 'Scenario_Standard';
@@ -537,6 +656,8 @@ function generaSLSQPCodice(sector: string, scenarioName: string, csv1: string, c
   const safeFile2Name = file2Name.replace(/["\\]/g, '');
   const pyPayload1 = JSON.stringify(csv1 || '');
   const pyPayload2 = JSON.stringify(csv2 || '');
+  const horizon = parseHorizonDays(periodo);
+  const cleanHorizonLabel = horizon.label.replace(/["\\\r\n]/g, ' ').trim();
   const { risorse, mappaQubit } = parseCsv1Deterministic(csv1);
   const activeRelations = parseCsv2Deterministic(csv2, mappaQubit);
   const pesiRisolti = risorse.map(r => ({ id: r.id, peso: Number(r.peso.toFixed(6)) }));
@@ -548,11 +669,16 @@ function generaSLSQPCodice(sector: string, scenarioName: string, csv1: string, c
 # SETTORE: ${cleanSector}
 # SCENARIO: ${cleanScenario}
 # STRATEGIA: ${cleanStrategy}
+# ORIZZONTE TEMPORALE: ${cleanHorizonLabel} (${horizon.days} giorni)
 # =====================================================================
 import os, io, sys, numpy as np, pandas as pd, scipy.optimize as opt
 NOME_SETTORE = "${cleanSector}"
 NOME_SCENARIO = "${cleanScenario}"
 STRATEGIA_SCELTA = "${cleanStrategy}"
+ORIZZONTE_TEMPORALE = "${cleanHorizonLabel}"
+GIORNI_ORIZZONTE = ${horizon.days}
+T_ANNI = ${horizon.years.toFixed(6)}
+SQRT_T_ANNI = ${horizon.sqrtYears.toFixed(6)}
 FILE_1_NAME = "${safeFile1Name}"
 FILE_2_NAME = "${safeFile2Name}"
 IS_DEMO_DATASET = ${isDemo ? 'True' : 'False'}
@@ -564,7 +690,7 @@ if IS_DEMO_DATASET: print("[DEMO] Uso dataset demo incorporato.")
 elif os.path.exists(FILE_1_NAME): print(f"[UPLOAD] File 1 letto da disco: {FILE_1_NAME}")
 else: print("[UPLOAD] File 1 letto da payload di sessione.")
 asset_nomi = [p['id'] for p in PESI_RISOLTI]
-rendimenti_attesi = np.array([p['peso'] for p in PESI_RISOLTI], dtype=float)
+rendimenti_attesi = np.array([p['peso'] for p in PESI_RISOLTI], dtype=float) * T_ANNI
 num_assets = len(asset_nomi)
 if num_assets == 0: raise ValueError("Nessuna risorsa valida trovata nel CSV 1.")
 matrice_connessioni = np.eye(num_assets, dtype=float)
@@ -574,11 +700,11 @@ for rel in RELAZIONI_RISOLTE:
 matrice_simm = matrice_connessioni.copy(); np.fill_diagonal(matrice_simm, 1.0)
 eigvals, eigvecs = np.linalg.eigh(matrice_simm); eigvals = np.maximum(eigvals, 1e-5)
 matrice_rischio_rete = eigvecs @ np.diag(eigvals) @ eigvecs.T
-risk_free_rate = 0.02
+risk_free_rate = 0.02 * T_ANNI
 def calcola_sharpe_sistemico_negativo(pesi):
     r_p = np.sum(rendimenti_attesi * pesi)
     var_rete = np.dot(pesi.T, np.dot(matrice_rischio_rete, pesi))
-    vol_rete = np.sqrt(max(1e-8, var_rete))
+    vol_rete = np.sqrt(max(1e-8, var_rete)) * SQRT_T_ANNI
     return -(r_p - risk_free_rate) / vol_rete
 pesi_iniziali = np.ones(num_assets) / num_assets
 vincoli = ({'type': 'eq', 'fun': lambda w: np.sum(w) - 1.0})
@@ -587,7 +713,7 @@ risultato = opt.minimize(calcola_sharpe_sistemico_negativo, pesi_iniziali, metho
 if not risultato.success or np.any(np.isnan(risultato.x)) or np.sum(risultato.x) <= 0: pesi_ottimi = pesi_iniziali
 else: pesi_ottimi = np.clip(risultato.x, 0.0, 1.0); pesi_ottimi = pesi_ottimi / np.sum(pesi_ottimi)
 print("=====================================================================")
-print(f"--- RISULTATO OTTIMIZZAZIONE CLASSICA DI RETE (SLSQP / {NOME_SETTORE}) ---")
+print(f"--- RISULTATO OTTIMIZZAZIONE CLASSICA DI RETE (SLSQP / {NOME_SETTORE} / {GIORNI_ORIZZONTE} gg) ---")
 print("=====================================================================")
 for nome, peso in zip(asset_nomi, pesi_ottimi): print(f"  • {nome:<32}: Allocazione = {peso * 100:6.2f}%")
 print("=====================================================================")`;
@@ -1335,8 +1461,11 @@ export const generateQiskitCode = (
   csv2: string,
   vincolo: string,
   strategy: string,
-  modelCode: string = ""
+  modelCode: string = "",
+  periodo: string = "1 Trimestre (90 giorni)"
 ): string => {
+  const horizon = parseHorizonDays(periodo);
+  const horizonAmpFactor = computeHorizonAmplitudeFactor(horizon.days);
   const { risorse, mappaQubit } = parseCsv1Deterministic(csv1);
   const totalInputRows = risorse.length > 0 ? risorse.length : 4;
   const numQubits = Math.min(totalInputRows, MAX_QUANTUM_QUBITS);
@@ -1344,10 +1473,12 @@ export const generateQiskitCode = (
 
   const activeRelations = parseCsv2Deterministic(csv2, mappaQubit);
 
-  const pesiRisoltiQasm: { id: string, peso: number }[] = [];
+  const pesiRisoltiQasm: { id: string; pesoBase: number; pesoEff: number }[] = [];
   for (let i = 0; i < numQubits; i++) {
     const r = risorse[i] || { id: `q_${i}`, peso: 0.5 };
-    pesiRisoltiQasm.push({ id: r.id, peso: Number(Math.max(0.0, Math.min(1.0, r.peso)).toFixed(6)) });
+    const pesoBase = Number(Math.max(0.0, Math.min(1.0, r.peso)).toFixed(6));
+    const pesoEff = Number(Math.max(0.01, Math.min(0.99, pesoBase * horizonAmpFactor)).toFixed(6));
+    pesiRisoltiQasm.push({ id: r.id, pesoBase, pesoEff });
   }
 
   let initBlocks = '';
@@ -1356,8 +1487,15 @@ export const generateQiskitCode = (
   }
   for (let i = 0; i < numQubits; i++) {
     const p = pesiRisoltiQasm[i];
-    const theta = (2.0 * Math.asin(Math.sqrt(p.peso))).toFixed(6);
-    initBlocks += `ry(${theta}) q[${i}]; // ${p.id} (p=|1> ${(p.peso * 100).toFixed(1)}%)\n`;
+    const theta = (2.0 * Math.asin(Math.sqrt(p.pesoEff))).toFixed(6);
+    initBlocks += `ry(${theta}) q[${i}]; // ${p.id} (base ${(p.pesoBase * 100).toFixed(1)}% -> orizzonte ${horizon.days}gg: ${(p.pesoEff * 100).toFixed(1)}%)\n`;
+  }
+
+  let evolutionBlocks = '';
+  for (let i = 0; i < numQubits; i++) {
+    const p = pesiRisoltiQasm[i];
+    const rzAngle = (2.0 * Math.PI * horizon.years * p.pesoEff).toFixed(6);
+    evolutionBlocks += `rz(${rzAngle}) q[${i}]; // Evoluzione Hamiltoniana ${p.id} (T=${horizon.years.toFixed(4)} anni)\n`;
   }
 
   const isNone = vincolo === 'nessun_vincolo' || vincolo === 'senza_entanglement' || vincolo.includes('nessun') || vincolo.includes('indipendent') || vincolo.includes('senza');
@@ -1370,8 +1508,9 @@ export const generateQiskitCode = (
         if (rel.valore_peso >= SOGLIA_CRITICA_RIGIDA) {
           return `cx q[${rel.id_controllo}], q[${rel.id_target}]; // Blocco Rigido (peso = ${rel.valore_peso.toFixed(2)} >= ${SOGLIA_CRITICA_RIGIDA.toFixed(2)})`;
         } else if (rel.valore_peso > 0.00) {
-          const phaseAngle = (Math.PI * rel.valore_peso).toFixed(6);
-          return `cp(${phaseAngle}) q[${rel.id_controllo}], q[${rel.id_target}]; // Legame Morbido (peso = ${rel.valore_peso.toFixed(2)} < ${SOGLIA_CRITICA_RIGIDA.toFixed(2)})`;
+          const scaledPhase = Math.PI * rel.valore_peso * Math.min(1.5, Math.max(0.5, horizonAmpFactor));
+          const phaseAngle = scaledPhase.toFixed(6);
+          return `cp(${phaseAngle}) q[${rel.id_controllo}], q[${rel.id_target}]; // Legame Morbido T=${horizon.days}gg (peso = ${rel.valore_peso.toFixed(2)})`;
         }
         return '';
       }).filter(s => s.length > 0).join('\n');
@@ -1384,7 +1523,8 @@ export const generateQiskitCode = (
   }
 
   const modelHeader = modelCode ? `// Modello: ${modelCode}\n` : '';
-  return `OPENQASM 3.0;\ninclude "stdgates.inc";\n${modelHeader}\nqubit[${numQubits}] q;\nbit[${numQubits}] c;\n\n// 1. INIZIALIZZAZIONE STATO DINAMICA (${numQubits} QUBIT)\n${initBlocks.trim()}\n\nbarrier q;\n\n// 2. VINCOLI ED ENTANGLEMENT\n${constraintBlocks}\n\nbarrier q;\n\n// 3. MISURAZIONE FINALE\n${measureBlocks.trim()}`;
+  const horizonHeader = `// Finestra Temporale: ${horizon.label} (${horizon.days} giorni | T = ${horizon.years.toFixed(4)} anni)\n`;
+  return `OPENQASM 3.0;\ninclude "stdgates.inc";\n${modelHeader}${horizonHeader}\nqubit[${numQubits}] q;\nbit[${numQubits}] c;\n\n// 1. INIZIALIZZAZIONE STATO DINAMICA (${numQubits} QUBIT | ORIZZONTE ${horizon.days} GG)\n${initBlocks.trim()}\n\n// 1B. EVOLUZIONE TEMPORALE HAMILTONIANA (exp(-i H T))\n${evolutionBlocks.trim()}\n\nbarrier q;\n\n// 2. VINCOLI ED ENTANGLEMENT\n${constraintBlocks}\n\nbarrier q;\n\n// 3. MISURAZIONE FINALE\n${measureBlocks.trim()}`;
 };
 
 export const generateQiskitPythonCode = (
@@ -1396,90 +1536,94 @@ export const generateQiskitPythonCode = (
   file1Name: string = "1_anagrafica_risorse.csv",
   file2Name: string = "2_matrice_connessioni.csv",
   isDemo: boolean = false,
-  modelCode: string = ""
+  modelCode: string = "",
+  periodo: string = "1 Trimestre (90 giorni)"
 ): string => {
   const codeUpper = (modelCode || '').toUpperCase();
+  const horizon = parseHorizonDays(periodo);
+  const wrapQ = (raw: string) => injectHorizonIntoPythonScript(raw, horizon, true);
 
   // =========================================================================
   // SELEZIONE DEL MOTORE QUANTISTICO SPECIFICO
   // =========================================================================
-  if (codeUpper.includes('VQE')) return generaVQECodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('QUBO') || codeUpper.includes('QAOA')) return generaQUBOCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('FOLDING') || codeUpper.includes('PEPTIDE')) return generaFoldingCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('GROVER')) return generaGroverCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('QKD')) return generaQKDCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('MICROGRID')) return generaMicrogridCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('GRIDSTABILITY') || codeUpper.includes('STABILITY')) return generaGridStabilityCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('CATALISI') || codeUpper.includes('CATALYST')) return generaCatalisiCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('DOCKING') || codeUpper.includes('DRUGSCREEN')) return generaDockingCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('POLYMER') || codeUpper.includes('FUELCELL')) return generaTrasportoProtonicoCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('SUPERCONDUCT')) return generaHubbardCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('5G') || codeUpper.includes('NETWORK5G')) return genera5GCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('FREQPLAN')) return generaFrequenzeCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('DDOS')) return generaDDoSCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('NETWORKSLICING')) return generaNetworkSlicingCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('IGRT') || codeUpper.includes('RADIOTERAPIA')) return generaRadioterapiaCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('GWAS')) return generaGWASCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('PHARMACOGEN')) return generaFarmacogenomicaCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('QMRI') || codeUpper.includes('RMN')) return generaImagingRMNCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('BIOMARKERS')) return generaBiomarcatoriCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('MICROBIOME')) return generaMicrobiomaCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('BIOSCAFFOLD')) return generaScaffoldCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('HLA')) return generaHLACodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('ANTIBIOTICS')) return generaAntibioticiCodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('SINGLECELL') || codeUpper.includes('scRNA')) return generaScRNACodice(csv1, csv2, vincolo);
-  if (codeUpper.includes('BASEL') || codeUpper.includes('SOLVENCY')) return generaBaselIVCodice(csv1);
-  if (codeUpper.includes('QAE') || codeUpper.includes('MONTECARLO')) return generaMonteCarloCodice(csv1);
-  if (codeUpper.includes('ANGLEOPT') || codeUpper.includes('VOLATILITY')) return generaArbitraggioVolatilitaCodice(csv1);
-  if (codeUpper.includes('MARKETTIMING')) return generaMarketTimingCodice(csv1);
-  if (codeUpper.includes('FOREXHEDGING')) return generaHedgingFXCode(csv1);
-  if (codeUpper.includes('FOREXARBITRAGE')) return generaArbitraggioFXCode(csv1);
-  if (codeUpper.includes('PRICING')) return generaPricingDerivatiCodice(csv1);
-  if (codeUpper.includes('VAR') || codeUpper.includes('VALUEATRISK')) return generaVaRCodice(csv1);
-  if (codeUpper.includes('AML')) return generaAMLCodice(csv1);
-  if (codeUpper.includes('CVA')) return generaCVACodice(csv1);
-  if (codeUpper.includes('QML') || codeUpper.includes('CLUSTERING')) return generaClusteringCodice(csv1);
-  if (codeUpper.includes('CREDITSCORING')) return generaScoringCreditizioCodice(csv1);
-  if (codeUpper.includes('DEFAULT') || codeUpper.includes('SUBPRIME')) return generaDefaultSubprimeCodice(csv1);
-  if (codeUpper.includes('TURNISTICA') || codeUpper.includes('SHIFTSCHEDULING')) return generaSchedulazioneTurniCodice(csv1);
-  if (codeUpper.includes('DRONEROUTING')) return generaRoutingDroniCodice(csv1);
-  if (codeUpper.includes('MULTIMODAL')) return generaIntermodalitaCodice(csv1);
-  if (codeUpper.includes('GATEALLOCATION')) return generaAllocazioneGateCodice(csv1);
-  if (codeUpper.includes('MULTIECHELON') || codeUpper.includes('INVENTORY')) return generaScorteMultiEchelonCodice(csv1);
-  if (codeUpper.includes('SUPPLYRISK')) return generaRischioFornituraCodice(csv1);
-  if (codeUpper.includes('CROSSDOCKING')) return generaCrossDockingCodice(csv1);
-  if (codeUpper.includes('PREVISIONEDOMANDA') || codeUpper.includes('ANTISFRECO')) return generaPrevisioneDomandaCodice(csv1);
-  if (codeUpper.includes('PRICINGDINAMICO') || codeUpper.includes('MARKDOWN')) return generaPricingDinamicoCodice(csv1);
-  if (codeUpper.includes('KNAPSACK') || codeUpper.includes('LAYOUTSCAFFALE')) return generaLayoutScaffaleCodice(csv1);
-  if (codeUpper.includes('QMEANS') || codeUpper.includes('CLUSTERINGCRM')) return generaClusteringCRMCodice(csv1);
-  if (codeUpper.includes('TELEMETRIA') || codeUpper.includes('ROADMAINT')) return generaTelemetriaCodice(csv1);
-  if (codeUpper.includes('INJECTION') || codeUpper.includes('INIEZIONE')) return generaIniezioneCodice(csv1);
-  if (codeUpper.includes('MALWARE')) return generaMalwareCodice(csv1);
-  if (codeUpper.includes('SIEM')) return generaSIEMCodice(csv1);
-  if (codeUpper.includes('PQC')) return generaPQCCodice(csv1);
-  if (codeUpper.includes('BIOMETRIC')) return generaBiometricCodice(csv1);
-  if (codeUpper.includes('RANSOMWARE')) return generaRansomwareCodice(csv1);
-  if (codeUpper.includes('BOTNET')) return generaBotnetCodice(csv1);
-  if (codeUpper.includes('ORSCHEDULE') || codeUpper.includes('TURNISALEOP')) return generaTurniSaleOpCodice(csv1);
-  if (codeUpper.includes('VACCINE') || codeUpper.includes('COLDCHAIN')) return generaVacciniCodice(csv1);
-  if (codeUpper.includes('DIABETES')) return generaDiabeteCodice(csv1);
-  if (codeUpper.includes('VENTILATION')) return generaVentilazioneCodice(csv1);
-  if (codeUpper.includes('TRIAGE')) return generaTriageCodice(csv1);
+  if (codeUpper.includes('VQE')) return wrapQ(generaVQECodice(csv1, csv2, vincolo));
+  if (codeUpper.includes('QUBO') || codeUpper.includes('QAOA')) return wrapQ(generaQUBOCodice(csv1, csv2, vincolo));
+  if (codeUpper.includes('FOLDING') || codeUpper.includes('PEPTIDE')) return wrapQ(generaFoldingCodice(csv1, csv2, vincolo));
+  if (codeUpper.includes('GROVER')) return wrapQ(generaGroverCodice(csv1, csv2, vincolo));
+  if (codeUpper.includes('QKD')) return wrapQ(generaQKDCodice(csv1, csv2, vincolo));
+  if (codeUpper.includes('MICROGRID')) return wrapQ(generaMicrogridCodice(csv1, csv2, vincolo));
+  if (codeUpper.includes('GRIDSTABILITY') || codeUpper.includes('STABILITY')) return wrapQ(generaGridStabilityCodice(csv1, csv2, vincolo));
+  if (codeUpper.includes('CATALISI') || codeUpper.includes('CATALYST')) return wrapQ(generaCatalisiCodice(csv1, csv2, vincolo));
+  if (codeUpper.includes('DOCKING') || codeUpper.includes('DRUGSCREEN')) return wrapQ(generaDockingCodice(csv1, csv2, vincolo));
+  if (codeUpper.includes('POLYMER') || codeUpper.includes('FUELCELL')) return wrapQ(generaTrasportoProtonicoCodice(csv1, csv2, vincolo));
+  if (codeUpper.includes('SUPERCONDUCT')) return wrapQ(generaHubbardCodice(csv1, csv2, vincolo));
+  if (codeUpper.includes('5G') || codeUpper.includes('NETWORK5G')) return wrapQ(genera5GCodice(csv1, csv2, vincolo));
+  if (codeUpper.includes('FREQPLAN')) return wrapQ(generaFrequenzeCodice(csv1, csv2, vincolo));
+  if (codeUpper.includes('DDOS')) return wrapQ(generaDDoSCodice(csv1, csv2, vincolo));
+  if (codeUpper.includes('NETWORKSLICING')) return wrapQ(generaNetworkSlicingCodice(csv1, csv2, vincolo));
+  if (codeUpper.includes('IGRT') || codeUpper.includes('RADIOTERAPIA')) return wrapQ(generaRadioterapiaCodice(csv1, csv2, vincolo));
+  if (codeUpper.includes('GWAS')) return wrapQ(generaGWASCodice(csv1, csv2, vincolo));
+  if (codeUpper.includes('PHARMACOGEN')) return wrapQ(generaFarmacogenomicaCodice(csv1, csv2, vincolo));
+  if (codeUpper.includes('QMRI') || codeUpper.includes('RMN')) return wrapQ(generaImagingRMNCodice(csv1, csv2, vincolo));
+  if (codeUpper.includes('BIOMARKERS')) return wrapQ(generaBiomarcatoriCodice(csv1, csv2, vincolo));
+  if (codeUpper.includes('MICROBIOME')) return wrapQ(generaMicrobiomaCodice(csv1, csv2, vincolo));
+  if (codeUpper.includes('BIOSCAFFOLD')) return wrapQ(generaScaffoldCodice(csv1, csv2, vincolo));
+  if (codeUpper.includes('HLA')) return wrapQ(generaHLACodice(csv1, csv2, vincolo));
+  if (codeUpper.includes('ANTIBIOTICS')) return wrapQ(generaAntibioticiCodice(csv1, csv2, vincolo));
+  if (codeUpper.includes('SINGLECELL') || codeUpper.includes('scRNA')) return wrapQ(generaScRNACodice(csv1, csv2, vincolo));
+  if (codeUpper.includes('BASEL') || codeUpper.includes('SOLVENCY')) return wrapQ(generaBaselIVCodice(csv1));
+  if (codeUpper.includes('QAE') || codeUpper.includes('MONTECARLO')) return wrapQ(generaMonteCarloCodice(csv1));
+  if (codeUpper.includes('ANGLEOPT') || codeUpper.includes('VOLATILITY')) return wrapQ(generaArbitraggioVolatilitaCodice(csv1));
+  if (codeUpper.includes('MARKETTIMING')) return wrapQ(generaMarketTimingCodice(csv1));
+  if (codeUpper.includes('FOREXHEDGING')) return wrapQ(generaHedgingFXCode(csv1));
+  if (codeUpper.includes('FOREXARBITRAGE')) return wrapQ(generaArbitraggioFXCode(csv1));
+  if (codeUpper.includes('PRICING')) return wrapQ(generaPricingDerivatiCodice(csv1));
+  if (codeUpper.includes('VAR') || codeUpper.includes('VALUEATRISK')) return wrapQ(generaVaRCodice(csv1));
+  if (codeUpper.includes('AML')) return wrapQ(generaAMLCodice(csv1));
+  if (codeUpper.includes('CVA')) return wrapQ(generaCVACodice(csv1));
+  if (codeUpper.includes('QML') || codeUpper.includes('CLUSTERING')) return wrapQ(generaClusteringCodice(csv1));
+  if (codeUpper.includes('CREDITSCORING')) return wrapQ(generaScoringCreditizioCodice(csv1));
+  if (codeUpper.includes('DEFAULT') || codeUpper.includes('SUBPRIME')) return wrapQ(generaDefaultSubprimeCodice(csv1));
+  if (codeUpper.includes('TURNISTICA') || codeUpper.includes('SHIFTSCHEDULING')) return wrapQ(generaSchedulazioneTurniCodice(csv1));
+  if (codeUpper.includes('DRONEROUTING')) return wrapQ(generaRoutingDroniCodice(csv1));
+  if (codeUpper.includes('MULTIMODAL')) return wrapQ(generaIntermodalitaCodice(csv1));
+  if (codeUpper.includes('GATEALLOCATION')) return wrapQ(generaAllocazioneGateCodice(csv1));
+  if (codeUpper.includes('MULTIECHELON') || codeUpper.includes('INVENTORY')) return wrapQ(generaScorteMultiEchelonCodice(csv1));
+  if (codeUpper.includes('SUPPLYRISK')) return wrapQ(generaRischioFornituraCodice(csv1));
+  if (codeUpper.includes('CROSSDOCKING')) return wrapQ(generaCrossDockingCodice(csv1));
+  if (codeUpper.includes('PREVISIONEDOMANDA') || codeUpper.includes('ANTISFRECO')) return wrapQ(generaPrevisioneDomandaCodice(csv1));
+  if (codeUpper.includes('PRICINGDINAMICO') || codeUpper.includes('MARKDOWN')) return wrapQ(generaPricingDinamicoCodice(csv1));
+  if (codeUpper.includes('KNAPSACK') || codeUpper.includes('LAYOUTSCAFFALE')) return wrapQ(generaLayoutScaffaleCodice(csv1));
+  if (codeUpper.includes('QMEANS') || codeUpper.includes('CLUSTERINGCRM')) return wrapQ(generaClusteringCRMCodice(csv1));
+  if (codeUpper.includes('TELEMETRIA') || codeUpper.includes('ROADMAINT')) return wrapQ(generaTelemetriaCodice(csv1));
+  if (codeUpper.includes('INJECTION') || codeUpper.includes('INIEZIONE')) return wrapQ(generaIniezioneCodice(csv1));
+  if (codeUpper.includes('MALWARE')) return wrapQ(generaMalwareCodice(csv1));
+  if (codeUpper.includes('SIEM')) return wrapQ(generaSIEMCodice(csv1));
+  if (codeUpper.includes('PQC')) return wrapQ(generaPQCCodice(csv1));
+  if (codeUpper.includes('BIOMETRIC')) return wrapQ(generaBiometricCodice(csv1));
+  if (codeUpper.includes('RANSOMWARE')) return wrapQ(generaRansomwareCodice(csv1));
+  if (codeUpper.includes('BOTNET')) return wrapQ(generaBotnetCodice(csv1));
+  if (codeUpper.includes('ORSCHEDULE') || codeUpper.includes('TURNISALEOP')) return wrapQ(generaTurniSaleOpCodice(csv1));
+  if (codeUpper.includes('VACCINE') || codeUpper.includes('COLDCHAIN')) return wrapQ(generaVacciniCodice(csv1));
+  if (codeUpper.includes('DIABETES')) return wrapQ(generaDiabeteCodice(csv1));
+  if (codeUpper.includes('VENTILATION')) return wrapQ(generaVentilazioneCodice(csv1));
+  if (codeUpper.includes('TRIAGE')) return wrapQ(generaTriageCodice(csv1));
 
   // =========================================================================
-  // FALLBACK: VECCHIO CIRCUITO GENERICO (RY+CX/CP)
+  // FALLBACK: VECCHIO CIRCUITO GENERICO (RY+RZ+CX/CP con Orizzonte Temporale)
   // =========================================================================
+  const horizonAmpFactor = computeHorizonAmplitudeFactor(horizon.days);
   const { risorse, mappaQubit } = parseCsv1Deterministic(csv1);
   const totalInputRows = risorse.length > 0 ? risorse.length : 4;
   const numQubits = Math.min(totalInputRows, MAX_QUANTUM_QUBITS);
-  const isTruncated = totalInputRows > MAX_QUANTUM_QUBITS;
 
   const activeRelations = parseCsv2Deterministic(csv2, mappaQubit);
 
   const pesiRisolti: { id: string, peso: number }[] = [];
   for (let i = 0; i < numQubits; i++) {
     const r = risorse[i] || { id: `q_${i}`, peso: 0.5 };
-    pesiRisolti.push({ id: r.id, peso: Number(Math.max(0.0, Math.min(1.0, r.peso)).toFixed(6)) });
+    const pEff = Math.max(0.01, Math.min(0.99, r.peso * horizonAmpFactor));
+    pesiRisolti.push({ id: r.id, peso: Number(pEff.toFixed(6)) });
   }
   const relazioniRisolte = activeRelations
     .filter(rel => rel.id_controllo < numQubits && rel.id_target < numQubits)
@@ -1496,11 +1640,13 @@ export const generateQiskitPythonCode = (
 
   const cleanSector = sector.replace(/[^a-zA-Z0-9]/g, '_') || 'General';
   const cleanStrategy = strategy ? strategy.replace(/[^a-zA-Z0-9 _-]/g, '').trim() : 'Prudente';
+  const cleanHorizonLabel = horizon.label.replace(/["\\\r\n]/g, ' ').trim();
   const safeFile1Name = file1Name.replace(/["\\]/g, '');
   const safeFile2Name = file2Name.replace(/["\\]/g, '');
   const pyPayload1 = JSON.stringify(csv1 || '');
   const pyPayload2 = JSON.stringify(csv2 || '');
 
+  pyCode += `ORIZZONTE_TEMPORALE = "${cleanHorizonLabel}"\nGIORNI_ORIZZONTE = ${horizon.days}\nT_EVOLUZIONE_ANNI = ${horizon.years.toFixed(6)}\nFATTORE_AMPIEZZA_T = ${horizonAmpFactor.toFixed(6)}\n`;
   pyCode += `FILE_1_NAME = "${safeFile1Name}"\nFILE_2_NAME = "${safeFile2Name}"\nIS_DEMO_DATASET = ${isDemo ? 'True' : 'False'}\n\n`;
   pyCode += `CSV_1_PAYLOAD = ${pyPayload1}\nCSV_2_PAYLOAD = ${pyPayload2}\n\n`;
   pyCode += `PESI_RISOLTI = ${JSON.stringify(pesiRisolti)}\nRELAZIONI_RISOLTE = ${JSON.stringify(relazioniRisolte)}\n\n`;
@@ -1510,15 +1656,15 @@ export const generateQiskitPythonCode = (
   pyCode += `MAX_QUANTUM_QUBITS = 127\ntotale_record = len(PESI_RISOLTI)\nnum_qubits = min(totale_record, MAX_QUANTUM_QUBITS)\n\n`;
   pyCode += `q = QuantumRegister(num_qubits, name="q")\nc = ClassicalRegister(num_qubits, name="c")\nqc = QuantumCircuit(q, c, name="QC_${cleanSector}_${cleanStrategy.replace(/[^a-zA-Z0-9]/g, '_')}")\n\n`;
 
-  pyCode += `thetas = []\nfor i in range(num_qubits):\n    peso_val = float(PESI_RISOLTI[i]['peso'])\n    theta = 2.0 * np.arcsin(np.sqrt(peso_val))\n    thetas.append(theta)\n    qc.ry(theta, q[i])\n\n`;
+  pyCode += `thetas = []\nfor i in range(num_qubits):\n    peso_val = float(PESI_RISOLTI[i]['peso'])\n    theta = 2.0 * np.arcsin(np.sqrt(peso_val))\n    thetas.append(theta)\n    qc.ry(theta, q[i])\n    qc.rz(2.0 * np.pi * T_EVOLUZIONE_ANNI * peso_val, q[i])\n\n`;
 
-  pyCode += `qc.barrier()\nfor rel in RELAZIONI_RISOLTE:\n    i, j, peso = int(rel['i']), int(rel['j']), float(rel['peso'])\n    if i >= num_qubits or j >= num_qubits:\n        continue\n    if peso >= 0.60:\n        qc.cx(q[i], q[j])\n    elif peso > 0.0:\n        qc.cp(np.pi * peso, q[i], q[j])\n\n`;
+  pyCode += `qc.barrier()\nfor rel in RELAZIONI_RISOLTE:\n    i, j, peso = int(rel['i']), int(rel['j']), float(rel['peso'])\n    if i >= num_qubits or j >= num_qubits:\n        continue\n    if peso >= 0.60:\n        qc.cx(q[i], q[j])\n    elif peso > 0.0:\n        qc.cp(np.pi * peso * min(1.5, max(0.5, FATTORE_AMPIEZZA_T)), q[i], q[j])\n\n`;
 
   pyCode += `qc.barrier()\nfor i in range(num_qubits):\n    qc.measure(q[i], c[i])\n\n`;
 
   pyCode += `if HAS_AER:\n    simulator = AerSimulator()\n    pass_manager = generate_preset_pass_manager(backend=simulator, optimization_level=1)\n    isa_circuit = pass_manager.run(qc)\n    sampler = AerSampler()\n    job = sampler.run([isa_circuit], shots=1024)\n    pub_result = job.result()[0]\n    counts = pub_result.data.c.get_counts()\nelse:\n    sampler = AerSampler()\n    job = sampler.run([qc], shots=1024)\n    pub_result = job.result()[0]\n    counts = pub_result.data.c.get_counts()\n\n`;
 
-  pyCode += `print("=====================================================================")\nprint("--- 1. RISULTATO CAMPIONAMENTO QUANTISTICO ---")\nprint("=====================================================================")\nprint("Distribuzione Conteggi:", counts)\nstato_ottimo = max(counts, key=counts.get)\nprint(f"Stato Dominante: |{stato_ottimo}> ({counts[stato_ottimo]}/1024 shots)\\n")\n\n`;
+  pyCode += `print("=====================================================================")\nprint(f"--- 1. RISULTATO CAMPIONAMENTO QUANTISTICO (T={GIORNI_ORIZZONTE} giorni) ---")\nprint("=====================================================================")\nprint("Distribuzione Conteggi:", counts)\nstato_ottimo = max(counts, key=counts.get)\nprint(f"Stato Dominante: |{stato_ottimo}> ({counts[stato_ottimo]}/1024 shots)\\n")\n\n`;
 
   return pyCode;
 };
@@ -1532,112 +1678,115 @@ export const generateClassicalHpcPythonCode = (
   strategy: string,
   file1Name: string = "1_anagrafica_risorse.csv",
   file2Name: string = "2_matrice_connessioni.csv",
-  isDemo: boolean = false
+  isDemo: boolean = false,
+  periodo: string = "1 Trimestre (90 giorni)"
 ): string => {
   const codeUpper = (modelCode || '').toUpperCase();
+  const horizon = parseHorizonDays(periodo);
+  const wrapC = (raw: string) => injectHorizonIntoPythonScript(raw, horizon, false);
 
   // =========================================================================
   // NUOVI MOTORI (dai 5 blocchi)
   // =========================================================================
-  if (codeUpper.includes('CATALISI') || codeUpper.includes('CATALYST')) return generaCatalisiCodice(csv1, csv2, 'blocco_rigido');
-  if (codeUpper.includes('DOCKING') || codeUpper.includes('DRUGSCREEN')) return generaDockingCodice(csv1, csv2, 'blocco_rigido');
-  if (codeUpper.includes('POLYMER') || codeUpper.includes('FUELCELL')) return generaTrasportoProtonicoCodice(csv1, csv2, 'blocco_rigido');
-  if (codeUpper.includes('SUPERCONDUCT')) return generaHubbardCodice(csv1, csv2, 'blocco_rigido');
-  if (codeUpper.includes('MOLECULARDYNAMICS') || codeUpper.includes('CUDA')) return generaDinamicaMolecolareCodice(csv1);
+  if (codeUpper.includes('CATALISI') || codeUpper.includes('CATALYST')) return wrapC(generaCatalisiCodice(csv1, csv2, 'blocco_rigido'));
+  if (codeUpper.includes('DOCKING') || codeUpper.includes('DRUGSCREEN')) return wrapC(generaDockingCodice(csv1, csv2, 'blocco_rigido'));
+  if (codeUpper.includes('POLYMER') || codeUpper.includes('FUELCELL')) return wrapC(generaTrasportoProtonicoCodice(csv1, csv2, 'blocco_rigido'));
+  if (codeUpper.includes('SUPERCONDUCT')) return wrapC(generaHubbardCodice(csv1, csv2, 'blocco_rigido'));
+  if (codeUpper.includes('MOLECULARDYNAMICS') || codeUpper.includes('CUDA')) return wrapC(generaDinamicaMolecolareCodice(csv1));
   
-  if (codeUpper.includes('BASEL') || codeUpper.includes('SOLVENCY')) return generaBaselIVCodice(csv1);
-  if (codeUpper.includes('ANGLEOPT') || codeUpper.includes('VOLATILITY')) return generaArbitraggioVolatilitaCodice(csv1);
-  if (codeUpper.includes('MARKETTIMING')) return generaMarketTimingCodice(csv1);
-  if (codeUpper.includes('FOREXHEDGING')) return generaHedgingFXCode(csv1);
-  if (codeUpper.includes('FOREXARBITRAGE')) return generaArbitraggioFXCode(csv1);
-  if (codeUpper.includes('QAE') || codeUpper.includes('MONTECARLO')) return generaMonteCarloCodice(csv1);
-  if (codeUpper.includes('PRICING')) return generaPricingDerivatiCodice(csv1);
-  if (codeUpper.includes('VAR') || codeUpper.includes('VALUEATRISK')) return generaVaRCodice(csv1);
-  if (codeUpper.includes('AML')) return generaAMLCodice(csv1);
-  if (codeUpper.includes('CVA')) return generaCVACodice(csv1);
-  if (codeUpper.includes('QML') || codeUpper.includes('CLUSTERING')) return generaClusteringCodice(csv1);
-  if (codeUpper.includes('CREDITSCORING')) return generaScoringCreditizioCodice(csv1);
-  if (codeUpper.includes('DEFAULT') || codeUpper.includes('SUBPRIME')) return generaDefaultSubprimeCodice(csv1);
+  if (codeUpper.includes('BASEL') || codeUpper.includes('SOLVENCY')) return wrapC(generaBaselIVCodice(csv1));
+  if (codeUpper.includes('ANGLEOPT') || codeUpper.includes('VOLATILITY')) return wrapC(generaArbitraggioVolatilitaCodice(csv1));
+  if (codeUpper.includes('MARKETTIMING')) return wrapC(generaMarketTimingCodice(csv1));
+  if (codeUpper.includes('FOREXHEDGING')) return wrapC(generaHedgingFXCode(csv1));
+  if (codeUpper.includes('FOREXARBITRAGE')) return wrapC(generaArbitraggioFXCode(csv1));
+  if (codeUpper.includes('QAE') || codeUpper.includes('MONTECARLO')) return wrapC(generaMonteCarloCodice(csv1));
+  if (codeUpper.includes('PRICING')) return wrapC(generaPricingDerivatiCodice(csv1));
+  if (codeUpper.includes('VAR') || codeUpper.includes('VALUEATRISK')) return wrapC(generaVaRCodice(csv1));
+  if (codeUpper.includes('AML')) return wrapC(generaAMLCodice(csv1));
+  if (codeUpper.includes('CVA')) return wrapC(generaCVACodice(csv1));
+  if (codeUpper.includes('QML') || codeUpper.includes('CLUSTERING')) return wrapC(generaClusteringCodice(csv1));
+  if (codeUpper.includes('CREDITSCORING')) return wrapC(generaScoringCreditizioCodice(csv1));
+  if (codeUpper.includes('DEFAULT') || codeUpper.includes('SUBPRIME')) return wrapC(generaDefaultSubprimeCodice(csv1));
   
-  if (codeUpper.includes('TURNISTICA') || codeUpper.includes('SHIFTSCHEDULING')) return generaSchedulazioneTurniCodice(csv1);
-  if (codeUpper.includes('DRONEROUTING')) return generaRoutingDroniCodice(csv1);
-  if (codeUpper.includes('MULTIMODAL')) return generaIntermodalitaCodice(csv1);
-  if (codeUpper.includes('GATEALLOCATION')) return generaAllocazioneGateCodice(csv1);
-  if (codeUpper.includes('MULTIECHELON') || codeUpper.includes('INVENTORY')) return generaScorteMultiEchelonCodice(csv1);
-  if (codeUpper.includes('SUPPLYRISK')) return generaRischioFornituraCodice(csv1);
-  if (codeUpper.includes('CROSSDOCKING')) return generaCrossDockingCodice(csv1);
-  if (codeUpper.includes('PREVISIONEDOMANDA') || codeUpper.includes('ANTISFRECO')) return generaPrevisioneDomandaCodice(csv1);
-  if (codeUpper.includes('PRICINGDINAMICO') || codeUpper.includes('MARKDOWN')) return generaPricingDinamicoCodice(csv1);
-  if (codeUpper.includes('KNAPSACK') || codeUpper.includes('LAYOUTSCAFFALE')) return generaLayoutScaffaleCodice(csv1);
-  if (codeUpper.includes('QMEANS') || codeUpper.includes('CLUSTERINGCRM')) return generaClusteringCRMCodice(csv1);
+  if (codeUpper.includes('TURNISTICA') || codeUpper.includes('SHIFTSCHEDULING')) return wrapC(generaSchedulazioneTurniCodice(csv1));
+  if (codeUpper.includes('DRONEROUTING')) return wrapC(generaRoutingDroniCodice(csv1));
+  if (codeUpper.includes('MULTIMODAL')) return wrapC(generaIntermodalitaCodice(csv1));
+  if (codeUpper.includes('GATEALLOCATION')) return wrapC(generaAllocazioneGateCodice(csv1));
+  if (codeUpper.includes('MULTIECHELON') || codeUpper.includes('INVENTORY')) return wrapC(generaScorteMultiEchelonCodice(csv1));
+  if (codeUpper.includes('SUPPLYRISK')) return wrapC(generaRischioFornituraCodice(csv1));
+  if (codeUpper.includes('CROSSDOCKING')) return wrapC(generaCrossDockingCodice(csv1));
+  if (codeUpper.includes('PREVISIONEDOMANDA') || codeUpper.includes('ANTISFRECO')) return wrapC(generaPrevisioneDomandaCodice(csv1));
+  if (codeUpper.includes('PRICINGDINAMICO') || codeUpper.includes('MARKDOWN')) return wrapC(generaPricingDinamicoCodice(csv1));
+  if (codeUpper.includes('KNAPSACK') || codeUpper.includes('LAYOUTSCAFFALE')) return wrapC(generaLayoutScaffaleCodice(csv1));
+  if (codeUpper.includes('QMEANS') || codeUpper.includes('CLUSTERINGCRM')) return wrapC(generaClusteringCRMCodice(csv1));
   
-  if (codeUpper.includes('TELEMETRIA') || codeUpper.includes('ROADMAINT')) return generaTelemetriaCodice(csv1);
-  if (codeUpper.includes('INJECTION') || codeUpper.includes('INIEZIONE')) return generaIniezioneCodice(csv1);
+  if (codeUpper.includes('TELEMETRIA') || codeUpper.includes('ROADMAINT')) return wrapC(generaTelemetriaCodice(csv1));
+  if (codeUpper.includes('INJECTION') || codeUpper.includes('INIEZIONE')) return wrapC(generaIniezioneCodice(csv1));
   
-  if (codeUpper.includes('5G') || codeUpper.includes('NETWORK5G')) return genera5GCodice(csv1, csv2, 'blocco_rigido');
-  if (codeUpper.includes('FREQPLAN')) return generaFrequenzeCodice(csv1, csv2, 'blocco_rigido');
-  if (codeUpper.includes('DDOS')) return generaDDoSCodice(csv1, csv2, 'blocco_rigido');
-  if (codeUpper.includes('NETWORKSLICING')) return generaNetworkSlicingCodice(csv1, csv2, 'blocco_rigido');
-  if (codeUpper.includes('MALWARE')) return generaMalwareCodice(csv1);
-  if (codeUpper.includes('SIEM')) return generaSIEMCodice(csv1);
-  if (codeUpper.includes('PQC')) return generaPQCCodice(csv1);
-  if (codeUpper.includes('BIOMETRIC')) return generaBiometricCodice(csv1);
-  if (codeUpper.includes('RANSOMWARE')) return generaRansomwareCodice(csv1);
-  if (codeUpper.includes('BOTNET')) return generaBotnetCodice(csv1);
+  if (codeUpper.includes('5G') || codeUpper.includes('NETWORK5G')) return wrapC(genera5GCodice(csv1, csv2, 'blocco_rigido'));
+  if (codeUpper.includes('FREQPLAN')) return wrapC(generaFrequenzeCodice(csv1, csv2, 'blocco_rigido'));
+  if (codeUpper.includes('DDOS')) return wrapC(generaDDoSCodice(csv1, csv2, 'blocco_rigido'));
+  if (codeUpper.includes('NETWORKSLICING')) return wrapC(generaNetworkSlicingCodice(csv1, csv2, 'blocco_rigido'));
+  if (codeUpper.includes('MALWARE')) return wrapC(generaMalwareCodice(csv1));
+  if (codeUpper.includes('SIEM')) return wrapC(generaSIEMCodice(csv1));
+  if (codeUpper.includes('PQC')) return wrapC(generaPQCCodice(csv1));
+  if (codeUpper.includes('BIOMETRIC')) return wrapC(generaBiometricCodice(csv1));
+  if (codeUpper.includes('RANSOMWARE')) return wrapC(generaRansomwareCodice(csv1));
+  if (codeUpper.includes('BOTNET')) return wrapC(generaBotnetCodice(csv1));
   
-  if (codeUpper.includes('IGRT') || codeUpper.includes('RADIOTERAPIA')) return generaRadioterapiaCodice(csv1, csv2, 'blocco_rigido');
-  if (codeUpper.includes('GWAS')) return generaGWASCodice(csv1, csv2, 'blocco_rigido');
-  if (codeUpper.includes('ORSCHEDULE') || codeUpper.includes('TURNISALEOP')) return generaTurniSaleOpCodice(csv1);
-  if (codeUpper.includes('PHARMACOGEN')) return generaFarmacogenomicaCodice(csv1, csv2, 'blocco_rigido');
-  if (codeUpper.includes('QMRI') || codeUpper.includes('RMN')) return generaImagingRMNCodice(csv1, csv2, 'blocco_rigido');
-  if (codeUpper.includes('VACCINE') || codeUpper.includes('COLDCHAIN')) return generaVacciniCodice(csv1);
-  if (codeUpper.includes('BIOMARKERS')) return generaBiomarcatoriCodice(csv1, csv2, 'blocco_rigido');
-  if (codeUpper.includes('DIABETES')) return generaDiabeteCodice(csv1);
-  if (codeUpper.includes('MICROBIOME')) return generaMicrobiomaCodice(csv1, csv2, 'blocco_rigido');
-  if (codeUpper.includes('BIOSCAFFOLD')) return generaScaffoldCodice(csv1, csv2, 'blocco_rigido');
-  if (codeUpper.includes('HLA')) return generaHLACodice(csv1, csv2, 'blocco_rigido');
-  if (codeUpper.includes('VENTILATION')) return generaVentilazioneCodice(csv1);
-  if (codeUpper.includes('ANTIBIOTICS')) return generaAntibioticiCodice(csv1, csv2, 'blocco_rigido');
-  if (codeUpper.includes('TRIAGE')) return generaTriageCodice(csv1);
-  if (codeUpper.includes('SINGLECELL') || codeUpper.includes('scRNA')) return generaScRNACodice(csv1, csv2, 'blocco_rigido');
+  if (codeUpper.includes('IGRT') || codeUpper.includes('RADIOTERAPIA')) return wrapC(generaRadioterapiaCodice(csv1, csv2, 'blocco_rigido'));
+  if (codeUpper.includes('GWAS')) return wrapC(generaGWASCodice(csv1, csv2, 'blocco_rigido'));
+  if (codeUpper.includes('ORSCHEDULE') || codeUpper.includes('TURNISALEOP')) return wrapC(generaTurniSaleOpCodice(csv1));
+  if (codeUpper.includes('PHARMACOGEN')) return wrapC(generaFarmacogenomicaCodice(csv1, csv2, 'blocco_rigido'));
+  if (codeUpper.includes('QMRI') || codeUpper.includes('RMN')) return wrapC(generaImagingRMNCodice(csv1, csv2, 'blocco_rigido'));
+  if (codeUpper.includes('VACCINE') || codeUpper.includes('COLDCHAIN')) return wrapC(generaVacciniCodice(csv1));
+  if (codeUpper.includes('BIOMARKERS')) return wrapC(generaBiomarcatoriCodice(csv1, csv2, 'blocco_rigido'));
+  if (codeUpper.includes('DIABETES')) return wrapC(generaDiabeteCodice(csv1));
+  if (codeUpper.includes('MICROBIOME')) return wrapC(generaMicrobiomaCodice(csv1, csv2, 'blocco_rigido'));
+  if (codeUpper.includes('BIOSCAFFOLD')) return wrapC(generaScaffoldCodice(csv1, csv2, 'blocco_rigido'));
+  if (codeUpper.includes('HLA')) return wrapC(generaHLACodice(csv1, csv2, 'blocco_rigido'));
+  if (codeUpper.includes('VENTILATION')) return wrapC(generaVentilazioneCodice(csv1));
+  if (codeUpper.includes('ANTIBIOTICS')) return wrapC(generaAntibioticiCodice(csv1, csv2, 'blocco_rigido'));
+  if (codeUpper.includes('TRIAGE')) return wrapC(generaTriageCodice(csv1));
+  if (codeUpper.includes('SINGLECELL') || codeUpper.includes('scRNA')) return wrapC(generaScRNACodice(csv1, csv2, 'blocco_rigido'));
 
   // =========================================================================
   // VECCHI MOTORI
   // =========================================================================
-  if (codeUpper.includes('CFD')) return generaCodiceCFD(csv1);
-  if (codeUpper.includes('LSTM')) return generaLSTMCodice(csv1);
-  if (codeUpper.includes('BLACK-SCHOLES') || codeUpper.includes('AVX')) return generaBlackScholesCodice(csv1);
-  if (codeUpper.includes('LLM') || codeUpper.includes('NLP')) return generaNLPLLMCodice(csv1);
-  if (codeUpper.includes('CNN') || codeUpper.includes('YOLO') || codeUpper.includes('VISION')) return generaComputerVisionCodice(csv1);
-  if (codeUpper.includes('XGBOOST')) return generaXGBoostCodice(csv1);
-  if (codeUpper.includes('GNN')) return generaGNNCodice(csv1);
-  if (codeUpper.includes('GRAPH')) return generaGrafoCodice(csv1);
-  if (codeUpper.includes('RL') || codeUpper.includes('REINFORCEMENT')) return generaRLcodice(csv1);
-  if (codeUpper.includes('ALPHAFOLD')) return generaAlphaFoldCodice(csv1);
-  if (codeUpper.includes('VAE') || codeUpper.includes('MOLGEN')) return generaVAECodice(csv1);
-  if (codeUpper.includes('HFT')) return generaHFTCodice(csv1);
-  if (codeUpper.includes('BACKTEST')) return generaBacktestingCodice(csv1);
-  if (codeUpper.includes('GIS')) return generaGISCodice(csv1);
-  if (codeUpper.includes('DES') || codeUpper.includes('DIGITALTWIN')) return generaDESCodice(csv1);
-  if (codeUpper.includes('FFT') || codeUpper.includes('VIBRATION')) return generaFFTCodice(csv1);
-  if (codeUpper.includes('JOBSHOP')) return generaJobShopCodice(csv1);
-  if (codeUpper.includes('CUTTINGSTOCK')) return generaCuttingStockCodice(csv1);
-  if (codeUpper.includes('ASSEMBLY')) return generaAssemblyCodice(csv1);
-  if (codeUpper.includes('MAINTOPT')) return generaMaintOptCodice(csv1);
-  if (codeUpper.includes('ROBOTWELD')) return generaRobotWeldCodice(csv1);
-  if (codeUpper.includes('OPF') || codeUpper.includes('GRIDOPF')) return generaOPFCodice(csv1);
-  if (codeUpper.includes('WINDOPT')) return generaWindOptCodice(csv1);
-  if (codeUpper.includes('V2G')) return generaV2GCodice(csv1);
-  if (codeUpper.includes('HYDROPUMP')) return generaHydroPumpCodice(csv1);
-  if (codeUpper.includes('BATTERYAGING')) return generaBatteryAgingCodice(csv1);
-  if (codeUpper.includes('VRPTW')) return generaVRPTWCodice(csv1);
-  if (codeUpper.includes('BINPACKING')) return generaBinPackingCodice(csv1);
-  if (codeUpper.includes('EPIDEMIC') || codeUpper.includes('VIRUS')) return generaVirusSpreadCodice(csv1);
+  if (codeUpper.includes('CFD')) return wrapC(generaCodiceCFD(csv1));
+  if (codeUpper.includes('LSTM')) return wrapC(generaLSTMCodice(csv1));
+  if (codeUpper.includes('BLACK-SCHOLES') || codeUpper.includes('AVX')) return wrapC(generaBlackScholesCodice(csv1));
+  if (codeUpper.includes('LLM') || codeUpper.includes('NLP')) return wrapC(generaNLPLLMCodice(csv1));
+  if (codeUpper.includes('CNN') || codeUpper.includes('YOLO') || codeUpper.includes('VISION')) return wrapC(generaComputerVisionCodice(csv1));
+  if (codeUpper.includes('XGBOOST')) return wrapC(generaXGBoostCodice(csv1));
+  if (codeUpper.includes('GNN')) return wrapC(generaGNNCodice(csv1));
+  if (codeUpper.includes('GRAPH')) return wrapC(generaGrafoCodice(csv1));
+  if (codeUpper.includes('RL') || codeUpper.includes('REINFORCEMENT')) return wrapC(generaRLcodice(csv1));
+  if (codeUpper.includes('ALPHAFOLD')) return wrapC(generaAlphaFoldCodice(csv1));
+  if (codeUpper.includes('VAE') || codeUpper.includes('MOLGEN')) return wrapC(generaVAECodice(csv1));
+  if (codeUpper.includes('HFT')) return wrapC(generaHFTCodice(csv1));
+  if (codeUpper.includes('BACKTEST')) return wrapC(generaBacktestingCodice(csv1));
+  if (codeUpper.includes('GIS')) return wrapC(generaGISCodice(csv1));
+  if (codeUpper.includes('DES') || codeUpper.includes('DIGITALTWIN')) return wrapC(generaDESCodice(csv1));
+  if (codeUpper.includes('FFT') || codeUpper.includes('VIBRATION')) return wrapC(generaFFTCodice(csv1));
+  if (codeUpper.includes('JOBSHOP')) return wrapC(generaJobShopCodice(csv1));
+  if (codeUpper.includes('CUTTINGSTOCK')) return wrapC(generaCuttingStockCodice(csv1));
+  if (codeUpper.includes('ASSEMBLY')) return wrapC(generaAssemblyCodice(csv1));
+  if (codeUpper.includes('MAINTOPT')) return wrapC(generaMaintOptCodice(csv1));
+  if (codeUpper.includes('ROBOTWELD')) return wrapC(generaRobotWeldCodice(csv1));
+  if (codeUpper.includes('OPF') || codeUpper.includes('GRIDOPF')) return wrapC(generaOPFCodice(csv1));
+  if (codeUpper.includes('WINDOPT')) return wrapC(generaWindOptCodice(csv1));
+  if (codeUpper.includes('V2G')) return wrapC(generaV2GCodice(csv1));
+  if (codeUpper.includes('HYDROPUMP')) return wrapC(generaHydroPumpCodice(csv1));
+  if (codeUpper.includes('BATTERYAGING')) return wrapC(generaBatteryAgingCodice(csv1));
+  if (codeUpper.includes('VRPTW')) return wrapC(generaVRPTWCodice(csv1));
+  if (codeUpper.includes('BINPACKING')) return wrapC(generaBinPackingCodice(csv1));
+  if (codeUpper.includes('EPIDEMIC') || codeUpper.includes('VIRUS')) return wrapC(generaVirusSpreadCodice(csv1));
 
   // =========================================================================
   // FALLBACK: VECCHIO CODICE SLSQP (per gli scenari non ancora mappati)
   // =========================================================================
-  return generaSLSQPCodice(sector, scenarioName, csv1, csv2, strategy, file1Name, file2Name, isDemo);
+  return generaSLSQPCodice(sector, scenarioName, csv1, csv2, strategy, file1Name, file2Name, isDemo, periodo);
 };
 // =====================================================================
 // MOTORI PER LA CHIMICA (5 mancanti)

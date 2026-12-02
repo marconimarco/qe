@@ -171,56 +171,30 @@ export default function SectorSelector({
         </div>
       )}
 
-      <motion.div
-        initial={{ opacity: 0, y: -15 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="text-center mb-1 sm:mb-2 md:mb-3 relative z-10 w-full px-2 shrink-0"
-      >
-        <AnimatePresence mode="wait">
-          {isSubActive ? (
-            <motion.div
-              key="sub-title"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
-              className="flex flex-col items-center"
-            >
-              <h1 className="text-xl sm:text-3xl md:text-4xl font-display font-bold text-white mb-1 uppercase tracking-tighter">
-                {t(`s_${activeSubMenu}_name`)}
-              </h1>
-              <p className={`text-[8.5px] sm:text-xs font-mono uppercase tracking-[0.2em] sm:tracking-[0.25em] ${
-                activeSubMenu === 'pqc_group' ? 'text-emerald-400' : 'text-quantum-primary'
-              }`}>
-                {activeSubMenu === 'pqc_group' ? t('pqc_cryptography') : t('advanced_dev_tools')}
-              </p>
-            </motion.div>
-          ) : (
-            <motion.div
-              key="main-title"
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 20 }}
-            >
-              <h1 className="text-xl sm:text-3xl md:text-5xl font-display font-bold quantum-gradient-text mb-1 uppercase tracking-tighter">
-                {t('title')}
-              </h1>
-              <div className="flex flex-col items-center justify-center text-center max-w-3xl mx-auto px-2">
-                {t('subtitle').split('\n').map((line, idx) => (
-                  <span
-                    key={idx}
-                    className="block text-[9px] sm:text-xs md:text-sm text-gray-400 font-mono uppercase tracking-[0.06em] sm:tracking-[0.12em] leading-snug text-center"
-                  >
-                    {line}
-                  </span>
-                ))}
-              </div>
-              <p className="text-[7.5px] sm:text-[9.5px] text-quantum-primary font-mono uppercase tracking-[0.15em] sm:tracking-[0.25em] mt-1 sm:mt-2 animate-pulse">
-                {t('chooseSector')}
-              </p>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </motion.div>
+      {isSubActive && (
+        <motion.div
+          initial={{ opacity: 0, y: -15 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="text-center mb-1 sm:mb-2 md:mb-3 relative z-10 w-full px-2 shrink-0"
+        >
+          <motion.div
+            key="sub-title"
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -20 }}
+            className="flex flex-col items-center"
+          >
+            <h1 className="text-xl sm:text-3xl md:text-4xl font-display font-bold text-white mb-1 uppercase tracking-tighter">
+              {t(`s_${activeSubMenu}_name`)}
+            </h1>
+            <p className={`text-[8.5px] sm:text-xs font-mono uppercase tracking-[0.2em] sm:tracking-[0.25em] ${
+              activeSubMenu === 'pqc_group' ? 'text-emerald-400' : 'text-quantum-primary'
+            }`}>
+              {activeSubMenu === 'pqc_group' ? t('pqc_cryptography') : t('advanced_dev_tools')}
+            </p>
+          </motion.div>
+        </motion.div>
+      )}
 
       {/* Centered layout for the orbital hub or active lists */}
       <div className="flex items-center justify-center w-full max-w-7xl px-2 sm:px-4 z-10 my-0.5 sm:my-1 overflow-visible shrink-0">

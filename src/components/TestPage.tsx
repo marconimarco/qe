@@ -12,7 +12,7 @@ import * as XLSX from 'xlsx';
 import aiStudioPrompt from '../promptText.txt?raw';
 import { getStoredApiKey } from '../services/apiKeyService';
 import { getDemoCsvBySector } from "../engines/demoCsv";
-import { generateQiskitCode, generateQiskitPythonCode, generateClassicalHpcPythonCode, parseCsv1Deterministic, parseCsv2MatrixDeterministic, classifyUploadedCsv, validaMatriceFile2, MAX_QUANTUM_QUBITS } from "../engines/codeGenerators";
+import { generateQiskitCode, generateQiskitPythonCode, generateClassicalHpcPythonCode, parseCsv1Deterministic, parseCsv2MatrixDeterministic, classifyUploadedCsv, validaMatriceFile2, MAX_QUANTUM_QUBITS, parseHorizonDays, computeHorizonAmplitudeFactor } from "../engines/codeGenerators";
 import { executeClassicalCalculation, formatClassicalResultForChat, ClassicalExecutionResult } from "../engines/classicalExecutionEngine";
 import { getTaxonomicSector, purgeParasiticStrings, getScenarioEntanglementProfile } from "../engines/taxonomicEngine";
 import { 
@@ -746,6 +746,7 @@ export default function TestPage({
     lines.push('');
 
     if (hasCompletedOutput) {
+      const bundleHorizon = parseHorizonDays(effectivePeriod);
       const effectiveQasm = isClassicalScenario
         ? ''
         : finalQasm ||
@@ -755,7 +756,8 @@ export default function TestPage({
             effectiveCsv2,
             effectiveVincolo,
             effectiveStrategy,
-            selectedScenario?.modelCode || ''
+            selectedScenario?.modelCode || '',
+            effectivePeriod
           );
 
       const effectivePython =
@@ -770,7 +772,8 @@ export default function TestPage({
               effectiveStrategy,
               file1Label,
               file2Label,
-              isDemoActive
+              isDemoActive,
+              effectivePeriod
             )
           : generateQiskitPythonCode(
               effectiveSector,
@@ -781,7 +784,8 @@ export default function TestPage({
               file1Label,
               file2Label,
               isDemoActive,
-              selectedScenario?.modelCode || '' // <-- AGGIUNTO
+              selectedScenario?.modelCode || '',
+              effectivePeriod
             ));
 
       const fallbackThetaRad = (theta * Math.PI) / 180;
@@ -796,6 +800,9 @@ export default function TestPage({
                 infrastruttura: 'HPC / GPU / CPU Multi-Core',
                 modello: selectedScenario?.modelCode || 'Machine Learning / Pipeline Classica',
                 strategia: effectiveStrategy,
+                periodo_target: bundleHorizon.label,
+                giorni_orizzonte: bundleHorizon.days,
+                t_evoluzione_anni: parseFloat(bundleHorizon.years.toFixed(4)),
                 entanglement: 'nessuno (calcolo convenzionale classico)',
                 calcolo_quantistico: false,
                 predisposizione_grafico: false,
@@ -804,6 +811,9 @@ export default function TestPage({
                 settore: taxSector.name,
                 scenario: localizedScenarioName,
                 strategia: effectiveStrategy,
+                periodo_target: bundleHorizon.label,
+                giorni_orizzonte: bundleHorizon.days,
+                t_evoluzione_anni: parseFloat(bundleHorizon.years.toFixed(4)),
                 entanglement:
                   effectiveVincolo === 'nessun_vincolo'
                     ? 'none'
@@ -1947,6 +1957,9 @@ export default function TestPage({
     const effectiveStrategy = stratOverride || selectedStrategy || 'Prudente';
     const effectiveSector = sector || selectedSector || 'Finanza e Mercati';
     const effectiveScenarioId = selectedScenario?.id || '';
+    const effectivePeriod = periodo || selectedPeriod || ui.presets[1]?.val || '1 Trimestre';
+    const horizon = parseHorizonDays(effectivePeriod);
+    const horizonAmpFactor = computeHorizonAmplitudeFactor(horizon.days);
     const isClassicalScenario = selectedScenario?.type === 'classical' || selectedInfra === 'classical' || algo.startsWith('Python_HPC_');
 
     const { csv1: genCsv1, csv2: genCsv2 } = getDemoCsvBySector(effectiveSector, effectiveScenarioId, vincolo, effectiveStrategy);
@@ -1961,13 +1974,14 @@ export default function TestPage({
       const classicalPyCode = generateClassicalHpcPythonCode(
         effectiveSector,
         effectiveScenarioId,
-        selectedScenario?.modelCode || 'HPC / Classical Optimization Engine', // <-- CORRETTO
+        selectedScenario?.modelCode || 'HPC / Classical Optimization Engine',
         sourceCsv1,
         sourceCsv2,
         effectiveStrategy,
         uploadedFile1Name,
         uploadedFile2Name,
-        isDemoActive
+        isDemoActive,
+        effectivePeriod
       );
       setFinalQasm("");
       setFinalPython(classicalPyCode);
@@ -1981,6 +1995,7 @@ export default function TestPage({
         strategy: effectiveStrategy,
         sectorName: taxSector.name,
         scenarioName: localizedScenarioName,
+        periodo: effectivePeriod,
         language,
       });
       setClassicalResult(execRes);
@@ -1991,6 +2006,9 @@ export default function TestPage({
         infrastruttura: "HPC / GPU / CPU Multi-Core",
         modello: selectedScenario?.modelCode || "Machine Learning / Pipeline Classica",
         strategia: effectiveStrategy,
+        periodo_target: horizon.label,
+        giorni_orizzonte: horizon.days,
+        t_evoluzione_anni: parseFloat(horizon.years.toFixed(4)),
         entanglement: "nessuno (calcolo convenzionale classico)",
         calcolo_quantistico: false,
         predisposizione_grafico: false,
@@ -2012,12 +2030,12 @@ export default function TestPage({
         scenarioName: localizedScenarioName,
         modelCode: selectedScenario?.modelCode || 'HPC Pipeline',
         strategy: effectiveStrategy,
+        periodo: effectivePeriod,
         language,
       });
     }
 
-    const qasmOut = generateQiskitCode(effectiveSector, sourceCsv1, sourceCsv2, vincolo, effectiveStrategy, selectedScenario?.modelCode || '');
-    // In TestPage.tsx, cerca la chiamata a generateQiskitPythonCode e aggiungi il parametro finale
+    const qasmOut = generateQiskitCode(effectiveSector, sourceCsv1, sourceCsv2, vincolo, effectiveStrategy, selectedScenario?.modelCode || '', effectivePeriod);
     const pythonSnippet = generateQiskitPythonCode(
       effectiveSector,
       sourceCsv1,
@@ -2027,7 +2045,8 @@ export default function TestPage({
       uploadedFile1Name,
       uploadedFile2Name,
       isDemoActive,
-      selectedScenario?.modelCode || '' // <-- AGGIUNGI QUESTO
+      selectedScenario?.modelCode || '',
+      effectivePeriod
     );
     setClassicalResult(null);
     setFinalQasm(qasmOut);
@@ -2037,8 +2056,8 @@ export default function TestPage({
     try {
       const { risorse } = parseCsv1Deterministic(sourceCsv1);
       thetasArray = risorse.slice(0, MAX_QUANTUM_QUBITS).map(r => {
-        const p = Math.max(0.0, Math.min(1.0, r.peso));
-        return parseFloat((2.0 * Math.asin(Math.sqrt(p))).toFixed(6));
+        const pEff = Math.max(0.01, Math.min(0.99, r.peso * horizonAmpFactor));
+        return parseFloat((2.0 * Math.asin(Math.sqrt(pEff))).toFixed(6));
       });
     } catch {
       thetasArray = [];
@@ -2053,13 +2072,15 @@ export default function TestPage({
       const matchPeso = pythonSnippet.match(/"peso":\s*([\d.]+)/);
       if (matchPeso) {
         const peso = parseFloat(matchPeso[1]);
-        thetaRad = 2.0 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, peso))));
+        const pEff = Math.max(0.01, Math.min(0.99, peso * horizonAmpFactor));
+        thetaRad = 2.0 * Math.asin(Math.sqrt(pEff));
         thetasArray = [parseFloat(thetaRad.toFixed(6))];
       }
     }
 
     const angleTheta = Math.round((thetaRad * 180) / Math.PI);
-    const anglePhi = (!isNone && !isHard) ? 90 : 0;
+    const basePhi = (!isNone && !isHard) ? 90 : 0;
+    const anglePhi = (basePhi + Math.round(horizon.years * 180)) % 360;
     setTheta(angleTheta);
     setPhi(anglePhi);
 
@@ -2070,6 +2091,9 @@ export default function TestPage({
       settore: taxSector.name,
       scenario: localizedScenarioName,
       strategia: effectiveStrategy,
+      periodo_target: horizon.label,
+      giorni_orizzonte: horizon.days,
+      t_evoluzione_anni: parseFloat(horizon.years.toFixed(4)),
       entanglement: entanglementType,
       theta_radianti: parseFloat(thetaRad.toFixed(6)),
       thetas_radianti: thetasArray,
@@ -2339,8 +2363,8 @@ ${ui.quantumFooterHint}`;
         </div>
       </div>
 
-      <div className="flex flex-1 min-h-0 overflow-hidden justify-center bg-slate-950/50 w-full px-4 py-2 sm:py-3">
-        <div className="w-full max-w-[1170px] mx-auto h-full min-h-0 flex flex-col border border-white/15 rounded-2xl relative bg-slate-950/90 shadow-[0_10px_50px_rgba(0,0,0,0.85)] overflow-hidden">
+      <div className="flex flex-1 min-h-0 overflow-hidden justify-center bg-slate-950/50 w-full px-2 sm:px-4 py-2 sm:py-3">
+        <div className="w-full max-w-[1480px] mx-auto h-full min-h-0 flex flex-col border border-white/15 rounded-2xl relative bg-slate-950/90 shadow-[0_10px_50px_rgba(0,0,0,0.85)] overflow-hidden">
           {currentPhase !== '5_done' && (
             <>
               <QuantumParticleCanvas />
@@ -2356,20 +2380,25 @@ ${ui.quantumFooterHint}`;
               selectedScenario?.type === 'classical' ||
               selectedInfra === 'classical' ||
               targetAlgoritmo.startsWith('Python_HPC_');
+            const donePeriod = selectedPeriod || ui.presets[1]?.val || '1 Trimestre';
+            const doneHorizon = parseHorizonDays(donePeriod);
             return (
               <EndInterviewResultsView
                 isInline={true}
                 scenarioType={isClassicalDone ? 'classical' : 'quantum'}
                 fonteDati={isDemoActive ? 'demo' : 'utente'}
                 classicalResult={classicalResult}
-                qasmCode={finalQasm || (isClassicalDone ? '' : generateQiskitCode(assetSector || selectedSector || 'Finanza e Mercati', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente', selectedScenario?.modelCode || ''))}
+                qasmCode={finalQasm || (isClassicalDone ? '' : generateQiskitCode(assetSector || selectedSector || 'Finanza e Mercati', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente', selectedScenario?.modelCode || '', donePeriod))}
                 pythonCode={finalPython || (isClassicalDone
-                  ? generateClassicalHpcPythonCode(assetSector || selectedSector || 'Finanza e Mercati', selectedScenario?.name || selectedScenario?.id || 'Scenario Classico', selectedScenario?.modelCode || selectedScenario?.id || 'HPC-Model', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedStrategy || 'Prudente', uploadedFile1Name, uploadedFile2Name, isDemoActive)
-                  : generateQiskitPythonCode(assetSector || selectedSector || 'Finanza e Mercati', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente', uploadedFile1Name, uploadedFile2Name, isDemoActive, selectedScenario?.modelCode || ''))}
+                  ? generateClassicalHpcPythonCode(assetSector || selectedSector || 'Finanza e Mercati', selectedScenario?.name || selectedScenario?.id || 'Scenario Classico', selectedScenario?.modelCode || selectedScenario?.id || 'HPC-Model', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedStrategy || 'Prudente', uploadedFile1Name, uploadedFile2Name, isDemoActive, donePeriod)
+                  : generateQiskitPythonCode(assetSector || selectedSector || 'Finanza e Mercati', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente', uploadedFile1Name, uploadedFile2Name, isDemoActive, selectedScenario?.modelCode || '', donePeriod))}
                 jsonCode={finalJson || JSON.stringify({
                   settore: assetSector || selectedSector || 'Finanza e Mercati',
                   scenario: selectedScenario?.name || 'Ottimizzazione',
                   strategia: selectedStrategy || 'Prudente',
+                  periodo_target: doneHorizon.label,
+                  giorni_orizzonte: doneHorizon.days,
+                  t_evoluzione_anni: parseFloat(doneHorizon.years.toFixed(4)),
                   entanglement: selectedVincolo === 'nessun_vincolo' ? 'none' : (selectedVincolo === 'blocco_rigido' ? 'cx' : 'cp'),
                   theta_radianti: parseFloat(radTheta.toFixed(6)),
                   thetas_radianti: [parseFloat(radTheta.toFixed(6))],
@@ -2383,7 +2412,7 @@ ${ui.quantumFooterHint}`;
                 targetAlgoritmo={targetAlgoritmo !== 'IDLE' ? targetAlgoritmo : (isClassicalDone ? 'Python_HPC_' + (selectedScenario?.modelCode || 'Pipeline') : 'Qiskit_QAOA')}
                 sector={assetSector || selectedSector || 'Finanza e Mercati'}
                 onSendToIBM={() => {
-                  const qCode = finalQasm || generateQiskitCode(assetSector || selectedSector || 'Finanza e Mercati', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente', selectedScenario?.modelCode || '');
+                  const qCode = finalQasm || generateQiskitCode(assetSector || selectedSector || 'Finanza e Mercati', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente', selectedScenario?.modelCode || '', donePeriod);
                   if (setSharedQasm) {
                     setSharedQasm(qCode);
                   }
@@ -2398,7 +2427,7 @@ ${ui.quantumFooterHint}`;
           <div className={
             currentPhase === '5_done'
               ? 'shrink-0 border-t border-white/10 bg-slate-900/90 p-3 sm:p-4 flex flex-col gap-2.5'
-              : 'relative z-10 flex-1 min-h-0 overflow-y-auto bg-transparent p-5 sm:p-8 flex flex-col gap-4'
+              : 'relative z-10 flex-1 min-h-0 overflow-y-auto bg-transparent px-4 py-4 sm:px-6 sm:py-6 flex flex-col gap-4'
           }>
             
             {currentPhase === '0_cat' && (() => {
@@ -2487,7 +2516,7 @@ ${ui.quantumFooterHint}`;
               const displaySelectedSector = getLocalizedSectorName(selectedSector, language);
 
               return (
-                <div className="w-full max-w-5xl mx-auto flex-1 min-h-0 flex flex-col gap-4 overflow-y-auto pr-1">
+                <div className="w-full mx-auto flex-1 min-h-0 flex flex-col gap-4 overflow-y-auto pr-1">
                   <div className="sticky top-0 bg-slate-900/95 backdrop-blur-md py-1.5 z-10 flex flex-col gap-2.5 border-b border-white/10 pb-3">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between text-xs font-mono text-cyan-300 font-semibold gap-1">
                       <span className="flex items-center gap-1.5">
@@ -2515,19 +2544,19 @@ ${ui.quantumFooterHint}`;
                       {ui.noScenarioFound} "{scenarioSearch}".
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-8 sm:gap-y-4 sm:gap-x-12 pt-1">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-3.5 gap-x-4 sm:gap-x-5 pt-1">
                       {filteredScens.map(({ canonical, localized }) => (
                         <button
                           key={canonical.id}
                           onClick={() => handleQuickClick(localized.name)}
                           disabled={isLoading}
-                          className="px-4 py-3 bg-slate-800/85 hover:bg-slate-800 hover:border-cyan-500/60 border border-white/15 rounded-xl text-left font-mono text-xs text-white transition-all flex flex-col gap-1.5 group shadow-sm cursor-pointer"
+                          className="w-full px-4 py-3 bg-slate-800/85 hover:bg-slate-800 hover:border-cyan-500/60 border border-white/15 rounded-xl text-left font-mono text-xs text-white transition-all flex flex-col gap-1.5 group shadow-sm cursor-pointer"
                         >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-slate-100 group-hover:text-cyan-200 truncate">
+                          <div className="flex items-start justify-between gap-2.5">
+                            <span className="font-semibold text-[12px] sm:text-[13px] leading-snug text-slate-100 group-hover:text-cyan-200 min-w-0 flex-1">
                               {localized.name}
                             </span>
-                            <div className="flex items-center gap-1 shrink-0">
+                            <div className="flex items-center gap-1 shrink-0 pt-0.5">
                               <span className={`text-[9px] px-1.5 py-0.5 rounded font-medium border ${
                                 canonical.type === 'quantum'
                                   ? 'bg-purple-950/70 text-purple-300 border-purple-500/40'
@@ -2828,7 +2857,7 @@ ${ui.quantumFooterHint}`;
                   {selectedScenario?.type !== 'classical' && selectedInfra !== 'classical' && (
                     <button
                       onClick={() => {
-                        const qCode = finalQasm || generateQiskitCode(assetSector || selectedSector || 'Finanza e Mercati', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente', selectedScenario?.modelCode || '');
+                        const qCode = finalQasm || generateQiskitCode(assetSector || selectedSector || 'Finanza e Mercati', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente', selectedScenario?.modelCode || '', selectedPeriod || ui.presets[1]?.val || '1 Trimestre');
                         if (setSharedQasm) {
                           setSharedQasm(qCode);
                         }

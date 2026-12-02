@@ -371,7 +371,7 @@ function AppContent({
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <Layers className="w-4 h-4 sm:w-5 sm:h-5 text-quantum-primary animate-pulse shrink-0" />
           <span className="font-display font-black uppercase tracking-[0.1em] sm:tracking-[0.2em] text-[10px] sm:text-sm bg-gradient-to-r from-white via-gray-300 to-quantum-primary bg-clip-text text-transparent truncate max-w-[120px] min-[400px]:max-w-[170px] sm:max-w-none">
-            {t('quantum_systems')}
+            {t('title')}
           </span>
         </div>
 
