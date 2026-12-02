@@ -594,7 +594,6 @@ export default function TestPage({
   const [uploadedFile2Name, setUploadedFile2Name] = useState<string>('2_matrice_connessioni.csv');
   const [isDemoActive, setIsDemoActive] = useState<boolean>(true);
   const [csvValidation, setCsvValidation] = useState<{ valido: boolean; partialMissing?: 'file1' | 'file2'; messaggio?: string; righe?: number; colonne?: number } | null>(null);
-  const [customPeriodInput, setCustomPeriodInput] = useState<string>('');
   
   // Date precise personalizzate da calendario (es. dal 01/04/26 al 23/06/26)
   const [startDateInput, setStartDateInput] = useState<string>('2026-04-01');
@@ -2761,35 +2760,6 @@ ${ui.quantumFooterHint}`;
                       </button>
                     ))}
                   </div>
-                </div>
-
-                <div className="flex items-center gap-3 pt-3 border-t border-white/10">
-                  <span className="text-[11px] font-mono text-slate-400 whitespace-nowrap">{ui.orFreeText}</span>
-                  <input
-                    type="text"
-                    value={customPeriodInput}
-                    onChange={(e) => setCustomPeriodInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && customPeriodInput.trim()) {
-                        handleQuickClick(`${ui.customPeriodPrefix} ${customPeriodInput.trim()}`);
-                        setCustomPeriodInput('');
-                      }
-                    }}
-                    placeholder={ui.freeTextPlaceholder}
-                    className="flex-1 bg-slate-950 border border-white/20 rounded-md px-3 py-1.5 text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
-                  />
-                  <button
-                    onClick={() => {
-                      if (customPeriodInput.trim()) {
-                        handleQuickClick(`${ui.customPeriodPrefix} ${customPeriodInput.trim()}`);
-                        setCustomPeriodInput('');
-                      }
-                    }}
-                    disabled={!customPeriodInput.trim() || isLoading}
-                    className="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 disabled:opacity-30 text-white font-bold text-xs font-mono rounded-md transition-all"
-                  >
-                    {ui.setBtn}
-                  </button>
                 </div>
               </div>
             )}
