@@ -236,15 +236,14 @@ export function EndInterviewResultsView({
             }`}>
               {isQuantumScenario ? ui.modalPipelineQuantum : ui.modalPipelineClassical}
             </span>
-            <span className={`text-xs px-2.5 py-0.5 rounded-full border font-semibold flex items-center gap-1.5 ${
-              fonteDati === 'utente'
-                ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/50 shadow-[0_0_10px_rgba(16,185,129,0.2)]'
-                : 'bg-sky-950/80 text-sky-300 border-sky-500/50 shadow-[0_0_10px_rgba(14,165,233,0.2)]'
-            }`}
-            title={fonteDati === 'utente' ? ui.modalSourceUserDesc : ui.modalSourceDemoDesc}
-            >
-              {fonteDati === 'utente' ? ui.modalSourceUserShort : ui.modalSourceDemoShort}
-            </span>
+            {fonteDati === 'utente' && (
+              <span
+                className="text-xs px-2.5 py-0.5 rounded-full border font-semibold flex items-center gap-1.5 bg-emerald-950/80 text-emerald-300 border-emerald-500/50 shadow-[0_0_10px_rgba(16,185,129,0.2)]"
+                title={ui.modalSourceUserDesc}
+              >
+                {ui.modalSourceUserShort}
+              </span>
+            )}
           </h2>
         </div>
         <div className="flex items-center gap-2 shrink-0">
@@ -269,31 +268,60 @@ export function EndInterviewResultsView({
       {/* Content */}
       <div className="flex-1 min-h-0 overflow-y-auto p-5 sm:p-6 flex flex-col gap-6 scrollbar-thin scrollbar-thumb-slate-700">
 
-              {/* Banner Informativo Fonte Dati */}
-              <div className={`p-3 rounded-xl border flex items-center justify-between gap-3 text-xs font-mono shadow-sm ${
-                fonteDati === 'utente'
-                  ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200'
-                  : 'bg-sky-950/40 border-sky-500/40 text-sky-200'
-              }`}>
-                <div className="flex items-center gap-2.5">
-                  <span className="text-lg">{fonteDati === 'utente' ? '📂' : '📦'}</span>
-                  <div>
-                    <div className="font-bold">
-                      {fonteDati === 'utente' ? ui.modalSourceUserBanner : ui.modalSourceDemoBanner}
-                    </div>
-                    <div className="text-[11px] opacity-90 mt-0.5">
-                      {fonteDati === 'utente' ? ui.modalSourceUserTitle : ui.modalSourceDemoTitle}
+              {/* Banner Informativo Fonte Dati (mostrato solo per file caricati dall'utente) */}
+              {fonteDati === 'utente' && (
+                <div className="p-3 rounded-xl border flex items-center justify-between gap-3 text-xs font-mono shadow-sm bg-emerald-950/40 border-emerald-500/40 text-emerald-200">
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-lg">📂</span>
+                    <div>
+                      <div className="font-bold">
+                        {ui.modalSourceUserBanner}
+                      </div>
+                      <div className="text-[11px] opacity-90 mt-0.5">
+                        {ui.modalSourceUserTitle}
+                      </div>
                     </div>
                   </div>
+                  <span className="text-[10px] px-2.5 py-1 rounded font-bold uppercase tracking-wider shrink-0 border bg-emerald-500/20 text-emerald-300 border-emerald-500/40">
+                    {ui.modalBadgeUser}
+                  </span>
                 </div>
-                <span className={`text-[10px] px-2.5 py-1 rounded font-bold uppercase tracking-wider shrink-0 border ${
-                  fonteDati === 'utente'
-                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                    : 'bg-sky-500/20 text-sky-300 border-sky-500/40'
-                }`}>
-                  {fonteDati === 'utente' ? ui.modalBadgeUser : ui.modalBadgeDemo}
-                </span>
-              </div>
+              )}
+
+              {/* Messaggio di completamento / esecuzione posizionato in alto sopra i moduli di codice */}
+              {isQuantumScenario ? (
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 sm:p-5 bg-slate-900/80 border border-amber-500/35 rounded-xl text-center sm:text-left shadow-lg">
+                  <div className="flex flex-col sm:flex-row items-center gap-3.5">
+                    <div className="p-2.5 rounded-xl bg-amber-500/15 border border-amber-500/30 shrink-0">
+                      <Cpu className="w-6 h-6 text-amber-400" />
+                    </div>
+                    <div className="flex flex-col gap-1 max-w-2xl">
+                      <h3 className="font-bold text-base text-white font-mono">{ui.modalHwExecTitle}</h3>
+                      <p className="text-xs text-slate-300 leading-relaxed">
+                        {ui.modalHwExecDesc}
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    onClick={onSendToIBM}
+                    className="flex items-center gap-2.5 px-6 py-3 bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold font-mono text-xs sm:text-sm rounded-xl transition-all hover:scale-105 active:scale-95 shadow-[0_0_20px_rgba(245,158,11,0.3)] cursor-pointer shrink-0"
+                  >
+                    <Play className="w-4 h-4 fill-current" />
+                    <span>{ui.sendToIbmBtn}</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center gap-2.5 p-4 sm:p-5 bg-emerald-950/30 border border-emerald-500/30 rounded-xl text-center">
+                  <CheckCircle2 className="w-7 h-7 text-emerald-400 mx-auto" />
+                  <div className="flex flex-col gap-1 max-w-xl mx-auto">
+                    <h3 className="font-bold text-base text-white font-mono">{ui.modalClassicalDoneTitle}</h3>
+                    <p className="text-xs text-slate-300">
+                      {ui.modalClassicalDoneDesc}
+                    </p>
+                  </div>
+                </div>
+              )}
 
               {/* Codici Generati */}
               <div className="flex flex-col gap-4">
@@ -559,42 +587,14 @@ export function EndInterviewResultsView({
                 </div>
               </div>
 
-              {/* Domanda finale e Pulsante Condizionale */}
-              {isQuantumScenario ? (
-                <div className="flex flex-col items-center justify-center gap-6 mt-4 p-8 bg-slate-900/80 border border-amber-500/30 rounded-xl text-center">
-                  <div className="flex flex-col gap-2 max-w-xl mx-auto">
-                    <Cpu className="w-8 h-8 text-amber-400 mx-auto mb-2" />
-                    <h3 className="font-bold text-lg text-white font-mono">{ui.modalHwExecTitle}</h3>
-                    <p className="text-sm text-slate-400">
-                      {ui.modalHwExecDesc}
-                    </p>
-                  </div>
-
+              {!isInline && onClose && (
+                <div className="flex justify-center mt-2">
                   <button
-                    onClick={onSendToIBM}
-                    className="flex items-center gap-3 px-8 py-4 bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold font-mono rounded-xl transition-all hover:scale-105 active:scale-95 shadow-[0_0_20px_rgba(245,158,11,0.3)] cursor-pointer"
+                    onClick={onClose}
+                    className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-mono font-bold text-xs rounded-lg transition-all cursor-pointer"
                   >
-                    <Play className="w-5 h-5" />
-                    <span>{ui.sendToIbmBtn}</span>
+                    {ui.modalCloseBtn}
                   </button>
-                </div>
-              ) : (
-                <div className="flex flex-col items-center justify-center gap-4 mt-4 p-6 bg-emerald-950/30 border border-emerald-500/30 rounded-xl text-center">
-                  <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
-                  <div className="flex flex-col gap-1 max-w-xl mx-auto">
-                    <h3 className="font-bold text-base text-white font-mono">{ui.modalClassicalDoneTitle}</h3>
-                    <p className="text-xs text-slate-300">
-                      {ui.modalClassicalDoneDesc}
-                    </p>
-                  </div>
-                  {!isInline && onClose && (
-                    <button
-                      onClick={onClose}
-                      className="mt-2 px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-mono font-bold text-xs rounded-lg transition-all cursor-pointer"
-                    >
-                      {ui.modalCloseBtn}
-                    </button>
-                  )}
                 </div>
               )}
 

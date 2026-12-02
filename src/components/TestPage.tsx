@@ -2324,34 +2324,6 @@ ${ui.quantumFooterHint}`;
         </div>
 
         <div className="flex items-center gap-2.5">
-          {uploadedFiles.length > 0 && (
-            <div className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded bg-emerald-950/60 border border-emerald-500/40 text-emerald-300 font-mono text-[11px]">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-              <span>{uploadedFiles.length} {ui.csvInMemory}</span>
-              <label className="text-[10px] text-emerald-400 hover:text-emerald-200 underline cursor-pointer ml-1">
-                {ui.replaceCsv}
-                <input 
-                  type="file" 
-                  accept=".csv, .xlsx, .xls, .tsv, .txt" 
-                  multiple 
-                  className="hidden" 
-                  onChange={(e) => {
-                    handleCsvUpload(e.target.files);
-                    e.target.value = '';
-                  }} 
-                />
-              </label>
-            </div>
-          )}
-          <button
-            onClick={handleCopyInterview}
-            className="px-3 py-1.5 border border-cyan-500/40 bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 hover:text-cyan-200 rounded-md transition-all font-mono text-xs flex items-center gap-1.5 shadow-sm cursor-pointer"
-            title={ui.copyInterviewTooltip}
-          >
-            {copiedInterview ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-cyan-400" />}
-            <span className="font-semibold">{copiedInterview ? ui.copiedInterview : ui.copyInterview}</span>
-          </button>
-
           {(targetAlgoritmo !== 'IDLE' || currentPhase === '5_done') && (
             <button
               onClick={handleResetInterview}
@@ -2424,11 +2396,8 @@ ${ui.quantumFooterHint}`;
             );
           })()}
 
-          <div className={
-            currentPhase === '5_done'
-              ? 'shrink-0 border-t border-white/10 bg-slate-900/90 p-3 sm:p-4 flex flex-col gap-2.5'
-              : 'relative z-10 flex-1 min-h-0 overflow-y-auto bg-transparent px-4 py-4 sm:px-6 sm:py-6 flex flex-col gap-4'
-          }>
+          {currentPhase !== '5_done' && (
+              <div className="relative z-10 flex-1 min-h-0 overflow-y-auto bg-transparent px-4 py-4 sm:px-6 sm:py-6 flex flex-col gap-4">
             
             {currentPhase === '0_cat' && (() => {
               const sectors = Object.keys(SECTOR_DATA);
@@ -2843,44 +2812,8 @@ ${ui.quantumFooterHint}`;
               </div>
             )}
 
-            {currentPhase === '5_done' && (
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between p-2.5 bg-emerald-950/40 border border-emerald-500/40 rounded-lg gap-2 shadow-lg">
-                <span className="text-xs font-mono text-emerald-300 flex items-center gap-1.5 font-semibold">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />{' '}
-                  {(selectedScenario?.type === 'classical' || selectedInfra === 'classical' || targetAlgoritmo.startsWith('Python_HPC_'))
-                    ? (language === 'it'
-                        ? 'Calcolo classico HPC completato. Risultati e codici Python/JSON pronti.'
-                        : 'Classical HPC calculation completed. Results and Python/JSON code ready.')
-                    : ui.phase5Banner}
-                </span>
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  {selectedScenario?.type !== 'classical' && selectedInfra !== 'classical' && (
-                    <button
-                      onClick={() => {
-                        const qCode = finalQasm || generateQiskitCode(assetSector || selectedSector || 'Finanza e Mercati', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente', selectedScenario?.modelCode || '', selectedPeriod || ui.presets[1]?.val || '1 Trimestre');
-                        if (setSharedQasm) {
-                          setSharedQasm(qCode);
-                        }
-                        if (onOpenIbm) {
-                          onOpenIbm();
-                        }
-                      }}
-                      className="px-3 py-1.5 bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-extrabold text-xs font-mono rounded border border-cyan-200 transition-all flex items-center gap-1.5 shadow-[0_0_18px_rgba(34,211,238,0.65)] animate-pulse cursor-pointer"
-                    >
-                      <Play className="w-3.5 h-3.5 fill-current" />
-                      <span>{ui.sendToIbmBtn}</span>
-                    </button>
-                  )}
-                  <button
-                    onClick={handleResetInterview}
-                    className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-xs font-mono text-white rounded border border-white/20 transition-all cursor-pointer"
-                  >
-                    {ui.restartBtn}
-                  </button>
-                </div>
               </div>
-            )}
-          </div>
+          )}
         </div>
       </div>
 
