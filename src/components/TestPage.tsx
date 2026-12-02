@@ -2856,32 +2856,33 @@ export function IbmQuantumComposerMockup({ targetAlgoritmo, getActionDescription
   const { language } = useTranslation();
   const ui = getAgentUi(language);
   return (
-    <div className="bg-[#161616] border border-white/10 rounded-xl font-mono text-xs shadow-2xl flex flex-col relative overflow-hidden mt-4">
-      <div className="text-[11px] font-bold text-slate-200 uppercase tracking-wider flex items-center gap-2 border-b border-white/5 bg-[#1e1e1e] px-4 py-3">
-        <Cpu className="w-4 h-4 text-[#33b1ff]" /> IBM Quantum Composer Visualizer
+    <div className="bg-slate-900/60 border border-cyan-500/25 rounded-xl font-mono text-xs shadow-inner flex flex-col relative overflow-hidden mt-4 backdrop-blur-sm">
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(0,242,255,0.09)_0%,rgba(245,158,11,0.04)_50%,transparent_80%)] pointer-events-none" />
+      <div className="relative z-10 text-[11px] font-bold text-cyan-200 uppercase tracking-wider flex items-center gap-2 border-b border-cyan-500/15 bg-slate-950/75 px-4 py-3">
+        <Cpu className="w-4 h-4 text-cyan-400 drop-shadow-[0_0_8px_rgba(34,211,238,0.85)]" /> IBM Quantum Composer Visualizer
       </div>
       
-      <div className="flex flex-col overflow-x-auto pb-8 pt-6 px-4 scrollbar-thin scrollbar-thumb-slate-700">
+      <div className="relative z-10 flex flex-col overflow-x-auto pb-8 pt-6 px-4 scrollbar-thin scrollbar-thumb-cyan-500/30">
         <div className="relative min-w-max px-2 flex flex-col gap-8">
           
-          <div className="absolute top-[16px] left-6 right-0 h-[1px] bg-[#393939] z-0"></div>
-          <div className="absolute top-[64px] left-6 right-0 h-[1px] bg-[#393939] z-0"></div>
-          <div className="absolute top-[110px] left-6 right-0 h-[1px] bg-[#555] z-0"></div>
-          <div className="absolute top-[114px] left-6 right-0 h-[1px] bg-[#555] z-0"></div>
+          <div className="absolute top-[16px] left-6 right-0 h-[1.5px] bg-cyan-500/35 shadow-[0_0_6px_rgba(34,211,238,0.3)] z-0"></div>
+          <div className="absolute top-[64px] left-6 right-0 h-[1.5px] bg-cyan-500/35 shadow-[0_0_6px_rgba(34,211,238,0.3)] z-0"></div>
+          <div className="absolute top-[110px] left-6 right-0 h-[1px] bg-amber-400/35 z-0"></div>
+          <div className="absolute top-[114px] left-6 right-0 h-[1px] bg-amber-400/35 z-0"></div>
 
           <div className="flex items-center gap-0 w-max relative z-10 h-8">
-            <span className="font-sans text-[11px] text-[#8d96a0] w-6 text-right pr-3 shrink-0">0</span>
+            <span className="font-mono font-bold text-[11px] text-cyan-300/80 w-6 text-right pr-3 shrink-0">0</span>
             
             <div className="flex items-center h-full">
               <div className="w-3"></div>
-              <div className="w-8 h-8 flex items-center justify-center bg-[#ff5555] text-slate-900 font-sans font-medium text-[15px] shadow-sm">H</div>
+              <div className="w-8 h-8 flex items-center justify-center bg-gradient-to-br from-rose-400 to-red-500 text-slate-950 font-sans font-bold text-[15px] rounded-md border border-rose-200/80 shadow-[0_0_15px_rgba(251,113,133,0.8)]">H</div>
               <div className="w-4"></div>
               <div className="w-8 flex justify-center relative">
-                <div className="w-3 h-3 bg-[#33b1ff] rounded-full z-10 relative"></div>
-                <div className="absolute top-1/2 left-1/2 w-[2px] h-[48px] bg-[#33b1ff] -translate-x-1/2 z-0"></div>
+                <div className="w-3.5 h-3.5 bg-cyan-300 rounded-full z-10 relative shadow-[0_0_12px_rgba(34,211,238,0.95)] ring-2 ring-cyan-400/40"></div>
+                <div className="absolute top-1/2 left-1/2 w-[2px] h-[48px] bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.75)] -translate-x-1/2 z-0"></div>
               </div>
               <div className="w-4"></div>
-              <div className="w-8 h-8 flex flex-col items-center justify-center bg-[#8d96a0] text-slate-900 relative shadow-sm">
+              <div className="w-8 h-8 flex flex-col items-center justify-center bg-gradient-to-br from-amber-300 to-amber-400 text-slate-950 relative rounded-md border border-amber-100/90 shadow-[0_0_15px_rgba(251,191,36,0.8)]">
                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="w-[18px] h-[18px] mt-0.5">
                    <path d="M12 15l-3-4m3 4v2m0-6a6 6 0 100 12 6 6 0 000-12z" stroke="none" fill="none"/>
                    <path d="M4 14a8 8 0 0116 0" />
@@ -2889,101 +2890,101 @@ export function IbmQuantumComposerMockup({ targetAlgoritmo, getActionDescription
                    <path d="M12 14l5-6" />
                  </svg>
                  <span className="absolute top-0 right-0.5 text-[8px] font-bold">z</span>
-                 <div className="absolute top-full left-1/2 w-[1px] h-[64px] bg-[#8d96a0] -translate-x-1/2 z-0"></div>
-                 <div className="absolute top-[calc(100%+60px)] left-1/2 border-l-[3px] border-r-[3px] border-t-[4px] border-transparent border-t-[#8d96a0] -translate-x-1/2"></div>
-                 <span className="absolute top-[calc(100%+66px)] left-1/2 -translate-x-1/2 text-[10px] font-sans font-bold text-[#82cfff] bg-[#161616] px-1">0</span>
+                 <div className="absolute top-full left-1/2 w-[1.5px] h-[64px] bg-amber-300 shadow-[0_0_8px_rgba(251,191,36,0.75)] -translate-x-1/2 z-0"></div>
+                 <div className="absolute top-[calc(100%+60px)] left-1/2 border-l-[3.5px] border-r-[3.5px] border-t-[5px] border-transparent border-t-amber-300 -translate-x-1/2"></div>
+                 <span className="absolute top-[calc(100%+66px)] left-1/2 -translate-x-1/2 text-[10px] font-sans font-bold text-amber-300 bg-slate-950/90 border border-amber-400/30 rounded px-1.5">0</span>
               </div>
               <div className="w-4"></div>
-              <div className="w-8 h-8 flex items-center justify-center bg-[#ff7eb6] text-slate-900 font-sans font-medium text-[15px] shadow-sm">Y</div>
+              <div className="w-8 h-8 flex items-center justify-center bg-gradient-to-br from-fuchsia-400 to-pink-400 text-slate-950 font-sans font-bold text-[15px] rounded-md border border-fuchsia-200/80 shadow-[0_0_15px_rgba(232,121,249,0.8)]">Y</div>
               <div className="w-4"></div>
               <div className="w-8 flex justify-center items-center relative">
-                <div className="text-[#33b1ff] font-bold text-xl leading-none z-10 bg-[#161616] h-full flex items-center">✕</div>
-                <div className="absolute top-1/2 left-1/2 w-[2px] h-[48px] bg-[#33b1ff] -translate-x-1/2 z-0"></div>
+                <div className="text-cyan-300 font-bold text-xl leading-none z-10 bg-slate-900/95 px-1 rounded h-full flex items-center drop-shadow-[0_0_8px_rgba(34,211,238,0.95)]">✕</div>
+                <div className="absolute top-1/2 left-1/2 w-[2px] h-[48px] bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.75)] -translate-x-1/2 z-0"></div>
               </div>
               <div className="w-4"></div>
-              <div className="w-8 h-8 flex items-center justify-center bg-[#82cfff] text-slate-900 font-sans font-medium text-[15px] shadow-sm">Z</div>
+              <div className="w-8 h-8 flex items-center justify-center bg-gradient-to-br from-sky-300 to-cyan-300 text-slate-950 font-sans font-bold text-[15px] rounded-md border border-sky-100/90 shadow-[0_0_15px_rgba(56,189,248,0.8)]">Z</div>
               <div className="w-4"></div>
-              <div className="w-8 h-8 flex flex-col items-center justify-center bg-[#82cfff] text-slate-900 font-sans font-medium leading-[1.1] shadow-sm">
+              <div className="w-8 h-8 flex flex-col items-center justify-center bg-gradient-to-br from-sky-300 to-cyan-300 text-slate-950 font-sans font-bold leading-[1.1] rounded-md border border-sky-100/90 shadow-[0_0_15px_rgba(56,189,248,0.8)]">
                 <span className="text-[13px]">RZ</span>
-                <span className="text-[8px] opacity-80">(π/2)</span>
+                <span className="text-[8px] font-semibold opacity-90">(π/2)</span>
               </div>
               <div className="w-4"></div>
               <div className="w-8 flex justify-center items-center relative">
-                <div className="text-[#33b1ff] font-bold text-xl leading-none z-10 bg-[#161616] h-full flex items-center">✕</div>
-                <div className="absolute top-1/2 left-1/2 w-[2px] h-[48px] bg-[#33b1ff] -translate-x-1/2 z-0"></div>
+                <div className="text-cyan-300 font-bold text-xl leading-none z-10 bg-slate-900/95 px-1 rounded h-full flex items-center drop-shadow-[0_0_8px_rgba(34,211,238,0.95)]">✕</div>
+                <div className="absolute top-1/2 left-1/2 w-[2px] h-[48px] bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.75)] -translate-x-1/2 z-0"></div>
               </div>
               <div className="w-[116px]"></div>
               <div className="w-8 flex justify-center relative">
-                <div className="w-3.5 h-3.5 bg-[#ff7eb6] rounded-full z-10 relative mt-2"></div>
-                <div className="absolute top-1/2 left-1/2 w-[2px] h-[48px] bg-[#ff7eb6] -translate-x-1/2 z-0"></div>
-                <div className="absolute top-full left-[calc(50%+6px)] text-[9px] text-[#ff7eb6] font-sans leading-[1] mt-1 whitespace-nowrap">
-                  <div className="text-white">RZZ</div>
+                <div className="w-3.5 h-3.5 bg-fuchsia-400 rounded-full z-10 relative mt-2 shadow-[0_0_12px_rgba(232,121,249,0.95)] ring-2 ring-fuchsia-300/40"></div>
+                <div className="absolute top-1/2 left-1/2 w-[2px] h-[48px] bg-fuchsia-400 shadow-[0_0_8px_rgba(232,121,249,0.75)] -translate-x-1/2 z-0"></div>
+                <div className="absolute top-full left-[calc(50%+6px)] text-[9px] text-fuchsia-300 font-sans leading-[1] mt-1 whitespace-nowrap">
+                  <div className="text-white font-semibold">RZZ</div>
                   <div className="scale-90 origin-left mt-0.5">(π/2)</div>
                 </div>
               </div>
               <div className="w-4"></div>
-              <div className="w-8 h-8 flex items-center justify-center bg-[#ff7eb6] text-slate-900 font-sans font-medium text-[13px] shadow-sm">√X</div>
+              <div className="w-8 h-8 flex items-center justify-center bg-gradient-to-br from-fuchsia-400 to-pink-400 text-slate-950 font-sans font-bold text-[13px] rounded-md border border-fuchsia-200/80 shadow-[0_0_15px_rgba(232,121,249,0.8)]">√X</div>
               <div className="w-4"></div>
-              <div className="w-8 h-8 flex items-center justify-center bg-[#82cfff] text-slate-900 font-sans font-medium text-[15px] shadow-sm pt-1">S<sup className="-mt-2 text-[10px] font-bold">†</sup></div>
+              <div className="w-8 h-8 flex items-center justify-center bg-gradient-to-br from-sky-300 to-cyan-300 text-slate-950 font-sans font-bold text-[15px] rounded-md border border-sky-100/90 shadow-[0_0_15px_rgba(56,189,248,0.8)] pt-1">S<sup className="-mt-2 text-[10px] font-bold">†</sup></div>
             </div>
           </div>
 
           <div className="flex items-center gap-0 w-max relative z-10 h-8">
-            <span className="font-sans text-[11px] text-[#8d96a0] w-6 text-right pr-3 shrink-0">1</span>
+            <span className="font-mono font-bold text-[11px] text-cyan-300/80 w-6 text-right pr-3 shrink-0">1</span>
             
             <div className="flex items-center h-full">
               <div className="w-[51px]"></div>
               <div className="w-8 flex justify-center relative z-10">
-                <div className="w-[26px] h-[26px] bg-[#33b1ff] rounded-full flex items-center justify-center text-slate-900 font-medium text-2xl leading-none shadow-sm pb-0.5">+</div>
+                <div className="w-[26px] h-[26px] bg-gradient-to-br from-cyan-300 to-sky-400 rounded-full flex items-center justify-center text-slate-950 font-bold text-2xl leading-none border border-cyan-100/90 shadow-[0_0_16px_rgba(34,211,238,0.9)] pb-0.5">+</div>
               </div>
               <div className="w-[44px]"></div>
-              <div className="w-8 h-8 flex items-center justify-center bg-[#33b1ff] text-slate-900 font-sans font-medium text-[15px] shadow-sm">I</div>
+              <div className="w-8 h-8 flex items-center justify-center bg-gradient-to-br from-cyan-300 to-sky-400 text-slate-950 font-sans font-bold text-[15px] rounded-md border border-cyan-100/90 shadow-[0_0_15px_rgba(34,211,238,0.8)]">I</div>
               <div className="w-4"></div>
               <div className="w-8 flex justify-center items-center relative z-10">
-                <div className="text-[#33b1ff] font-bold text-xl leading-none bg-[#161616] h-full flex items-center">✕</div>
+                <div className="text-cyan-300 font-bold text-xl leading-none bg-slate-900/95 px-1 rounded h-full flex items-center drop-shadow-[0_0_8px_rgba(34,211,238,0.95)]">✕</div>
               </div>
               <div className="w-[88px]"></div>
               <div className="w-8 flex justify-center items-center relative z-10">
-                <div className="text-[#33b1ff] font-bold text-xl leading-none bg-[#161616] h-full flex items-center">✕</div>
+                <div className="text-cyan-300 font-bold text-xl leading-none bg-slate-900/95 px-1 rounded h-full flex items-center drop-shadow-[0_0_8px_rgba(34,211,238,0.95)]">✕</div>
               </div>
               <div className="w-4"></div>
-              <div className="w-8 h-8 flex items-center justify-center bg-[#82cfff] text-slate-900 font-sans font-medium text-[15px] shadow-sm">S</div>
+              <div className="w-8 h-8 flex items-center justify-center bg-gradient-to-br from-sky-300 to-cyan-300 text-slate-950 font-sans font-bold text-[15px] rounded-md border border-sky-100/90 shadow-[0_0_15px_rgba(56,189,248,0.8)]">S</div>
               <div className="w-4"></div>
-              <div className="w-8 h-8 flex items-center justify-center bg-[#ff5555] text-slate-900 font-sans font-medium text-[15px] shadow-sm">H</div>
+              <div className="w-8 h-8 flex items-center justify-center bg-gradient-to-br from-rose-400 to-red-500 text-slate-950 font-sans font-bold text-[15px] rounded-md border border-rose-200/80 shadow-[0_0_15px_rgba(251,113,133,0.8)]">H</div>
               <div className="w-4"></div>
-              <div className="w-8 h-8 flex flex-col items-center justify-center bg-[#ff7eb6] text-slate-900 font-sans font-medium leading-[1.1] shadow-sm">
+              <div className="w-8 h-8 flex flex-col items-center justify-center bg-gradient-to-br from-fuchsia-400 to-pink-400 text-slate-950 font-sans font-bold leading-[1.1] rounded-md border border-fuchsia-200/80 shadow-[0_0_15px_rgba(232,121,249,0.8)]">
                 <span className="text-[13px]">RY</span>
-                <span className="text-[8px] opacity-80">(π/2)</span>
+                <span className="text-[8px] font-semibold opacity-90">(π/2)</span>
               </div>
               <div className="w-4"></div>
               <div className="w-8 flex justify-center relative z-10">
-                <div className="w-3.5 h-3.5 bg-[#ff7eb6] rounded-full mt-2"></div>
+                <div className="w-3.5 h-3.5 bg-fuchsia-400 rounded-full mt-2 shadow-[0_0_12px_rgba(232,121,249,0.95)] ring-2 ring-fuchsia-300/40"></div>
               </div>
               <div className="w-4"></div>
-              <div className="w-8 h-8 flex flex-col items-center justify-center bg-[#82cfff] text-slate-900 font-sans font-medium leading-[1.1] shadow-sm">
+              <div className="w-8 h-8 flex flex-col items-center justify-center bg-gradient-to-br from-sky-300 to-cyan-300 text-slate-950 font-sans font-bold leading-[1.1] rounded-md border border-sky-100/90 shadow-[0_0_15px_rgba(56,189,248,0.8)]">
                 <span className="text-[13px]">P</span>
-                <span className="text-[8px] opacity-80">(π/2)</span>
+                <span className="text-[8px] font-semibold opacity-90">(π/2)</span>
               </div>
               <div className="w-4"></div>
               <div className="w-8 flex justify-center relative z-10">
-                <div className="w-[26px] h-[26px] bg-[#33b1ff] rounded-full flex items-center justify-center text-slate-900 font-medium text-2xl leading-none shadow-sm pb-0.5">+</div>
+                <div className="w-[26px] h-[26px] bg-gradient-to-br from-cyan-300 to-sky-400 rounded-full flex items-center justify-center text-slate-950 font-bold text-2xl leading-none border border-cyan-100/90 shadow-[0_0_16px_rgba(34,211,238,0.9)] pb-0.5">+</div>
               </div>
             </div>
           </div>
           
           <div className="flex items-center gap-0 w-max relative z-10 h-6 mt-1">
-            <span className="font-sans text-[11px] text-[#8d96a0] w-6 text-right pr-3 shrink-0">2</span>
+            <span className="font-mono font-bold text-[11px] text-amber-300/80 w-6 text-right pr-3 shrink-0">2</span>
             <div className="w-[600px]"></div>
           </div>
         </div>
       </div>
       
-      <div className="bg-[#1e1e1e] border-t border-white/5 p-3 px-4 flex justify-between items-center text-[11px] font-sans">
-        <div className="text-slate-400 flex items-center gap-2">
-          <div className={`w-2 h-2 rounded-full ${targetAlgoritmo !== 'IDLE' ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)] animate-pulse' : 'bg-slate-500'}`}></div>
+      <div className="relative z-10 bg-slate-950/75 border-t border-cyan-500/15 p-3 px-4 flex justify-between items-center text-[11px] font-sans">
+        <div className="text-slate-300 flex items-center gap-2">
+          <div className={`w-2 h-2 rounded-full ${targetAlgoritmo !== 'IDLE' ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)] animate-pulse' : 'bg-slate-500'}`}></div>
           <span>{targetAlgoritmo !== 'IDLE' ? ui.composerCompiled : ui.composerIdle}</span>
         </div>
-        <div className="text-slate-500 max-w-[60%] truncate text-right">
+        <div className="text-cyan-300/70 max-w-[60%] truncate text-right">
           {getActionDescription()}
         </div>
       </div>
