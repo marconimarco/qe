@@ -16,7 +16,6 @@ export function parseHorizonDays(periodo?: string): ParsedHorizon {
   const lower = raw.toLowerCase();
   let days = 90;
 
-  // 1. Explicit day counts: "(83 giorni totali)", "(30 days)", "45 gg", "83 Tage", "83 jours", "30 天", "30 日間"
   const dayMatch =
     lower.match(/\(?\s*(\d+)\s*(?:total\s*)?(?:giorni(?:\s*totali)?|days?|gg|tage(?:\s*gesamt)?|jours?(?:\s*au\s*total)?|天|日間?)\b/i) ||
     lower.match(/(\d+)\s*[天日]/);
@@ -26,7 +25,6 @@ export function parseHorizonDays(periodo?: string): ParsedHorizon {
       days = Math.min(3650, Math.max(1, parsed));
     }
   } else {
-    // 2. Month counts: "3 mesi", "6 months", "12 mesi", "1 mese", etc.
     const monthMatch = lower.match(/(\d+)\s*(?:mesi|mese|months?|monat(?:e|en)?|mois|个月|か月|ヶ月)/i);
     if (monthMatch) {
       const m = parseInt(monthMatch[1], 10);
@@ -69,7 +67,6 @@ function injectHorizonIntoPythonScript(
 
   let updated = script;
   if (isQuantum) {
-    // Scale RY weights & inject Hamiltonian time evolution RZ(T) before measurement when standard qc circuit exists
     if (!updated.includes('GIORNI_ORIZZONTE')) {
       const horizonBlock =
         `ORIZZONTE_TEMPORALE = "${cleanLabel}"\n` +
@@ -88,7 +85,6 @@ function injectHorizonIntoPythonScript(
           updated = horizonBlock + '\n' + updated;
         }
       }
-      // Inject Hamiltonian RZ phase evolution before qc.measure if circuit has qc.ry(...) and qc.measure(...)
       if (updated.includes('qc.measure(') && !updated.includes('Evoluzione Temporale Hamiltoniana')) {
         updated = updated.replace(
           /qc\.measure\(/,
@@ -99,7 +95,6 @@ function injectHorizonIntoPythonScript(
     return updated;
   }
 
-  // Classical script updates
   if (!updated.includes('GIORNI_ORIZZONTE')) {
     const horizonBlock =
       `ORIZZONTE_TEMPORALE = "${cleanLabel}"\n` +
@@ -107,7 +102,6 @@ function injectHorizonIntoPythonScript(
       `T_ANNI = ${yearsStr}\n` +
       `SQRT_T_ANNI = ${horizon.sqrtYears.toFixed(6)}\n`;
 
-    // Adapt classic specialized templates if present
     updated = updated.replace(/"T":\s*1\b/g, `"T": ${yearsStr}`);
     updated = updated.replace(/\bgiorni=100\b/g, `giorni=${horizon.days}`);
 
@@ -336,9 +330,8 @@ export function validaMatriceFile2(csv2: string, mappaQubit?: Map<string, number
     }
     return { valido: true, righe: lines.length - 1, colonne: headerCols.length, relazioniAttive: 0, matchingIds: 0 };
 }
-
 // =====================================================================
-// MOTORI DI CALCOLO SPECIFICI
+// MOTORI DI CALCOLO SPECIFICI (PARTE 1)
 // =====================================================================
 
 function generaCodiceCFD(csv1: string): string {
@@ -1005,7 +998,7 @@ segnali = ${JSON.stringify(segnali, null, 2)}
 def analizza_fft(valori):
     fft = np.fft.fft(valori)
     frequenze = np.fft.fftfreq(len(valori))
-    return fft, frequenze
+        return fft, frequenze
 print("=" * 70)
 print("RISULTATI FFT - ANALISI SPETTRALE")
 print("=" * 70)
@@ -1451,6 +1444,7 @@ for p in popolazioni:
     print(f"  • {p['id']:<20}: Suscettibili = {S:.0f}, Infetti = {I:.0f}, Guariti = {R:.0f}")
 print("=" * 70)`;
 }
+
 // =====================================================================
 // GENERATORI PRINCIPALI (selezionano il motore in base al modelCode)
 // =====================================================================
@@ -1543,9 +1537,6 @@ export const generateQiskitPythonCode = (
   const horizon = parseHorizonDays(periodo);
   const wrapQ = (raw: string) => injectHorizonIntoPythonScript(raw, horizon, true);
 
-  // =========================================================================
-  // SELEZIONE DEL MOTORE QUANTISTICO SPECIFICO
-  // =========================================================================
   if (codeUpper.includes('VQE')) return wrapQ(generaVQECodice(csv1, csv2, vincolo));
   if (codeUpper.includes('QUBO') || codeUpper.includes('QAOA')) return wrapQ(generaQUBOCodice(csv1, csv2, vincolo));
   if (codeUpper.includes('FOLDING') || codeUpper.includes('PEPTIDE')) return wrapQ(generaFoldingCodice(csv1, csv2, vincolo));
@@ -1609,9 +1600,6 @@ export const generateQiskitPythonCode = (
   if (codeUpper.includes('VENTILATION')) return wrapQ(generaVentilazioneCodice(csv1));
   if (codeUpper.includes('TRIAGE')) return wrapQ(generaTriageCodice(csv1));
 
-  // =========================================================================
-  // FALLBACK: VECCHIO CIRCUITO GENERICO (RY+RZ+CX/CP con Orizzonte Temporale)
-  // =========================================================================
   const horizonAmpFactor = computeHorizonAmplitudeFactor(horizon.days);
   const { risorse, mappaQubit } = parseCsv1Deterministic(csv1);
   const totalInputRows = risorse.length > 0 ? risorse.length : 4;
@@ -1685,9 +1673,6 @@ export const generateClassicalHpcPythonCode = (
   const horizon = parseHorizonDays(periodo);
   const wrapC = (raw: string) => injectHorizonIntoPythonScript(raw, horizon, false);
 
-  // =========================================================================
-  // NUOVI MOTORI (dai 5 blocchi)
-  // =========================================================================
   if (codeUpper.includes('CATALISI') || codeUpper.includes('CATALYST')) return wrapC(generaCatalisiCodice(csv1, csv2, 'blocco_rigido'));
   if (codeUpper.includes('DOCKING') || codeUpper.includes('DRUGSCREEN')) return wrapC(generaDockingCodice(csv1, csv2, 'blocco_rigido'));
   if (codeUpper.includes('POLYMER') || codeUpper.includes('FUELCELL')) return wrapC(generaTrasportoProtonicoCodice(csv1, csv2, 'blocco_rigido'));
@@ -1750,9 +1735,6 @@ export const generateClassicalHpcPythonCode = (
   if (codeUpper.includes('TRIAGE')) return wrapC(generaTriageCodice(csv1));
   if (codeUpper.includes('SINGLECELL') || codeUpper.includes('scRNA')) return wrapC(generaScRNACodice(csv1, csv2, 'blocco_rigido'));
 
-  // =========================================================================
-  // VECCHI MOTORI
-  // =========================================================================
   if (codeUpper.includes('CFD')) return wrapC(generaCodiceCFD(csv1));
   if (codeUpper.includes('LSTM')) return wrapC(generaLSTMCodice(csv1));
   if (codeUpper.includes('BLACK-SCHOLES') || codeUpper.includes('AVX')) return wrapC(generaBlackScholesCodice(csv1));
@@ -1783,11 +1765,9 @@ export const generateClassicalHpcPythonCode = (
   if (codeUpper.includes('BINPACKING')) return wrapC(generaBinPackingCodice(csv1));
   if (codeUpper.includes('EPIDEMIC') || codeUpper.includes('VIRUS')) return wrapC(generaVirusSpreadCodice(csv1));
 
-  // =========================================================================
-  // FALLBACK: VECCHIO CODICE SLSQP (per gli scenari non ancora mappati)
-  // =========================================================================
   return generaSLSQPCodice(sector, scenarioName, csv1, csv2, strategy, file1Name, file2Name, isDemo, periodo);
 };
+
 // =====================================================================
 // MOTORI PER LA CHIMICA (5 mancanti)
 // =====================================================================
@@ -1961,6 +1941,7 @@ for i, a in enumerate(atomi):
     print(f"  • {a['id']:<20}: Posizione finale = {posizioni_finali[i].round(3)}")
 print("=" * 70)`;
 }
+
 // =====================================================================
 // MOTORI PER LA FINANZA (12 mancanti)
 // =====================================================================
@@ -2016,10 +1997,13 @@ for r in risultati:
     print(f"  • {r[0]:<20}: Profitto atteso = {r[1]:.2f}")
 print("=" * 70)`;
 }
-
 function generaMarketTimingCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const asset = risorse.map((r) => ({ id: r.id, prezzo: 100 * r.peso, momentum: r.peso * 2 - 1 }));
+  const asset = risorse.map((r) => ({
+    id: r.id,
+    prezzo: 100 * r.peso,
+    momentum: r.peso * 2 - 1,
+  }));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE MARKET TIMING - LIQUIDAZIONE ASSET
@@ -2045,7 +2029,11 @@ print("=" * 70)`;
 
 function generaHedgingFXCode(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const esposizioni = risorse.map((r) => ({ id: r.id, importo: r.peso * 10000, valuta: 'EUR/USD' }));
+  const esposizioni = risorse.map((r) => ({
+    id: r.id,
+    importo: r.peso * 10000,
+    valuta: 'EUR/USD',
+  }));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE HEDGING FX - RISCHIO VALUTARIO
@@ -2071,7 +2059,11 @@ print("=" * 70)`;
 
 function generaArbitraggioFXCode(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const coppie = risorse.map((r) => ({ id: r.id, tasso: 1 + r.peso * 0.1, spread: r.peso * 0.01 }));
+  const coppie = risorse.map((r) => ({
+    id: r.id,
+    tasso: 1 + r.peso * 0.1,
+    spread: r.peso * 0.01,
+  }));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE ARBITRAGGIO FX - COPPIE DI VALUTE
@@ -2097,7 +2089,11 @@ print("=" * 70)`;
 
 function generaMonteCarloCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const scenari = risorse.map((r) => ({ id: r.id, rendimento_medio: r.peso * 0.1, volatilita: r.peso * 0.2 }));
+  const scenari = risorse.map((r) => ({
+    id: r.id,
+    rendimento_medio: r.peso * 0.1,
+    volatilita: r.peso * 0.2,
+  }));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE MONTE CARLO - STRESS TESTING
@@ -2122,7 +2118,12 @@ print("=" * 70)`;
 
 function generaPricingDerivatiCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const derivati = risorse.map((r) => ({ id: r.id, sottostante: 100 * r.peso, strike: 100, volatilita: r.peso * 0.3 }));
+  const derivati = risorse.map((r) => ({
+    id: r.id,
+    sottostante: 100 * r.peso,
+    strike: 100,
+    volatilita: r.peso * 0.3,
+  }));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE PRICING DERIVATI - OPZIONI ESOTICHE
@@ -2149,7 +2150,11 @@ print("=" * 70)`;
 
 function generaVaRCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const portafogli = risorse.map((r) => ({ id: r.id, valore: r.peso * 10000, volatilita: r.peso * 0.2 }));
+  const portafogli = risorse.map((r) => ({
+    id: r.id,
+    valore: r.peso * 10000,
+    volatilita: r.peso * 0.2,
+  }));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE VaR - VALUE AT RISK
@@ -2176,7 +2181,11 @@ print("=" * 70)`;
 
 function generaAMLCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const transazioni = risorse.map((r) => ({ id: r.id, importo: r.peso * 10000, sospetto: r.peso > 0.7 ? 1 : 0 }));
+  const transazioni = risorse.map((r) => ({
+    id: r.id,
+    importo: r.peso * 10000,
+    sospetto: r.peso > 0.7 ? 1 : 0,
+  }));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE AML - RILEVAMENTO RICICLAGGIO
@@ -2202,7 +2211,11 @@ print("=" * 70)`;
 
 function generaCVACodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const controparti = risorse.map((r) => ({ id: r.id, esposizione: r.peso * 10000, probabilita_default: r.peso * 0.1 }));
+  const controparti = risorse.map((r) => ({
+    id: r.id,
+    esposizione: r.peso * 10000,
+    probabilita_default: r.peso * 0.1,
+  }));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE CVA - CREDIT VALUATION ADJUSTMENT
@@ -2227,7 +2240,11 @@ print("=" * 70)`;
 
 function generaClusteringCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const titoli = risorse.map((r) => ({ id: r.id, rendimento: r.peso * 0.1, duration: r.peso * 5 }));
+  const titoli = risorse.map((r) => ({
+    id: r.id,
+    rendimento: r.peso * 0.1,
+    duration: r.peso * 5,
+  }));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE CLUSTERING - TITOLI OBBLIGAZIONARI
@@ -2251,7 +2268,11 @@ print("=" * 70)`;
 
 function generaScoringCreditizioCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const clienti = risorse.map((r) => ({ id: r.id, reddito: r.peso * 100000, debito: r.peso * 50000 }));
+  const clienti = risorse.map((r) => ({
+    id: r.id,
+    reddito: r.peso * 100000,
+    debito: r.peso * 50000,
+  }));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE SCORING CREDITIZIO - VALUTAZIONE MERITO
@@ -2277,7 +2298,11 @@ print("=" * 70)`;
 
 function generaDefaultSubprimeCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const mutui = risorse.map((r) => ({ id: r.id, importo: r.peso * 100000, fico: 300 + r.peso * 550 }));
+  const mutui = risorse.map((r) => ({
+    id: r.id,
+    importo: r.peso * 100000,
+    fico: 300 + r.peso * 550,
+  }));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE DEFAULT SUBPRIME - PROBABILITÀ DI INSOLVENZA
@@ -2300,13 +2325,18 @@ for r in risultati:
     print(f"  • {r[0]:<20}: P(default) = {r[1]:.4f}")
 print("=" * 70)`;
 }
+
 // =====================================================================
-// MOTORI PER LA LOGISTICA (8 mancanti)
+// MOTORI PER LA LOGISTICA (11 mancanti)
 // =====================================================================
 
 function generaSchedulazioneTurniCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const equipaggi = risorse.map((r) => ({ id: r.id, ore_disponibili: r.peso * 40, costo_orario: r.peso * 20 }));
+  const equipaggi = risorse.map((r) => ({
+    id: r.id,
+    ore_disponibili: r.peso * 40,
+    costo_orario: r.peso * 20,
+  }));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE SCHEDULAZIONE TURNI - EQUIPAGGI PORTUALI/AEROPORTUALI
@@ -2333,7 +2363,11 @@ print("=" * 70)`;
 
 function generaRoutingDroniCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const droni = risorse.map((r) => ({ id: r.id, autonomia: r.peso * 30, velocita: r.peso * 50 }));
+  const droni = risorse.map((r) => ({
+    id: r.id,
+    autonomia: r.peso * 30,
+    velocita: r.peso * 50,
+  }));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE ROUTING DRONI - CONSEGNE ULTIMO MIGLIO
@@ -2359,7 +2393,11 @@ print("=" * 70)`;
 
 function generaIntermodalitaCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const nodi = risorse.map((r) => ({ id: r.id, tempo_trasbordo: r.peso * 2, costo: r.peso * 100 }));
+  const nodi = risorse.map((r) => ({
+    id: r.id,
+    tempo_trasbordo: r.peso * 2,
+    costo: r.peso * 100,
+  }));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE INTERMODALITÀ - NAVE, TRENO, CAMION
@@ -2385,7 +2423,11 @@ print("=" * 70)`;
 
 function generaAllocazioneGateCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const gate = risorse.map((r) => ({ id: r.id, capacita: r.peso * 10, tempo_occupazione: r.peso * 2 }));
+  const gate = risorse.map((r) => ({
+    id: r.id,
+    capacita: r.peso * 10,
+    tempo_occupazione: r.peso * 2,
+  }));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE ALLOCAZIONE GATE - AEROPORTUALI
@@ -2411,7 +2453,11 @@ print("=" * 70)`;
 
 function generaScorteMultiEchelonCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const magazzini = risorse.map((r) => ({ id: r.id, domanda_media: r.peso * 100, lead_time: r.peso * 7 }));
+  const magazzini = risorse.map((r) => ({
+    id: r.id,
+    domanda_media: r.peso * 100,
+    lead_time: r.peso * 7,
+  }));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE SCORTE MULTI-ECHELON
@@ -2437,7 +2483,11 @@ print("=" * 70)`;
 
 function generaRischioFornituraCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const fornitori = risorse.map((r) => ({ id: r.id, affidabilita: r.peso, impatto: r.peso * 1000 }));
+  const fornitori = risorse.map((r) => ({
+    id: r.id,
+    affidabilita: r.peso,
+    impatto: r.peso * 1000,
+  }));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE RISCHIO FORNITURA
@@ -2463,7 +2513,11 @@ print("=" * 70)`;
 
 function generaCrossDockingCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const banchine = risorse.map((r) => ({ id: r.id, tempo_scarico: r.peso * 1, tempo_carico: r.peso * 1 }));
+  const banchine = risorse.map((r) => ({
+    id: r.id,
+    tempo_scarico: r.peso * 1,
+    tempo_carico: r.peso * 1,
+  }));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE CROSS-DOCKING
@@ -2489,7 +2543,13 @@ print("=" * 70)`;
 
 function generaPrevisioneDomandaCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const prodotti = risorse.map((r) => ({ id: r.id, domanda_storica: Array.from({ length: 30 }, (_, i) => r.peso * 100 + Math.sin(i) * 10) }));
+  const prodotti = risorse.map((r) => ({
+    id: r.id,
+    domanda_storica: Array.from(
+      { length: 30 },
+      (_, i) => r.peso * 100 + Math.sin(i) * 10
+    ),
+  }));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE PREVISIONE DOMANDA - PRODOTTI FRESCHI
@@ -2515,7 +2575,11 @@ print("=" * 70)`;
 
 function generaPricingDinamicoCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const prodotti = risorse.map((r) => ({ id: r.id, prezzo_base: r.peso * 100, scadenza_giorni: r.peso * 30 }));
+  const prodotti = risorse.map((r) => ({
+    id: r.id,
+    prezzo_base: r.peso * 100,
+    scadenza_giorni: r.peso * 30,
+  }));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE PRICING DINAMICO - PRODOTTI A SCADENZA
@@ -2542,7 +2606,11 @@ print("=" * 70)`;
 
 function generaLayoutScaffaleCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const prodotti = risorse.map((r) => ({ id: r.id, volume: r.peso * 10, rotazione: r.peso }));
+  const prodotti = risorse.map((r) => ({
+    id: r.id,
+    volume: r.peso * 10,
+    rotazione: r.peso,
+  }));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE LAYOUT SCAFFALE - KNAPSACK SPAZIALE
@@ -2564,7 +2632,11 @@ print("=" * 70)`;
 
 function generaClusteringCRMCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const clienti = risorse.map((r) => ({ id: r.id, spesa_media: r.peso * 100, frequenza: r.peso * 10 }));
+  const clienti = risorse.map((r) => ({
+    id: r.id,
+    spesa_media: r.peso * 100,
+    frequenza: r.peso * 10,
+  }));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE CLUSTERING CRM - SEGMENTAZIONE CLIENTI
@@ -2585,14 +2657,18 @@ for r in risultati:
     print(f"  • {r[0]:<20}: Cluster = {r[1]}")
 print("=" * 70)`;
 }
+
 // =====================================================================
 // MOTORI PER ENERGIA, PRODUZIONE E SICUREZZA
 // =====================================================================
 
-// --- ENERGIA (1 mancante) ---
 function generaTelemetriaCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const veicoli = risorse.map((r) => ({ id: r.id, accelerazione: r.peso * 10, posizione: r.peso * 100 }));
+  const veicoli = risorse.map((r) => ({
+    id: r.id,
+    accelerazione: r.peso * 10,
+    posizione: r.peso * 100,
+  }));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE TELEMETRIA - MANUTENZIONE STRADALE
@@ -2616,10 +2692,13 @@ for r in risultati:
 print("=" * 70)`;
 }
 
-// --- PRODUZIONE (1 mancante) ---
 function generaIniezioneCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const parametri = risorse.map((r) => ({ id: r.id, pressione: r.peso * 100, temperatura: r.peso * 200 }));
+  const parametri = risorse.map((r) => ({
+    id: r.id,
+    pressione: r.peso * 100,
+    temperatura: r.peso * 200,
+  }));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE INIEZIONE - STAMPAGGIO PLASTICA
@@ -2643,12 +2722,22 @@ for r in risultati:
 print("=" * 70)`;
 }
 
-// --- SICUREZZA (7 mancanti) ---
 function genera5GCodice(csv1: string, csv2: string, vincolo: string): string {
   const { risorse, mappaQubit } = parseCsv1Deterministic(csv1);
   const activeRelations = parseCsv2Deterministic(csv2, mappaQubit);
-  const thetas = risorse.map(r => 2 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, r.peso)))));
-  const relazioniValide = activeRelations.filter(rel => rel.id_controllo < risorse.length && rel.id_target < risorse.length).map(rel => ({ i: rel.id_controllo, j: rel.id_target, peso: rel.valore_peso }));
+  const thetas = risorse.map(
+    (r) => 2 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, r.peso))))
+  );
+  const relazioniValide = activeRelations
+    .filter(
+      (rel) =>
+        rel.id_controllo < risorse.length && rel.id_target < risorse.length
+    )
+    .map((rel) => ({
+      i: rel.id_controllo,
+      j: rel.id_target,
+      peso: rel.valore_peso,
+    }));
 
   return `#!/usr/bin/env python3
 # =====================================================================
@@ -2657,8 +2746,8 @@ function genera5GCodice(csv1: string, csv2: string, vincolo: string): string {
 import numpy as np
 from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
 from qiskit.primitives import StatevectorSampler
-pesi = ${JSON.stringify(risorse.map(r => r.peso))}
-thetas = ${JSON.stringify(thetas.map(t => Number(t.toFixed(6))))}
+pesi = ${JSON.stringify(risorse.map((r) => r.peso))}
+thetas = ${JSON.stringify(thetas.map((t) => Number(t.toFixed(6))))}
 relazioni = ${JSON.stringify(relazioniValide, null, 2)}
 num_qubits = len(pesi)
 q = QuantumRegister(num_qubits, 'q'); c = ClassicalRegister(num_qubits, 'c')
@@ -2680,11 +2769,26 @@ print("Percorso ottimo:", max(counts, key=counts.get))
 print("=" * 70)`;
 }
 
-function generaFrequenzeCodice(csv1: string, csv2: string, vincolo: string): string {
+function generaFrequenzeCodice(
+  csv1: string,
+  csv2: string,
+  vincolo: string
+): string {
   const { risorse, mappaQubit } = parseCsv1Deterministic(csv1);
   const activeRelations = parseCsv2Deterministic(csv2, mappaQubit);
-  const thetas = risorse.map(r => 2 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, r.peso)))));
-  const relazioniValide = activeRelations.filter(rel => rel.id_controllo < risorse.length && rel.id_target < risorse.length).map(rel => ({ i: rel.id_controllo, j: rel.id_target, peso: rel.valore_peso }));
+  const thetas = risorse.map(
+    (r) => 2 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, r.peso))))
+  );
+  const relazioniValide = activeRelations
+    .filter(
+      (rel) =>
+        rel.id_controllo < risorse.length && rel.id_target < risorse.length
+    )
+    .map((rel) => ({
+      i: rel.id_controllo,
+      j: rel.id_target,
+      peso: rel.valore_peso,
+    }));
 
   return `#!/usr/bin/env python3
 # =====================================================================
@@ -2693,8 +2797,8 @@ function generaFrequenzeCodice(csv1: string, csv2: string, vincolo: string): str
 import numpy as np
 from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
 from qiskit.primitives import StatevectorSampler
-pesi = ${JSON.stringify(risorse.map(r => r.peso))}
-thetas = ${JSON.stringify(thetas.map(t => Number(t.toFixed(6))))}
+pesi = ${JSON.stringify(risorse.map((r) => r.peso))}
+thetas = ${JSON.stringify(thetas.map((t) => Number(t.toFixed(6))))}
 relazioni = ${JSON.stringify(relazioniValide, null, 2)}
 num_qubits = len(pesi)
 q = QuantumRegister(num_qubits, 'q'); c = ClassicalRegister(num_qubits, 'c')
@@ -2719,8 +2823,19 @@ print("=" * 70)`;
 function generaDDoSCodice(csv1: string, csv2: string, vincolo: string): string {
   const { risorse, mappaQubit } = parseCsv1Deterministic(csv1);
   const activeRelations = parseCsv2Deterministic(csv2, mappaQubit);
-  const thetas = risorse.map(r => 2 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, r.peso)))));
-  const relazioniValide = activeRelations.filter(rel => rel.id_controllo < risorse.length && rel.id_target < risorse.length).map(rel => ({ i: rel.id_controllo, j: rel.id_target, peso: rel.valore_peso }));
+  const thetas = risorse.map(
+    (r) => 2 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, r.peso))))
+  );
+  const relazioniValide = activeRelations
+    .filter(
+      (rel) =>
+        rel.id_controllo < risorse.length && rel.id_target < risorse.length
+    )
+    .map((rel) => ({
+      i: rel.id_controllo,
+      j: rel.id_target,
+      peso: rel.valore_peso,
+    }));
 
   return `#!/usr/bin/env python3
 # =====================================================================
@@ -2729,8 +2844,8 @@ function generaDDoSCodice(csv1: string, csv2: string, vincolo: string): string {
 import numpy as np
 from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
 from qiskit.primitives import StatevectorSampler
-pesi = ${JSON.stringify(risorse.map(r => r.peso))}
-thetas = ${JSON.stringify(thetas.map(t => Number(t.toFixed(6))))}
+pesi = ${JSON.stringify(risorse.map((r) => r.peso))}
+thetas = ${JSON.stringify(thetas.map((t) => Number(t.toFixed(6))))}
 relazioni = ${JSON.stringify(relazioniValide, null, 2)}
 num_qubits = len(pesi)
 q = QuantumRegister(num_qubits, 'q'); c = ClassicalRegister(num_qubits, 'c')
@@ -2752,11 +2867,26 @@ print("Nodo sotto attacco:", max(counts, key=counts.get))
 print("=" * 70)`;
 }
 
-function generaNetworkSlicingCodice(csv1: string, csv2: string, vincolo: string): string {
+function generaNetworkSlicingCodice(
+  csv1: string,
+  csv2: string,
+  vincolo: string
+): string {
   const { risorse, mappaQubit } = parseCsv1Deterministic(csv1);
   const activeRelations = parseCsv2Deterministic(csv2, mappaQubit);
-  const thetas = risorse.map(r => 2 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, r.peso)))));
-  const relazioniValide = activeRelations.filter(rel => rel.id_controllo < risorse.length && rel.id_target < risorse.length).map(rel => ({ i: rel.id_controllo, j: rel.id_target, peso: rel.valore_peso }));
+  const thetas = risorse.map(
+    (r) => 2 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, r.peso))))
+  );
+  const relazioniValide = activeRelations
+    .filter(
+      (rel) =>
+        rel.id_controllo < risorse.length && rel.id_target < risorse.length
+    )
+    .map((rel) => ({
+      i: rel.id_controllo,
+      j: rel.id_target,
+      peso: rel.valore_peso,
+    }));
 
   return `#!/usr/bin/env python3
 # =====================================================================
@@ -2765,8 +2895,8 @@ function generaNetworkSlicingCodice(csv1: string, csv2: string, vincolo: string)
 import numpy as np
 from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
 from qiskit.primitives import StatevectorSampler
-pesi = ${JSON.stringify(risorse.map(r => r.peso))}
-thetas = ${JSON.stringify(thetas.map(t => Number(t.toFixed(6))))}
+pesi = ${JSON.stringify(risorse.map((r) => r.peso))}
+thetas = ${JSON.stringify(thetas.map((t) => Number(t.toFixed(6))))}
 relazioni = ${JSON.stringify(relazioniValide, null, 2)}
 num_qubits = len(pesi)
 q = QuantumRegister(num_qubits, 'q'); c = ClassicalRegister(num_qubits, 'c')
@@ -2790,7 +2920,11 @@ print("=" * 70)`;
 
 function generaMalwareCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const binari = risorse.map((r) => ({ id: r.id, bytecode: Array.from({ length: 20 }, () => Math.random()), sospetto: r.peso > 0.7 ? 1 : 0 }));
+  const binari = risorse.map((r) => ({
+    id: r.id,
+    bytecode: Array.from({ length: 20 }, () => Math.random()),
+    sospetto: r.peso > 0.7 ? 1 : 0,
+  }));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE MALWARE - ANALISI BYTECODE
@@ -2817,7 +2951,11 @@ print("=" * 70)`;
 
 function generaSIEMCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const log = risorse.map((r) => ({ id: r.id, eventi: Math.round(r.peso * 1000), allerta: r.peso > 0.8 ? 1 : 0 }));
+  const log = risorse.map((r) => ({
+    id: r.id,
+    eventi: Math.round(r.peso * 1000),
+    allerta: r.peso > 0.8 ? 1 : 0,
+  }));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE SIEM - ANALISI LOG FIREWALL
@@ -2843,7 +2981,11 @@ print("=" * 70)`;
 
 function generaPQCCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const algoritmi = risorse.map((r) => ({ id: r.id, sicurezza: r.peso * 100, performance: r.peso * 50 }));
+  const algoritmi = risorse.map((r) => ({
+    id: r.id,
+    sicurezza: r.peso * 100,
+    performance: r.peso * 50,
+  }));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE PQC - CRITTOGRAFIA POST-QUANTUM
@@ -2869,110 +3011,160 @@ print("=" * 70)`;
 
 function generaBiometricCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const utenti = risorse.map((r) => ({ id: r.id, feature: Array.from({ length: 10 }, () => Math.random()), matching: r.peso > 0.7 ? 1 : 0 }));
+  const utenti = risorse.map((r) => ({
+    id: r.id,
+    feature: Array.from({ length: 10 }, () => Math.random()),
+    matching: r.peso > 0.7 ? 1 : 0,
+  }));
   return `#!/usr/bin/env python3
-# =====================================================================
-# MOTORE BIOMETRIC - RICONOSCIMENTO FACCIALE
-# =====================================================================
+
+=====================================================================
+
+
+MOTORE BIOMETRIC - RICONOSCIMENTO FACCIALE
+
+
+=====================================================================
+
 import numpy as np
 utenti = ${JSON.stringify(utenti, null, 2)}
-# Matching (semplificato)
+
+Matching (semplificato)
+
 def matching(utenti):
-    risultati = []
-    for u in utenti:
-        # Matching: media feature > 0.5 = accesso consentito
-        media = np.mean(u['feature'])
-        accesso = media > 0.5
-        risultati.append((u['id'], accesso))
-    return risultati
+risultati = []
+for u in utenti:
+# Matching: media feature > 0.5 = accesso consentito
+media = np.mean(u['feature'])
+accesso = media > 0.5
+risultati.append((u['id'], accesso))
+return risultati
 print("=" * 70)
 print("RISULTATI BIOMETRIC - RICONOSCIMENTO FACCIALE")
 print("=" * 70)
 risultati = matching(utenti)
 for r in risultati:
-    print(f"  • {r[0]:<20}: Accesso = {'CONSENTITO' if r[1] else 'NEGATO'}")
+print(f"  • {r[0]:<20}: Accesso = {'CONSENTITO' if r[1] else 'NEGATO'}")
 print("=" * 70)`;
 }
-
 function generaRansomwareCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const host = risorse.map((r) => ({ id: r.id, file_crittografati: r.peso * 1000, sospetto: r.peso > 0.7 ? 1 : 0 }));
+  const host = risorse.map((r) => ({
+    id: r.id,
+    file_crittografati: r.peso * 1000,
+    sospetto: r.peso > 0.7 ? 1 : 0,
+  }));
   return `#!/usr/bin/env python3
-# =====================================================================
-# MOTORE RANSOMWARE - RILEVAMENTO PROPAGAZIONE
-# =====================================================================
+
+=====================================================================
+
+
+MOTORE RANSOMWARE - RILEVAMENTO PROPAGAZIONE
+
+
+=====================================================================
+
 import numpy as np
 host = ${JSON.stringify(host, null, 2)}
-# Rilevamento (semplificato)
+
+Rilevamento (semplificato)
+
 def rileva(host):
-    risultati = []
-    for h in host:
-        # Allerta se file_crittografati > 500
-        allerta = h['file_crittografati'] > 500
-        risultati.append((h['id'], allerta))
-    return risultati
+risultati = []
+for h in host:
+# Allerta se file_crittografati > 500
+allerta = h['file_crittografati'] > 500
+risultati.append((h['id'], allerta))
+return risultati
 print("=" * 70)
 print("RISULTATI RANSOMWARE - RILEVAMENTO PROPAGAZIONE")
 print("=" * 70)
 risultati = rileva(host)
 for r in risultati:
-    print(f"  • {r[0]:<20}: Allerta = {'SÌ' if r[1] else 'NO'}")
+print(f"  • {r[0]:<20}: Allerta = {'SÌ' if r[1] else 'NO'}")
 print("=" * 70)`;
 }
-
 function generaBotnetCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const flussi = risorse.map((r) => ({ id: r.id, traffico: r.peso * 10000, anomalia: r.peso > 0.8 ? 1 : 0 }));
+  const flussi = risorse.map((r) => ({
+    id: r.id,
+    traffico: r.peso * 10000,
+    anomalia: r.peso > 0.8 ? 1 : 0,
+  }));
   return `#!/usr/bin/env python3
-# =====================================================================
-# MOTORE BOTNET - SMASCHERAMENTO DDOS COORDINATI
-# =====================================================================
+
+=====================================================================
+
+
+MOTORE BOTNET - SMASCHERAMENTO DDOS COORDINATI
+
+
+=====================================================================
+
 import numpy as np
 flussi = ${JSON.stringify(flussi, null, 2)}
-# Analisi (semplificata)
+
+Analisi (semplificata)
+
 def analizza(flussi):
-    risultati = []
-    for f in flussi:
-        # Allerta se traffico > 8000
-        allerta = f['traffico'] > 8000
-        risultati.append((f['id'], allerta))
-    return risultati
+risultati = []
+for f in flussi:
+# Allerta se traffico > 8000
+allerta = f['traffico'] > 8000
+risultati.append((f['id'], allerta))
+return risultati
 print("=" * 70)
 print("RISULTATI BOTNET - SMASCHERAMENTO DDOS")
 print("=" * 70)
 risultati = analizza(flussi)
 for r in risultati:
-    print(f"  • {r[0]:<20}: Allerta = {'SÌ' if r[1] else 'NO'}")
+print(f"  • {r[0]:<20}: Allerta = {'SÌ' if r[1] else 'NO'}")
 print("=" * 70)`;
 }
-// =====================================================================
-// MOTORI PER LA SANITÀ (15 mancanti)
-// =====================================================================
-
-function generaRadioterapiaCodice(csv1: string, csv2: string, vincolo: string): string {
+function generaRadioterapiaCodice(
+  csv1: string,
+  csv2: string,
+  vincolo: string
+): string {
   const { risorse, mappaQubit } = parseCsv1Deterministic(csv1);
   const activeRelations = parseCsv2Deterministic(csv2, mappaQubit);
-  const thetas = risorse.map(r => 2 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, r.peso)))));
-  const relazioniValide = activeRelations.filter(rel => rel.id_controllo < risorse.length && rel.id_target < risorse.length).map(rel => ({ i: rel.id_controllo, j: rel.id_target, peso: rel.valore_peso }));
-
+  const thetas = risorse.map(
+    (r) => 2 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, r.peso))))
+  );
+  const relazioniValide = activeRelations
+    .filter(
+      (rel) =>
+        rel.id_controllo < risorse.length && rel.id_target < risorse.length
+    )
+    .map((rel) => ({
+      i: rel.id_controllo,
+      j: rel.id_target,
+      peso: rel.valore_peso,
+    }));
   return `#!/usr/bin/env python3
-# =====================================================================
-# MOTORE RADIOTERAPIA - PIANI DI TRATTAMENTO IGRT
-# =====================================================================
+
+=====================================================================
+
+
+MOTORE RADIOTERAPIA - PIANI DI TRATTAMENTO IGRT
+
+
+=====================================================================
+
 import numpy as np
 from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
 from qiskit.primitives import StatevectorSampler
-pesi = ${JSON.stringify(risorse.map(r => r.peso))}
-thetas = ${JSON.stringify(thetas.map(t => Number(t.toFixed(6))))}
+pesi = ${JSON.stringify(risorse.map((r) => r.peso))}
+thetas = ${JSON.stringify(thetas.map((t) => Number(t.toFixed(6))))}
 relazioni = ${JSON.stringify(relazioniValide, null, 2)}
 num_qubits = len(pesi)
 q = QuantumRegister(num_qubits, 'q'); c = ClassicalRegister(num_qubits, 'c')
 qc = QuantumCircuit(q, c)
 for i in range(num_qubits): qc.ry(thetas[i], q[i])
 for rel in relazioni:
-    i, j, peso = rel['i'], rel['j'], rel['peso']
-    if peso >= 0.60: qc.cx(q[i], q[j])
-    elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
+i, j, peso = rel['i'], rel['j'], rel['peso']
+if peso >= 0.60: qc.cx(q[i], q[j])
+elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
 qc.measure(q, c)
 sampler = StatevectorSampler()
 job = sampler.run([qc], shots=1024)
@@ -2984,31 +3176,46 @@ print("Conteggi misurati:", counts)
 print("Conformazione fascio ottima:", max(counts, key=counts.get))
 print("=" * 70)`;
 }
-
 function generaGWASCodice(csv1: string, csv2: string, vincolo: string): string {
   const { risorse, mappaQubit } = parseCsv1Deterministic(csv1);
   const activeRelations = parseCsv2Deterministic(csv2, mappaQubit);
-  const thetas = risorse.map(r => 2 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, r.peso)))));
-  const relazioniValide = activeRelations.filter(rel => rel.id_controllo < risorse.length && rel.id_target < risorse.length).map(rel => ({ i: rel.id_controllo, j: rel.id_target, peso: rel.valore_peso }));
-
+  const thetas = risorse.map(
+    (r) => 2 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, r.peso))))
+  );
+  const relazioniValide = activeRelations
+    .filter(
+      (rel) =>
+        rel.id_controllo < risorse.length && rel.id_target < risorse.length
+    )
+    .map((rel) => ({
+      i: rel.id_controllo,
+      j: rel.id_target,
+      peso: rel.valore_peso,
+    }));
   return `#!/usr/bin/env python3
-# =====================================================================
-# MOTORE GWAS - DIAGNOSTICA PRECOCE CANCRO
-# =====================================================================
+
+=====================================================================
+
+
+MOTORE GWAS - DIAGNOSTICA PRECOCE CANCRO
+
+
+=====================================================================
+
 import numpy as np
 from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
 from qiskit.primitives import StatevectorSampler
-pesi = ${JSON.stringify(risorse.map(r => r.peso))}
-thetas = ${JSON.stringify(thetas.map(t => Number(t.toFixed(6))))}
+pesi = ${JSON.stringify(risorse.map((r) => r.peso))}
+thetas = ${JSON.stringify(thetas.map((t) => Number(t.toFixed(6))))}
 relazioni = ${JSON.stringify(relazioniValide, null, 2)}
 num_qubits = len(pesi)
 q = QuantumRegister(num_qubits, 'q'); c = ClassicalRegister(num_qubits, 'c')
 qc = QuantumCircuit(q, c)
 for i in range(num_qubits): qc.ry(thetas[i], q[i])
 for rel in relazioni:
-    i, j, peso = rel['i'], rel['j'], rel['peso']
-    if peso >= 0.60: qc.cx(q[i], q[j])
-    elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
+i, j, peso = rel['i'], rel['j'], rel['peso']
+if peso >= 0.60: qc.cx(q[i], q[j])
+elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
 qc.measure(q, c)
 sampler = StatevectorSampler()
 job = sampler.run([qc], shots=1024)
@@ -3020,53 +3227,83 @@ print("Conteggi misurati:", counts)
 print("Mutazione associata:", max(counts, key=counts.get))
 print("=" * 70)`;
 }
-
 function generaTurniSaleOpCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const sale = risorse.map((r) => ({ id: r.id, disponibilita: r.peso * 10, urgenza: r.peso }));
+  const sale = risorse.map((r) => ({
+    id: r.id,
+    disponibilita: r.peso * 10,
+    urgenza: r.peso,
+  }));
   return `#!/usr/bin/env python3
-# =====================================================================
-# MOTORE TURNI SALE OPERATORIE
-# =====================================================================
+
+=====================================================================
+
+
+MOTORE TURNI SALE OPERATORIE
+
+
+=====================================================================
+
 import numpy as np
 sale = ${JSON.stringify(sale, null, 2)}
-# Schedulazione (semplificata)
+
+Schedulazione (semplificata)
+
 def schedulazione(sale):
-    ordinati = sorted(sale, key=lambda x: x['urgenza'], reverse=True)
-    return [(s['id'], i) for i, s in enumerate(ordinati)]
+ordinati = sorted(sale, key=lambda x: x['urgenza'], reverse=True)
+return [(s['id'], i) for i, s in enumerate(ordinati)]
 print("=" * 70)
 print("RISULTATI TURNI SALE OPERATORIE")
 print("=" * 70)
 risultati = schedulazione(sale)
 for r in risultati:
-    print(f"  • {r[0]:<20}: Priorità = {r[1]}")
+print(f"  • {r[0]:<20}: Priorità = {r[1]}")
 print("=" * 70)`;
 }
-
-function generaFarmacogenomicaCodice(csv1: string, csv2: string, vincolo: string): string {
+function generaFarmacogenomicaCodice(
+  csv1: string,
+  csv2: string,
+  vincolo: string
+): string {
   const { risorse, mappaQubit } = parseCsv1Deterministic(csv1);
   const activeRelations = parseCsv2Deterministic(csv2, mappaQubit);
-  const thetas = risorse.map(r => 2 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, r.peso)))));
-  const relazioniValide = activeRelations.filter(rel => rel.id_controllo < risorse.length && rel.id_target < risorse.length).map(rel => ({ i: rel.id_controllo, j: rel.id_target, peso: rel.valore_peso }));
-
+  const thetas = risorse.map(
+    (r) => 2 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, r.peso))))
+  );
+  const relazioniValide = activeRelations
+    .filter(
+      (rel) =>
+        rel.id_controllo < risorse.length && rel.id_target < risorse.length
+    )
+    .map((rel) => ({
+      i: rel.id_controllo,
+      j: rel.id_target,
+      peso: rel.valore_peso,
+    }));
   return `#!/usr/bin/env python3
-# =====================================================================
-# MOTORE FARMACOGENOMICA - TERAPIE PERSONALIZZATE
-# =====================================================================
+
+=====================================================================
+
+
+MOTORE FARMACOGENOMICA - TERAPIE PERSONALIZZATE
+
+
+=====================================================================
+
 import numpy as np
 from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
 from qiskit.primitives import StatevectorSampler
-pesi = ${JSON.stringify(risorse.map(r => r.peso))}
-thetas = ${JSON.stringify(thetas.map(t => Number(t.toFixed(6))))}
+pesi = ${JSON.stringify(risorse.map((r) => r.peso))}
+thetas = ${JSON.stringify(thetas.map((t) => Number(t.toFixed(6))))}
 relazioni = ${JSON.stringify(relazioniValide, null, 2)}
 num_qubits = len(pesi)
 q = QuantumRegister(num_qubits, 'q'); c = ClassicalRegister(num_qubits, 'c')
 qc = QuantumCircuit(q, c)
 for i in range(num_qubits): qc.ry(thetas[i], q[i])
 for rel in relazioni:
-    i, j, peso = rel['i'], rel['j'], rel['peso']
-    if peso >= 0.60: qc.cx(q[i], q[j])
-    elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
+i, j, peso = rel['i'], rel['j'], rel['peso']
+if peso >= 0.60: qc.cx(q[i], q[j])
+elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
 qc.measure(q, c)
 sampler = StatevectorSampler()
 job = sampler.run([qc], shots=1024)
@@ -3078,31 +3315,50 @@ print("Conteggi misurati:", counts)
 print("Dosaggio ottimo:", max(counts, key=counts.get))
 print("=" * 70)`;
 }
-
-function generaImagingRMNCodice(csv1: string, csv2: string, vincolo: string): string {
+function generaImagingRMNCodice(
+  csv1: string,
+  csv2: string,
+  vincolo: string
+): string {
   const { risorse, mappaQubit } = parseCsv1Deterministic(csv1);
   const activeRelations = parseCsv2Deterministic(csv2, mappaQubit);
-  const thetas = risorse.map(r => 2 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, r.peso)))));
-  const relazioniValide = activeRelations.filter(rel => rel.id_controllo < risorse.length && rel.id_target < risorse.length).map(rel => ({ i: rel.id_controllo, j: rel.id_target, peso: rel.valore_peso }));
-
+  const thetas = risorse.map(
+    (r) => 2 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, r.peso))))
+  );
+  const relazioniValide = activeRelations
+    .filter(
+      (rel) =>
+        rel.id_controllo < risorse.length && rel.id_target < risorse.length
+    )
+    .map((rel) => ({
+      i: rel.id_controllo,
+      j: rel.id_target,
+      peso: rel.valore_peso,
+    }));
   return `#!/usr/bin/env python3
-# =====================================================================
-# MOTORE IMAGING RMN - RICOSTRUZIONE COMPRESSA
-# =====================================================================
+
+=====================================================================
+
+
+MOTORE IMAGING RMN - RICOSTRUZIONE COMPRESSA
+
+
+=====================================================================
+
 import numpy as np
 from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
 from qiskit.primitives import StatevectorSampler
-pesi = ${JSON.stringify(risorse.map(r => r.peso))}
-thetas = ${JSON.stringify(thetas.map(t => Number(t.toFixed(6))))}
+pesi = ${JSON.stringify(risorse.map((r) => r.peso))}
+thetas = ${JSON.stringify(thetas.map((t) => Number(t.toFixed(6))))}
 relazioni = ${JSON.stringify(relazioniValide, null, 2)}
 num_qubits = len(pesi)
 q = QuantumRegister(num_qubits, 'q'); c = ClassicalRegister(num_qubits, 'c')
 qc = QuantumCircuit(q, c)
 for i in range(num_qubits): qc.ry(thetas[i], q[i])
 for rel in relazioni:
-    i, j, peso = rel['i'], rel['j'], rel['peso']
-    if peso >= 0.60: qc.cx(q[i], q[j])
-    elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
+i, j, peso = rel['i'], rel['j'], rel['peso']
+if peso >= 0.60: qc.cx(q[i], q[j])
+elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
 qc.measure(q, c)
 sampler = StatevectorSampler()
 job = sampler.run([qc], shots=1024)
@@ -3114,53 +3370,83 @@ print("Conteggi misurati:", counts)
 print("Immagine ottima:", max(counts, key=counts.get))
 print("=" * 70)`;
 }
-
 function generaVacciniCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const lotti = risorse.map((r) => ({ id: r.id, scadenza_giorni: r.peso * 30, temperatura: -80 }));
+  const lotti = risorse.map((r) => ({
+    id: r.id,
+    scadenza_giorni: r.peso * 30,
+    temperatura: -80,
+  }));
   return `#!/usr/bin/env python3
-# =====================================================================
-# MOTORE VACCINI - CATENA DEL FREDDO
-# =====================================================================
+
+=====================================================================
+
+
+MOTORE VACCINI - CATENA DEL FREDDO
+
+
+=====================================================================
+
 import numpy as np
 lotti = ${JSON.stringify(lotti, null, 2)}
-# Priorità (semplificata: scadenza più vicina = priorità più alta)
+
+Priorità (semplificata: scadenza più vicina = priorità più alta)
+
 def priorita(lotti):
-    ordinati = sorted(lotti, key=lambda x: x['scadenza_giorni'])
-    return [(l['id'], i) for i, l in enumerate(ordinati)]
+ordinati = sorted(lotti, key=lambda x: x['scadenza_giorni'])
+return [(l['id'], i) for i, l in enumerate(ordinati)]
 print("=" * 70)
 print("RISULTATI VACCINI - CATENA DEL FREDDO")
 print("=" * 70)
 risultati = priorita(lotti)
 for r in risultati:
-    print(f"  • {r[0]:<20}: Priorità = {r[1]}")
+print(f"  • {r[0]:<20}: Priorità = {r[1]}")
 print("=" * 70)`;
 }
-
-function generaBiomarcatoriCodice(csv1: string, csv2: string, vincolo: string): string {
+function generaBiomarcatoriCodice(
+  csv1: string,
+  csv2: string,
+  vincolo: string
+): string {
   const { risorse, mappaQubit } = parseCsv1Deterministic(csv1);
   const activeRelations = parseCsv2Deterministic(csv2, mappaQubit);
-  const thetas = risorse.map(r => 2 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, r.peso)))));
-  const relazioniValide = activeRelations.filter(rel => rel.id_controllo < risorse.length && rel.id_target < risorse.length).map(rel => ({ i: rel.id_controllo, j: rel.id_target, peso: rel.valore_peso }));
-
+  const thetas = risorse.map(
+    (r) => 2 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, r.peso))))
+  );
+  const relazioniValide = activeRelations
+    .filter(
+      (rel) =>
+        rel.id_controllo < risorse.length && rel.id_target < risorse.length
+    )
+    .map((rel) => ({
+      i: rel.id_controllo,
+      j: rel.id_target,
+      peso: rel.valore_peso,
+    }));
   return `#!/usr/bin/env python3
-# =====================================================================
-# MOTORE BIOMARCATORI - MALATTIE NEURODEGENERATIVE
-# =====================================================================
+
+=====================================================================
+
+
+MOTORE BIOMARCATORI - MALATTIE NEURODEGENERATIVE
+
+
+=====================================================================
+
 import numpy as np
 from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
 from qiskit.primitives import StatevectorSampler
-pesi = ${JSON.stringify(risorse.map(r => r.peso))}
-thetas = ${JSON.stringify(thetas.map(t => Number(t.toFixed(6))))}
+pesi = ${JSON.stringify(risorse.map((r) => r.peso))}
+thetas = ${JSON.stringify(thetas.map((t) => Number(t.toFixed(6))))}
 relazioni = ${JSON.stringify(relazioniValide, null, 2)}
 num_qubits = len(pesi)
 q = QuantumRegister(num_qubits, 'q'); c = ClassicalRegister(num_qubits, 'c')
 qc = QuantumCircuit(q, c)
 for i in range(num_qubits): qc.ry(thetas[i], q[i])
 for rel in relazioni:
-    i, j, peso = rel['i'], rel['j'], rel['peso']
-    if peso >= 0.60: qc.cx(q[i], q[j])
-    elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
+i, j, peso = rel['i'], rel['j'], rel['peso']
+if peso >= 0.60: qc.cx(q[i], q[j])
+elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
 qc.measure(q, c)
 sampler = StatevectorSampler()
 job = sampler.run([qc], shots=1024)
@@ -3172,57 +3458,87 @@ print("Conteggi misurati:", counts)
 print("Biomarcatore raro:", max(counts, key=counts.get))
 print("=" * 70)`;
 }
-
 function generaDiabeteCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const pazienti = risorse.map((r) => ({ id: r.id, glicemia: r.peso * 200, insulina_basale: r.peso * 10 }));
+  const pazienti = risorse.map((r) => ({
+    id: r.id,
+    glicemia: r.peso * 200,
+    insulina_basale: r.peso * 10,
+  }));
   return `#!/usr/bin/env python3
-# =====================================================================
-# MOTORE DIABETE - MICROINFUSORI
-# =====================================================================
+
+=====================================================================
+
+
+MOTORE DIABETE - MICROINFUSORI
+
+
+=====================================================================
+
 import numpy as np
 pazienti = ${JSON.stringify(pazienti, null, 2)}
-# Calibrazione (semplificata)
+
+Calibrazione (semplificata)
+
 def calibra(pazienti):
-    risultati = []
-    for p in pazienti:
-        # Dose: glicemia / 100 * insulina_basale
-        dose = (p['glicemia'] / 100) * p['insulina_basale']
-        risultati.append((p['id'], dose))
-    return risultati
+risultati = []
+for p in pazienti:
+# Dose: glicemia / 100 * insulina_basale
+dose = (p['glicemia'] / 100) * p['insulina_basale']
+risultati.append((p['id'], dose))
+return risultati
 print("=" * 70)
 print("RISULTATI DIABETE - MICROINFUSORI")
 print("=" * 70)
 risultati = calibra(pazienti)
 for r in risultati:
-    print(f"  • {r[0]:<20}: Dose = {r[1]:.2f} U/h")
+print(f"  • {r[0]:<20}: Dose = {r[1]:.2f} U/h")
 print("=" * 70)`;
 }
-
-function generaMicrobiomaCodice(csv1: string, csv2: string, vincolo: string): string {
+function generaMicrobiomaCodice(
+  csv1: string,
+  csv2: string,
+  vincolo: string
+): string {
   const { risorse, mappaQubit } = parseCsv1Deterministic(csv1);
   const activeRelations = parseCsv2Deterministic(csv2, mappaQubit);
-  const thetas = risorse.map(r => 2 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, r.peso)))));
-  const relazioniValide = activeRelations.filter(rel => rel.id_controllo < risorse.length && rel.id_target < risorse.length).map(rel => ({ i: rel.id_controllo, j: rel.id_target, peso: rel.valore_peso }));
-
+  const thetas = risorse.map(
+    (r) => 2 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, r.peso))))
+  );
+  const relazioniValide = activeRelations
+    .filter(
+      (rel) =>
+        rel.id_controllo < risorse.length && rel.id_target < risorse.length
+    )
+    .map((rel) => ({
+      i: rel.id_controllo,
+      j: rel.id_target,
+      peso: rel.valore_peso,
+    }));
   return `#!/usr/bin/env python3
-# =====================================================================
-# MOTORE MICROBIOMA - INTERAZIONI INTESTINALI
-# =====================================================================
+
+=====================================================================
+
+
+MOTORE MICROBIOMA - INTERAZIONI INTESTINALI
+
+
+=====================================================================
+
 import numpy as np
 from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
 from qiskit.primitives import StatevectorSampler
-pesi = ${JSON.stringify(risorse.map(r => r.peso))}
-thetas = ${JSON.stringify(thetas.map(t => Number(t.toFixed(6))))}
+pesi = ${JSON.stringify(risorse.map((r) => r.peso))}
+thetas = ${JSON.stringify(thetas.map((t) => Number(t.toFixed(6))))}
 relazioni = ${JSON.stringify(relazioniValide, null, 2)}
 num_qubits = len(pesi)
 q = QuantumRegister(num_qubits, 'q'); c = ClassicalRegister(num_qubits, 'c')
 qc = QuantumCircuit(q, c)
 for i in range(num_qubits): qc.ry(thetas[i], q[i])
 for rel in relazioni:
-    i, j, peso = rel['i'], rel['j'], rel['peso']
-    if peso >= 0.60: qc.cx(q[i], q[j])
-    elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
+i, j, peso = rel['i'], rel['j'], rel['peso']
+if peso >= 0.60: qc.cx(q[i], q[j])
+elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
 qc.measure(q, c)
 sampler = StatevectorSampler()
 job = sampler.run([qc], shots=1024)
@@ -3234,31 +3550,50 @@ print("Conteggi misurati:", counts)
 print("Rete simbiotica dominante:", max(counts, key=counts.get))
 print("=" * 70)`;
 }
-
-function generaScaffoldCodice(csv1: string, csv2: string, vincolo: string): string {
+function generaScaffoldCodice(
+  csv1: string,
+  csv2: string,
+  vincolo: string
+): string {
   const { risorse, mappaQubit } = parseCsv1Deterministic(csv1);
   const activeRelations = parseCsv2Deterministic(csv2, mappaQubit);
-  const thetas = risorse.map(r => 2 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, r.peso)))));
-  const relazioniValide = activeRelations.filter(rel => rel.id_controllo < risorse.length && rel.id_target < risorse.length).map(rel => ({ i: rel.id_controllo, j: rel.id_target, peso: rel.valore_peso }));
-
+  const thetas = risorse.map(
+    (r) => 2 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, r.peso))))
+  );
+  const relazioniValide = activeRelations
+    .filter(
+      (rel) =>
+        rel.id_controllo < risorse.length && rel.id_target < risorse.length
+    )
+    .map((rel) => ({
+      i: rel.id_controllo,
+      j: rel.id_target,
+      peso: rel.valore_peso,
+    }));
   return `#!/usr/bin/env python3
-# =====================================================================
-# MOTORE SCAFFOLD - STAMPA 3D DI ORGANI
-# =====================================================================
+
+=====================================================================
+
+
+MOTORE SCAFFOLD - STAMPA 3D DI ORGANI
+
+
+=====================================================================
+
 import numpy as np
 from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
 from qiskit.primitives import StatevectorSampler
-pesi = ${JSON.stringify(risorse.map(r => r.peso))}
-thetas = ${JSON.stringify(thetas.map(t => Number(t.toFixed(6))))}
+pesi = ${JSON.stringify(risorse.map((r) => r.peso))}
+thetas = ${JSON.stringify(thetas.map((t) => Number(t.toFixed(6))))}
 relazioni = ${JSON.stringify(relazioniValide, null, 2)}
 num_qubits = len(pesi)
 q = QuantumRegister(num_qubits, 'q'); c = ClassicalRegister(num_qubits, 'c')
 qc = QuantumCircuit(q, c)
 for i in range(num_qubits): qc.ry(thetas[i], q[i])
 for rel in relazioni:
-    i, j, peso = rel['i'], rel['j'], rel['peso']
-    if peso >= 0.60: qc.cx(q[i], q[j])
-    elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
+i, j, peso = rel['i'], rel['j'], rel['peso']
+if peso >= 0.60: qc.cx(q[i], q[j])
+elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
 qc.measure(q, c)
 sampler = StatevectorSampler()
 job = sampler.run([qc], shots=1024)
@@ -3270,31 +3605,46 @@ print("Conteggi misurati:", counts)
 print("Struttura ottima:", max(counts, key=counts.get))
 print("=" * 70)`;
 }
-
 function generaHLACodice(csv1: string, csv2: string, vincolo: string): string {
   const { risorse, mappaQubit } = parseCsv1Deterministic(csv1);
   const activeRelations = parseCsv2Deterministic(csv2, mappaQubit);
-  const thetas = risorse.map(r => 2 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, r.peso)))));
-  const relazioniValide = activeRelations.filter(rel => rel.id_controllo < risorse.length && rel.id_target < risorse.length).map(rel => ({ i: rel.id_controllo, j: rel.id_target, peso: rel.valore_peso }));
-
+  const thetas = risorse.map(
+    (r) => 2 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, r.peso))))
+  );
+  const relazioniValide = activeRelations
+    .filter(
+      (rel) =>
+        rel.id_controllo < risorse.length && rel.id_target < risorse.length
+    )
+    .map((rel) => ({
+      i: rel.id_controllo,
+      j: rel.id_target,
+      peso: rel.valore_peso,
+    }));
   return `#!/usr/bin/env python3
-# =====================================================================
-# MOTORE HLA - SELEZIONE DONATORI TRAPIANTO
-# =====================================================================
+
+=====================================================================
+
+
+MOTORE HLA - SELEZIONE DONATORI TRAPIANTO
+
+
+=====================================================================
+
 import numpy as np
 from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
 from qiskit.primitives import StatevectorSampler
-pesi = ${JSON.stringify(risorse.map(r => r.peso))}
-thetas = ${JSON.stringify(thetas.map(t => Number(t.toFixed(6))))}
+pesi = ${JSON.stringify(risorse.map((r) => r.peso))}
+thetas = ${JSON.stringify(thetas.map((t) => Number(t.toFixed(6))))}
 relazioni = ${JSON.stringify(relazioniValide, null, 2)}
 num_qubits = len(pesi)
 q = QuantumRegister(num_qubits, 'q'); c = ClassicalRegister(num_qubits, 'c')
 qc = QuantumCircuit(q, c)
 for i in range(num_qubits): qc.ry(thetas[i], q[i])
 for rel in relazioni:
-    i, j, peso = rel['i'], rel['j'], rel['peso']
-    if peso >= 0.60: qc.cx(q[i], q[j])
-    elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
+i, j, peso = rel['i'], rel['j'], rel['peso']
+if peso >= 0.60: qc.cx(q[i], q[j])
+elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
 qc.measure(q, c)
 sampler = StatevectorSampler()
 job = sampler.run([qc], shots=1024)
@@ -3306,57 +3656,87 @@ print("Conteggi misurati:", counts)
 print("Donatore compatibile:", max(counts, key=counts.get))
 print("=" * 70)`;
 }
-
 function generaVentilazioneCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const pazienti = risorse.map((r) => ({ id: r.id, volume: r.peso * 500, pressione: r.peso * 30 }));
+  const pazienti = risorse.map((r) => ({
+    id: r.id,
+    volume: r.peso * 500,
+    pressione: r.peso * 30,
+  }));
   return `#!/usr/bin/env python3
-# =====================================================================
-# MOTORE VENTILAZIONE - TERAPIA INTENSIVA
-# =====================================================================
+
+=====================================================================
+
+
+MOTORE VENTILAZIONE - TERAPIA INTENSIVA
+
+
+=====================================================================
+
 import numpy as np
 pazienti = ${JSON.stringify(pazienti, null, 2)}
-# Calibrazione (semplificata)
+
+Calibrazione (semplificata)
+
 def calibra(pazienti):
-    risultati = []
-    for p in pazienti:
-        # Parametro: volume / pressione
-        param = p['volume'] / max(1, p['pressione'])
-        risultati.append((p['id'], param))
-    return risultati
+risultati = []
+for p in pazienti:
+# Parametro: volume / pressione
+param = p['volume'] / max(1, p['pressione'])
+risultati.append((p['id'], param))
+return risultati
 print("=" * 70)
 print("RISULTATI VENTILAZIONE - TERAPIA INTENSIVA")
 print("=" * 70)
 risultati = calibra(pazienti)
 for r in risultati:
-    print(f"  • {r[0]:<20}: Parametro = {r[1]:.2f}")
+print(f"  • {r[0]:<20}: Parametro = {r[1]:.2f}")
 print("=" * 70)`;
 }
-
-function generaAntibioticiCodice(csv1: string, csv2: string, vincolo: string): string {
+function generaAntibioticiCodice(
+  csv1: string,
+  csv2: string,
+  vincolo: string
+): string {
   const { risorse, mappaQubit } = parseCsv1Deterministic(csv1);
   const activeRelations = parseCsv2Deterministic(csv2, mappaQubit);
-  const thetas = risorse.map(r => 2 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, r.peso)))));
-  const relazioniValide = activeRelations.filter(rel => rel.id_controllo < risorse.length && rel.id_target < risorse.length).map(rel => ({ i: rel.id_controllo, j: rel.id_target, peso: rel.valore_peso }));
-
+  const thetas = risorse.map(
+    (r) => 2 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, r.peso))))
+  );
+  const relazioniValide = activeRelations
+    .filter(
+      (rel) =>
+        rel.id_controllo < risorse.length && rel.id_target < risorse.length
+    )
+    .map((rel) => ({
+      i: rel.id_controllo,
+      j: rel.id_target,
+      peso: rel.valore_peso,
+    }));
   return `#!/usr/bin/env python3
-# =====================================================================
-# MOTORE ANTIBIOTICI - SUPERBATTERI RESISTENTI (MRSA)
-# =====================================================================
+
+=====================================================================
+
+
+MOTORE ANTIBIOTICI - SUPERBATTERI RESISTENTI (MRSA)
+
+
+=====================================================================
+
 import numpy as np
 from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
 from qiskit.primitives import StatevectorSampler
-pesi = ${JSON.stringify(risorse.map(r => r.peso))}
-thetas = ${JSON.stringify(thetas.map(t => Number(t.toFixed(6))))}
+pesi = ${JSON.stringify(risorse.map((r) => r.peso))}
+thetas = ${JSON.stringify(thetas.map((t) => Number(t.toFixed(6))))}
 relazioni = ${JSON.stringify(relazioniValide, null, 2)}
 num_qubits = len(pesi)
 q = QuantumRegister(num_qubits, 'q'); c = ClassicalRegister(num_qubits, 'c')
 qc = QuantumCircuit(q, c)
 for i in range(num_qubits): qc.ry(thetas[i], q[i])
 for rel in relazioni:
-    i, j, peso = rel['i'], rel['j'], rel['peso']
-    if peso >= 0.60: qc.cx(q[i], q[j])
-    elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
+i, j, peso = rel['i'], rel['j'], rel['peso']
+if peso >= 0.60: qc.cx(q[i], q[j])
+elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
 qc.measure(q, c)
 sampler = StatevectorSampler()
 job = sampler.run([qc], shots=1024)
@@ -3368,53 +3748,83 @@ print("Conteggi misurati:", counts)
 print("Peptide attivo:", max(counts, key=counts.get))
 print("=" * 70)`;
 }
-
 function generaTriageCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const pazienti = risorse.map((r) => ({ id: r.id, gravita: r.peso * 10, tempo_attesa: r.peso * 60 }));
+  const pazienti = risorse.map((r) => ({
+    id: r.id,
+    gravita: r.peso * 10,
+    tempo_attesa: r.peso * 60,
+  }));
   return `#!/usr/bin/env python3
-# =====================================================================
-# MOTORE TRIAGE - PRONTO SOCCORSO
-# =====================================================================
+
+=====================================================================
+
+
+MOTORE TRIAGE - PRONTO SOCCORSO
+
+
+=====================================================================
+
 import numpy as np
 pazienti = ${JSON.stringify(pazienti, null, 2)}
-# Triage (semplificato: ordina per gravità)
+
+Triage (semplificato: ordina per gravità)
+
 def triage(pazienti):
-    ordinati = sorted(pazienti, key=lambda x: x['gravita'], reverse=True)
-    return [(p['id'], i) for i, p in enumerate(ordinati)]
+ordinati = sorted(pazienti, key=lambda x: x['gravita'], reverse=True)
+return [(p['id'], i) for i, p in enumerate(ordinati)]
 print("=" * 70)
 print("RISULTATI TRIAGE - PRONTO SOCCORSO")
 print("=" * 70)
 risultati = triage(pazienti)
 for r in risultati:
-    print(f"  • {r[0]:<20}: Codice = {r[1]}")
+print(f"  • {r[0]:<20}: Codice = {r[1]}")
 print("=" * 70)`;
 }
-
-function generaScRNACodice(csv1: string, csv2: string, vincolo: string): string {
+function generaScRNACodice(
+  csv1: string,
+  csv2: string,
+  vincolo: string
+): string {
   const { risorse, mappaQubit } = parseCsv1Deterministic(csv1);
   const activeRelations = parseCsv2Deterministic(csv2, mappaQubit);
-  const thetas = risorse.map(r => 2 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, r.peso)))));
-  const relazioniValide = activeRelations.filter(rel => rel.id_controllo < risorse.length && rel.id_target < risorse.length).map(rel => ({ i: rel.id_controllo, j: rel.id_target, peso: rel.valore_peso }));
-
+  const thetas = risorse.map(
+    (r) => 2 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, r.peso))))
+  );
+  const relazioniValide = activeRelations
+    .filter(
+      (rel) =>
+        rel.id_controllo < risorse.length && rel.id_target < risorse.length
+    )
+    .map((rel) => ({
+      i: rel.id_controllo,
+      j: rel.id_target,
+      peso: rel.valore_peso,
+    }));
   return `#!/usr/bin/env python3
-# =====================================================================
-# MOTORE scRNA-seq - CLUSTERING CELLULARE
-# =====================================================================
+
+=====================================================================
+
+
+MOTORE scRNA-seq - CLUSTERING CELLULARE
+
+
+=====================================================================
+
 import numpy as np
 from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
 from qiskit.primitives import StatevectorSampler
-pesi = ${JSON.stringify(risorse.map(r => r.peso))}
-thetas = ${JSON.stringify(thetas.map(t => Number(t.toFixed(6))))}
+pesi = ${JSON.stringify(risorse.map((r) => r.peso))}
+thetas = ${JSON.stringify(thetas.map((t) => Number(t.toFixed(6))))}
 relazioni = ${JSON.stringify(relazioniValide, null, 2)}
 num_qubits = len(pesi)
 q = QuantumRegister(num_qubits, 'q'); c = ClassicalRegister(num_qubits, 'c')
 qc = QuantumCircuit(q, c)
 for i in range(num_qubits): qc.ry(thetas[i], q[i])
 for rel in relazioni:
-    i, j, peso = rel['i'], rel['j'], rel['peso']
-    if peso >= 0.60: qc.cx(q[i], q[j])
-    elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
+i, j, peso = rel['i'], rel['j'], rel['peso']
+if peso >= 0.60: qc.cx(q[i], q[j])
+elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
 qc.measure(q, c)
 sampler = StatevectorSampler()
 job = sampler.run([qc], shots=1024)
