@@ -110,6 +110,15 @@ export function getTaxonomicSector(
     norm.includes('security') ||
     norm.includes('sicherheit') ||
     norm.includes('sécurité') ||
+    norm.includes('seguridad') ||
+    norm.includes('redes') ||
+    norm.includes('безопасн') ||
+    norm.includes('безпек') ||
+    norm.includes('мереж') ||
+    norm.includes('сет') ||
+    norm.includes('보안') ||
+    norm.includes('통신') ||
+    norm.includes('네트워크') ||
     norm.includes('安全') ||
     norm.includes('セキュリティ')
   ) {
@@ -124,6 +133,13 @@ export function getTaxonomicSector(
     norm.includes('bin packing') ||
     norm.includes('logistik') ||
     norm.includes('logistique') ||
+    norm.includes('logística') ||
+    norm.includes('логист') ||
+    norm.includes('логіст') ||
+    norm.includes('цепи поставок') ||
+    norm.includes('постачан') ||
+    norm.includes('물류') ||
+    norm.includes('공급망') ||
     norm.includes('物流')
   ) {
     base = TAXONOMIC_SECTORS.logistica;
@@ -139,6 +155,14 @@ export function getTaxonomicSector(
     norm.includes('health') ||
     norm.includes('gesundheit') ||
     norm.includes('santé') ||
+    norm.includes('salud') ||
+    norm.includes('sanidad') ||
+    norm.includes('здравоохр') ||
+    norm.includes('охорона здоров') ||
+    norm.includes('геном') ||
+    norm.includes('의료') ||
+    norm.includes('헬스케어') ||
+    norm.includes('유전체') ||
     norm.includes('医疗') ||
     norm.includes('医療')
   ) {
@@ -153,6 +177,11 @@ export function getTaxonomicSector(
     norm.includes('energy') ||
     norm.includes('energie') ||
     norm.includes('énergie') ||
+    norm.includes('energía') ||
+    norm.includes('энерг') ||
+    norm.includes('енерг') ||
+    norm.includes('에너지') ||
+    norm.includes('유틸리티') ||
     norm.includes('能源') ||
     norm.includes('エネルギー')
   ) {
@@ -168,6 +197,14 @@ export function getTaxonomicSector(
     norm.includes('manufactur') ||
     norm.includes('fertigung') ||
     norm.includes('industrie') ||
+    norm.includes('producción') ||
+    norm.includes('manufactura') ||
+    norm.includes('производств') ||
+    norm.includes('промышл') ||
+    norm.includes('виробництв') ||
+    norm.includes('промислов') ||
+    norm.includes('제조') ||
+    norm.includes('생산') ||
     norm.includes('制造') ||
     norm.includes('製造')
   ) {
@@ -182,6 +219,14 @@ export function getTaxonomicSector(
     norm.includes('chem_') ||
     norm.includes('chemi') ||
     norm.includes('pharma') ||
+    norm.includes('química') ||
+    norm.includes('farmac') ||
+    norm.includes('хим') ||
+    norm.includes('фарм') ||
+    norm.includes('хім') ||
+    norm.includes('화학') ||
+    norm.includes('제약') ||
+    norm.includes('소재') ||
     norm.includes('化学') ||
     norm.includes('製薬')
   ) {

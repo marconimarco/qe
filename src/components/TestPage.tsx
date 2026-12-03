@@ -23,8 +23,8 @@ import {
 } from "../services/authService";
 import { LanguageCode } from '../types';
 import { useTranslation } from '../lib/TranslationContext';
-import { getAgentUi, getLocalizedSectorName } from '../lib/agentAiTranslations';
-import { getLocalizedTestScenario } from '../lib/scenarioTranslations';
+import { getAgentUi, getLocalizedSectorName, SECTOR_DISPLAY_NAMES, AgentLang } from '../lib/agentAiTranslations';
+import { getLocalizedTestScenario, getAllScenarioLocalizedNames } from '../lib/scenarioTranslations';
 
 export interface SectorScenario {
   id: string;
@@ -97,7 +97,34 @@ export function renderizzaInterfacciaUniversaleBlindata(jsonDaGemini: string, co
     const tax = getTaxonomicSector(dati.settore, '', language);
     const sLower = (dati.settore || '').toLowerCase();
     const stratLower = (dati.strategia || '').toLowerCase();
-    const isPrudente = stratLower.includes('prudent') || stratLower.includes('conservat') || stratLower.includes('vorsicht') || stratLower.includes('rischio') || stratLower.includes('穩健') || stratLower.includes('稳健') || stratLower.includes('慎重') || stratLower.includes('tutela') || stratLower.includes('protection') || stratLower.includes('schütz') || stratLower.includes('stabilité');
+    const isPrudente =
+      stratLower.includes('prudent') ||
+      stratLower.includes('conservat') ||
+      stratLower.includes('vorsicht') ||
+      stratLower.includes('rischio') ||
+      stratLower.includes('riesgo') ||
+      stratLower.includes('protecci') ||
+      stratLower.includes('穩健') ||
+      stratLower.includes('稳健') ||
+      stratLower.includes('慎重') ||
+      stratLower.includes('신중') ||
+      stratLower.includes('보수') ||
+      stratLower.includes('보호') ||
+      stratLower.includes('осторож') ||
+      stratLower.includes('консерв') ||
+      stratLower.includes('защит') ||
+      stratLower.includes('обереж') ||
+      stratLower.includes('захист') ||
+      stratLower.includes('tutela') ||
+      stratLower.includes('protection') ||
+      stratLower.includes('schütz') ||
+      stratLower.includes('stabilité') ||
+      stratLower.includes('continuit') ||
+      stratLower.includes('continu') ||
+      stratLower.includes('непрерыв') ||
+      stratLower.includes('безперерв') ||
+      stratLower.includes('안전') ||
+      stratLower.includes('seguridad');
 
     const fisicaEntanglement = dati.entanglement === 'cx'
       ? ui.entCxDesc
@@ -227,31 +254,8 @@ export function CodeBlockWithCopy({ code, language, title }: { code: string; lan
     setTimeout(() => setCopied(false), 2200);
   };
 
-  const previewLabel =
-    appLanguage === 'it'
-      ? `Anteprima: prime 10 righe di ${lineCount}`
-      : appLanguage === 'de'
-        ? `Vorschau: erste 10 von ${lineCount} Zeilen`
-        : appLanguage === 'fr'
-          ? `Aperçu : 10 premières lignes sur ${lineCount}`
-          : appLanguage === 'zh'
-            ? `预览：前 10 行（共 ${lineCount} 行）`
-            : appLanguage === 'ja'
-              ? `プレビュー：最初の10行（全${lineCount}行）`
-              : `Preview: first 10 of ${lineCount} lines`;
-
-  const scrollHint =
-    appLanguage === 'it'
-      ? 'Scorri con il mouse ↕'
-      : appLanguage === 'de'
-        ? 'Zum Ansehen scrollen ↕'
-        : appLanguage === 'fr'
-          ? 'Faites défiler ↕'
-          : appLanguage === 'zh'
-            ? '鼠标滚动查看全部 ↕'
-            : appLanguage === 'ja'
-              ? 'スクロールして全表示 ↕'
-              : 'Scroll to view all ↕';
+  const previewLabel = ui.codePreviewPrefix(lineCount);
+  const scrollHint = ui.codeScrollHint;
 
   return (
     <div className="my-2.5 rounded-xl overflow-hidden border border-white/20 bg-slate-950 shadow-xl flex flex-col">
@@ -687,11 +691,26 @@ export default function TestPage({
     const effectiveCsv1 = customCsv1Content ?? demoCsv1;
     const effectiveCsv2 = customCsv2Content ?? demoCsv2;
     const file1Label = uploadedFile1Name || '1_anagrafica_risorse_guida.csv';
+    const localeMap: Record<string, string> = {
+      it: 'it-IT',
+      en: 'en-US',
+      zh: 'zh-CN',
+      de: 'de-DE',
+      fr: 'fr-FR',
+      ja: 'ja-JP',
+      es: 'es-ES',
+      ko: 'ko-KR',
+      ru: 'ru-RU',
+      uk: 'uk-UA',
+    };
+    const dateLocale = localeMap[language] || 'en-US';
+    const localizedSectorDisplay = getLocalizedSectorName(effectiveSector, language);
+
     const file2Label =
       uploadedFile2Name ||
       (effectiveCsv2 && effectiveCsv2.trim()
         ? '2_matrice_connessioni_guida.csv'
-        : 'Nessuna matrice vincoli (risorse indipendenti)');
+        : ui.txtNoMatrix);
 
     const hasCompletedOutput =
       currentPhase === '5_done' ||
@@ -704,44 +723,44 @@ export default function TestPage({
     const subHr = '--------------------------------------------------------------------------------';
 
     lines.push(hr);
-    lines.push('QUANTUM ENTERPRISE ENGINE - REPORT COMPLETO ELABORAZIONE & INTERVISTA');
+    lines.push(ui.txtReportTitle);
     lines.push(hr);
-    lines.push(`Data / Ora Esportazione : ${now.toLocaleString('it-IT')}`);
-    lines.push(`Categoria / Settore     : ${taxSector.name} (${effectiveSector})`);
+    lines.push(`${ui.txtDateLabel} : ${now.toLocaleString(dateLocale)}`);
+    lines.push(`${ui.txtCategoryLabel} : ${localizedSectorDisplay}`);
     lines.push(
-      `Scenario Selezionato    : ${localizedScenarioName}${selectedScenario ? ` [ID: ${selectedScenario.id} | Modello: ${selectedScenario.modelCode}]` : ''}`
+      `${ui.txtScenarioLabel} : ${localizedScenarioName}${selectedScenario ? ` [ID: ${selectedScenario.id} | Model: ${selectedScenario.modelCode}]` : ''}`
     );
     lines.push(
-      `Tipo Pipeline           : ${isClassicalScenario ? ui.modalPipelineClassical : ui.modalPipelineQuantum}`
+      `${ui.txtPipelineLabel} : ${isClassicalScenario ? ui.modalPipelineClassical : ui.modalPipelineQuantum}`
     );
-    lines.push(`Algoritmo Target        : ${effectiveTargetAlgo}`);
-    lines.push(`Arco Temporale          : ${effectivePeriod}`);
-    lines.push(`Strategia Operativa     : ${effectiveStrategy}`);
-    lines.push(`Stile Vincoli / Graph   : ${effectiveVincolo}`);
+    lines.push(`${ui.txtAlgoLabel} : ${effectiveTargetAlgo}`);
+    lines.push(`${ui.txtPeriodLabel} : ${effectivePeriod}`);
+    lines.push(`${ui.txtStrategyLabel} : ${effectiveStrategy}`);
+    lines.push(`${ui.txtVincoloLabel} : ${effectiveVincolo}`);
     lines.push(
-      `Fonte Dati CSV          : ${isDemoActive ? ui.modalSourceDemoShort : ui.modalSourceUserShort}`
+      `${ui.txtSourceLabel} : ${isDemoActive ? ui.modalSourceDemoShort : ui.modalSourceUserShort}`
     );
-    lines.push(`File 1 (Risorse)        : ${file1Label}`);
-    lines.push(`File 2 (Matrice)        : ${file2Label}`);
+    lines.push(`${ui.txtFile1Label} : ${file1Label}`);
+    lines.push(`${ui.txtFile2Label} : ${file2Label}`);
     lines.push('');
 
     lines.push(hr);
-    lines.push('SEZIONE 1 - TRASCRIZIONE COMPLETA INTERVISTA (FASE 0 -> OUTPUT)');
+    lines.push(ui.txtSec1Title);
     lines.push(hr);
     lines.push(interviewStr);
     lines.push('');
 
     lines.push(hr);
-    lines.push('SEZIONE 2 - FILE CSV UTILIZZATI PER IL CALCOLO');
+    lines.push(ui.txtSec2Title);
     lines.push(hr);
-    lines.push(`--- FILE 1: ${file1Label} ---`);
-    lines.push(effectiveCsv1 && effectiveCsv1.trim() ? effectiveCsv1.trim() : '[Nessun contenuto File 1 disponibile]');
+    lines.push(`--- ${ui.txtFile1Label}: ${file1Label} ---`);
+    lines.push(effectiveCsv1 && effectiveCsv1.trim() ? effectiveCsv1.trim() : '-');
     lines.push('');
-    lines.push(`--- FILE 2: ${file2Label} ---`);
+    lines.push(`--- ${ui.txtFile2Label}: ${file2Label} ---`);
     lines.push(
       effectiveCsv2 && effectiveCsv2.trim()
         ? effectiveCsv2.trim()
-        : '[Nessuna matrice di connessione caricata: risorse trattate come indipendenti]'
+        : ui.txtNoMatrix
     );
     lines.push('');
 
@@ -830,7 +849,7 @@ export default function TestPage({
         );
 
       lines.push(hr);
-      lines.push('SEZIONE 3 - RISULTATI, PARAMETRI E GRAFICI DEL POP-UP FINALE');
+      lines.push(ui.txtSec3Title);
       lines.push(hr);
 
       if (!isClassicalScenario) {
@@ -925,20 +944,33 @@ export default function TestPage({
         );
         lines.push(`  ${ui.modalHwExecTitle}: ${ui.modalHwExecDesc}`);
       } else {
-        lines.push(`[1] Metriche Engine HPC Classico`);
+        lines.push(`[1] ${ui.txtHpcMetricsTitle}`);
         lines.push(`  - ${ui.modalHpcStatusLabel}: ${ui.modalHpcStatusVal} (SciPy SLSQP · Markowitz)`);
         lines.push(`  - ${ui.modalHpcTargetLabel}: ${ui.modalHpcTargetVal} (${ui.modalHpcTargetSub})`);
         lines.push(`  - ${ui.modalHpcMathLabel}: NumPy / SciPy / ML (${ui.modalHpcMathSub})`);
         lines.push(`  - ${ui.modalHpcNoiseLabel}: ${ui.modalHpcNoiseVal} (${ui.modalHpcNoiseSub})`);
-        if (classicalResult) {
+        const bundleClassicalResult =
+          classicalResult
+            ? executeClassicalCalculation({
+                csv1: effectiveCsv1,
+                csv2: effectiveCsv2,
+                modelCode: selectedScenario?.modelCode || 'HPC Pipeline',
+                strategy: effectiveStrategy,
+                sectorName: taxSector.name,
+                scenarioName: localizedScenarioName,
+                periodo: effectivePeriod,
+                language,
+              })
+            : null;
+        if (bundleClassicalResult) {
           lines.push('');
-          lines.push('[1B] Risultato Calcolato in Tempo Reale');
-          lines.push(`  - Motore: ${classicalResult.engineName}`);
-          lines.push(`  - Sintesi: ${classicalResult.plainExplanation}`);
-          classicalResult.kpis.forEach(k => {
+          lines.push(`[1B] ${ui.txtRealtimeResultTitle}`);
+          lines.push(`  - Engine: ${bundleClassicalResult.engineName}`);
+          lines.push(`  - Summary: ${bundleClassicalResult.plainExplanation}`);
+          bundleClassicalResult.kpis.forEach(k => {
             lines.push(`  - ${k.label}: ${k.value}`);
           });
-          classicalResult.rows.forEach(r => {
+          bundleClassicalResult.rows.forEach(r => {
             lines.push(`    * ${r.label}: ${r.metricValue}`);
           });
         }
@@ -955,28 +987,28 @@ export default function TestPage({
       lines.push('');
 
       lines.push(hr);
-      lines.push(`SEZIONE 4 - ${ui.modalManifestTitle}`);
+      lines.push(`${ui.txtSec4Title} - ${ui.modalManifestTitle}`);
       lines.push(hr);
       lines.push(effectiveJson || '{}');
       lines.push('');
 
       lines.push(hr);
       lines.push(
-        `SEZIONE 5 - ${isClassicalScenario ? ui.modalPythonClassicalTitle : ui.modalPythonQuantumTitle}`
+        `${ui.txtSec5Title} - ${isClassicalScenario ? ui.modalPythonClassicalTitle : ui.modalPythonQuantumTitle}`
       );
       lines.push(hr);
-      lines.push(effectivePython || '# Python script non disponibile');
+      lines.push(effectivePython || '# Python');
       lines.push('');
 
       if (!isClassicalScenario) {
         lines.push(hr);
-        lines.push(`SEZIONE 6 - ${ui.modalQasmTitle}`);
+        lines.push(`${ui.txtSec6Title} - ${ui.modalQasmTitle}`);
         lines.push(hr);
-        lines.push(effectiveQasm || '// OpenQASM 3.0 non disponibile');
+        lines.push(effectiveQasm || '// OpenQASM 3.0');
         lines.push('');
       } else {
         lines.push(subHr);
-        lines.push('NOTA OPENQASM 3.0: Scenario Classico HPC - nessun circuito quantistico OpenQASM richiesto.');
+        lines.push(ui.txtClassicalOpenQasmNote);
         lines.push(subHr);
         lines.push('');
       }
@@ -998,7 +1030,7 @@ export default function TestPage({
           .replace(/[\u0300-\u036f]/g, '')
           .trim()
           .toLowerCase()
-          .replace(/[^a-z0-9\u4e00-\u9fff\u3040-\u30ff]+/g, '_')
+          .replace(/[^a-z0-9\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af\u0400-\u04ff]+/g, '_')
           .replace(/^_+|_+$/g, '');
 
       const rawSectorName = assetSector && assetSector !== 'N/A' ? assetSector : selectedSector;
@@ -1672,16 +1704,20 @@ export default function TestPage({
     const trimmed = text.trim();
     const lower = trimmed.toLowerCase();
     const keys = Object.keys(SECTOR_DATA);
-    const exact = keys.find(k =>
-      k.toLowerCase() === lower ||
-      getLocalizedSectorName(k, language).toLowerCase() === lower
-    );
+    const allNamesForKey = (k: string): string[] => {
+      const displayMap = SECTOR_DISPLAY_NAMES[k];
+      const list = [k.toLowerCase()];
+      if (displayMap) {
+        (Object.keys(displayMap) as AgentLang[]).forEach((l) => {
+          list.push(displayMap[l].toLowerCase());
+        });
+      }
+      return list;
+    };
+    const exact = keys.find(k => allNamesForKey(k).some(n => n === lower));
     if (exact) return exact;
     const partial = keys.find(k =>
-      lower.includes(k.toLowerCase()) ||
-      lower.includes(getLocalizedSectorName(k, language).toLowerCase()) ||
-      k.toLowerCase().includes(lower) ||
-      getLocalizedSectorName(k, language).toLowerCase().includes(lower)
+      allNamesForKey(k).some(n => lower.includes(n) || n.includes(lower))
     );
     return partial || trimmed;
   };
@@ -1694,21 +1730,15 @@ export default function TestPage({
     const allScenarios = Object.values(SECTOR_DATA).flatMap(d => d.scenarios);
     const pool = sectorScenarios.length > 0 ? [...sectorScenarios, ...allScenarios] : allScenarios;
 
-    const exact = pool.find(s => {
-      const locS = getLocalizedTestScenario(s, language);
-      return s.name.toLowerCase() === lower || locS.name.toLowerCase() === lower || s.id.toLowerCase() === lower;
-    });
+    const exact = pool.find(s =>
+      s.id.toLowerCase() === lower ||
+      getAllScenarioLocalizedNames(s).some(n => n === lower)
+    );
     if (exact) return exact;
 
-    return pool.find(s => {
-      const locS = getLocalizedTestScenario(s, language);
-      return (
-        lower.includes(s.name.toLowerCase()) ||
-        s.name.toLowerCase().includes(lower) ||
-        lower.includes(locS.name.toLowerCase()) ||
-        locS.name.toLowerCase().includes(lower)
-      );
-    }) || null;
+    return pool.find(s =>
+      getAllScenarioLocalizedNames(s).some(n => lower.includes(n) || n.includes(lower))
+    ) || null;
   };
 
   const executeSend = async (userMessage: string, forcePhaseNext?: '0_cat' | '1_scen' | '2_csv' | '3a_per' | '3b_strat' | '4a_infra' | '4b_vinc' | '4c_depth' | '4d_close' | '5_done') => {
@@ -2354,20 +2384,37 @@ ${ui.quantumFooterHint}`;
               targetAlgoritmo.startsWith('Python_HPC_');
             const donePeriod = selectedPeriod || ui.presets[1]?.val || '1 Trimestre';
             const doneHorizon = parseHorizonDays(donePeriod);
+            const activeCanonicalSector = assetSector && assetSector !== 'N/A' ? assetSector : (selectedSector || 'Finanza e Mercati');
+            const taxDone = getTaxonomicSector(activeCanonicalSector, selectedScenario?.id || '', language);
+            const localizedScenDone = selectedScenario
+              ? getLocalizedTestScenario(selectedScenario, language).name
+              : taxDone.name;
+            const liveClassicalResult = isClassicalDone
+              ? executeClassicalCalculation({
+                  csv1: customCsv1Content ?? currentCsv1,
+                  csv2: customCsv2Content ?? currentCsv2,
+                  modelCode: selectedScenario?.modelCode || 'HPC Pipeline',
+                  strategy: selectedStrategy || taxDone.stratPrudTitle,
+                  sectorName: taxDone.name,
+                  scenarioName: localizedScenDone,
+                  periodo: donePeriod,
+                  language,
+                })
+              : null;
             return (
               <EndInterviewResultsView
                 isInline={true}
                 scenarioType={isClassicalDone ? 'classical' : 'quantum'}
                 fonteDati={isDemoActive ? 'demo' : 'utente'}
-                classicalResult={classicalResult}
-                qasmCode={finalQasm || (isClassicalDone ? '' : generateQiskitCode(assetSector || selectedSector || 'Finanza e Mercati', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente', selectedScenario?.modelCode || '', donePeriod))}
+                classicalResult={liveClassicalResult}
+                qasmCode={finalQasm || (isClassicalDone ? '' : generateQiskitCode(activeCanonicalSector, customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente', selectedScenario?.modelCode || '', donePeriod))}
                 pythonCode={finalPython || (isClassicalDone
-                  ? generateClassicalHpcPythonCode(assetSector || selectedSector || 'Finanza e Mercati', selectedScenario?.name || selectedScenario?.id || 'Scenario Classico', selectedScenario?.modelCode || selectedScenario?.id || 'HPC-Model', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedStrategy || 'Prudente', uploadedFile1Name, uploadedFile2Name, isDemoActive, donePeriod)
-                  : generateQiskitPythonCode(assetSector || selectedSector || 'Finanza e Mercati', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente', uploadedFile1Name, uploadedFile2Name, isDemoActive, selectedScenario?.modelCode || '', donePeriod))}
+                  ? generateClassicalHpcPythonCode(activeCanonicalSector, selectedScenario?.name || selectedScenario?.id || 'Scenario Classico', selectedScenario?.modelCode || selectedScenario?.id || 'HPC-Model', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedStrategy || 'Prudente', uploadedFile1Name, uploadedFile2Name, isDemoActive, donePeriod)
+                  : generateQiskitPythonCode(activeCanonicalSector, customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente', uploadedFile1Name, uploadedFile2Name, isDemoActive, selectedScenario?.modelCode || '', donePeriod))}
                 jsonCode={finalJson || JSON.stringify({
-                  settore: assetSector || selectedSector || 'Finanza e Mercati',
-                  scenario: selectedScenario?.name || 'Ottimizzazione',
-                  strategia: selectedStrategy || 'Prudente',
+                  settore: taxDone.name,
+                  scenario: localizedScenDone,
+                  strategia: selectedStrategy || taxDone.stratPrudTitle,
                   periodo_target: doneHorizon.label,
                   giorni_orizzonte: doneHorizon.days,
                   t_evoluzione_anni: parseFloat(doneHorizon.years.toFixed(4)),
@@ -2382,9 +2429,9 @@ ${ui.quantumFooterHint}`;
                 theta={theta}
                 phi={phi}
                 targetAlgoritmo={targetAlgoritmo !== 'IDLE' ? targetAlgoritmo : (isClassicalDone ? 'Python_HPC_' + (selectedScenario?.modelCode || 'Pipeline') : 'Qiskit_QAOA')}
-                sector={assetSector || selectedSector || 'Finanza e Mercati'}
+                sector={activeCanonicalSector}
                 onSendToIBM={() => {
-                  const qCode = finalQasm || generateQiskitCode(assetSector || selectedSector || 'Finanza e Mercati', customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente', selectedScenario?.modelCode || '', donePeriod);
+                  const qCode = finalQasm || generateQiskitCode(activeCanonicalSector, customCsv1Content ?? currentCsv1, customCsv2Content ?? currentCsv2, selectedVincolo, selectedStrategy || 'Prudente', selectedScenario?.modelCode || '', donePeriod);
                   if (setSharedQasm) {
                     setSharedQasm(qCode);
                   }
@@ -2402,14 +2449,14 @@ ${ui.quantumFooterHint}`;
             {currentPhase === '0_cat' && (() => {
               const sectors = Object.keys(SECTOR_DATA);
               return (
-                <div className="w-full max-w-4xl mx-auto my-auto flex flex-col gap-6 py-2">
+                <div className="w-full max-w-6xl mx-auto my-auto flex flex-col gap-6 py-2">
                   <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-cyan-300 font-semibold">
                     <span className="flex items-center gap-1.5">
                       <Zap className="w-3.5 h-3.5 text-amber-400" /> {ui.clickCategoryHeader}
                     </span>
                     <span className="text-[11px] text-slate-400 font-normal">{ui.sectorsSummary}</span>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-6 gap-x-8 sm:gap-y-7 sm:gap-x-12">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-y-5 gap-x-6 lg:gap-x-8">
                     {sectors.map((sector, idx) => {
                       const count = SECTOR_DATA[sector].scenarios.length;
                       const focusTags = Array.from(
@@ -2429,8 +2476,8 @@ ${ui.quantumFooterHint}`;
                             handleQuickClick(localizedSectorName);
                           }}
                           disabled={isLoading}
-                          className={`px-4 py-3.5 rounded-xl text-left font-mono text-xs transition-all flex items-center justify-between gap-3 group shadow-sm cursor-pointer ${
-                            isLastOdd ? 'sm:col-span-2 sm:max-w-[calc(50%-1.5rem)] sm:mx-auto sm:w-full' : ''
+                          className={`px-5 py-4 rounded-xl text-left font-mono text-xs transition-all flex items-center justify-between gap-4 group shadow-sm cursor-pointer ${
+                            isLastOdd ? 'md:col-span-2 md:max-w-[calc(50%-0.75rem)] lg:max-w-[calc(50%-1rem)] md:mx-auto md:w-full' : ''
                           } ${
                             isAllowed
                               ? 'bg-slate-800/90 hover:bg-cyan-950/80 hover:border-cyan-500/60 border border-white/15 text-white'
@@ -2438,13 +2485,13 @@ ${ui.quantumFooterHint}`;
                           }`}
                           title={isAllowed ? `${ui.accessCategoryTitle} ${localizedSectorName}` : `${ui.restrictedCategoryTitle} ${localizedSectorName}`}
                         >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <span className="text-xl shrink-0">{SECTOR_DATA[sector].icon}</span>
-                            <div className="flex flex-col min-w-0">
-                              <span className={`truncate font-semibold text-xs sm:text-[13px] ${isAllowed ? 'group-hover:text-cyan-300 text-slate-100' : 'text-gray-400 group-hover:text-red-300'}`}>
+                          <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                            <span className="text-2xl shrink-0 pt-0.5">{SECTOR_DATA[sector].icon}</span>
+                            <div className="flex flex-col min-w-0 flex-1">
+                              <span className={`font-semibold text-[13px] sm:text-sm leading-snug ${isAllowed ? 'group-hover:text-cyan-300 text-slate-100' : 'text-gray-400 group-hover:text-red-300'}`}>
                                 {localizedSectorName}
                               </span>
-                              <span className="truncate text-[10px] text-slate-400 font-normal mt-0.5">
+                              <span className="text-[11px] text-slate-300/85 font-normal mt-1 leading-snug whitespace-normal break-words">
                                 {focusTags}
                               </span>
                             </div>
@@ -2456,7 +2503,7 @@ ${ui.quantumFooterHint}`;
                                 <span className="hidden sm:inline">{ui.lockedBadge}</span>
                               </span>
                             )}
-                            <span className="text-[10px] text-cyan-300/90 font-mono px-2 py-0.5 rounded-md bg-white/5 border border-white/10">
+                            <span className="text-[10px] text-cyan-300/90 font-mono px-2.5 py-1 rounded-md bg-white/5 border border-white/10">
                               {count} {ui.scenariosCountWord}
                             </span>
                           </div>
@@ -2859,7 +2906,7 @@ export function IbmQuantumComposerMockup({ targetAlgoritmo, getActionDescription
     <div className="bg-slate-900/60 border border-cyan-500/25 rounded-xl font-mono text-xs shadow-inner flex flex-col relative overflow-hidden mt-4 backdrop-blur-sm">
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(0,242,255,0.09)_0%,rgba(245,158,11,0.04)_50%,transparent_80%)] pointer-events-none" />
       <div className="relative z-10 text-[11px] font-bold text-cyan-200 uppercase tracking-wider flex items-center gap-2 border-b border-cyan-500/15 bg-slate-950/75 px-4 py-3">
-        <Cpu className="w-4 h-4 text-cyan-400 drop-shadow-[0_0_8px_rgba(34,211,238,0.85)]" /> IBM Quantum Composer Visualizer
+        <Cpu className="w-4 h-4 text-cyan-400 drop-shadow-[0_0_8px_rgba(34,211,238,0.85)]" /> {ui.composerVisualizerTitle}
       </div>
       
       <div className="relative z-10 flex flex-col overflow-x-auto pb-8 pt-6 px-4 scrollbar-thin scrollbar-thumb-cyan-500/30">

@@ -843,10 +843,10 @@ measure q -> c;`);
                   onChange={(e) => setSelectedBackend(e.target.value)}
                   className="bg-black/70 border border-white/15 rounded-lg px-2 py-1 text-[10px] font-mono text-quantum-primary focus:border-quantum-primary focus:outline-none max-w-[215px]"
                 >
-                  <option value="auto">Auto (QPU Reale meno occupata)</option>
+                  <option value="auto">{t('ibm_backend_auto')}</option>
                   {availableBackends.map((b) => (
                     <option key={b.name} value={b.name}>
-                      {b.name} ({b.isSimulator ? 'Sim' : 'QPU'} · {b.qubits}q · coda {b.queueLength}{b.isOnline ? '' : ' · offline'})
+                      {b.name} ({b.isSimulator ? 'Sim' : 'QPU'} · {b.qubits}q · {t('ibm_queue_word')} {b.queueLength}{b.isOnline ? '' : ' · offline'})
                     </option>
                   ))}
                 </select>
@@ -870,7 +870,7 @@ measure q -> c;`);
                 onClick={() => setShowAdvancedCrn(!showAdvancedCrn)}
                 className="text-[9px] font-mono text-gray-500 hover:text-gray-300 underline cursor-pointer"
               >
-                {showAdvancedCrn ? 'Nascondi CRN' : 'CRN manuale (opzionale)'}
+                {showAdvancedCrn ? t('ibm_hide_crn') : t('ibm_manual_crn')}
               </button>
             </div>
 
@@ -880,7 +880,7 @@ measure q -> c;`);
                   type="text"
                   value={optionalCrn}
                   onChange={(e) => setOptionalCrn(e.target.value)}
-                  placeholder="crn:v1:bluemix:public:quantum-computing:... (lascia vuoto per rilevamento automatico)"
+                  placeholder={t('ibm_crn_placeholder')}
                   className="w-full bg-black/60 border border-white/10 rounded-lg px-3 py-1.5 text-[10px] text-gray-200 font-mono placeholder-gray-600 focus:border-quantum-primary focus:outline-none"
                 />
               </div>
@@ -958,8 +958,11 @@ measure q -> c;`);
               }`}>
                 <span className="truncate">
                   {validationState.valid
-                    ? `QASM ${validationState.qasmVersion} valido · ${validationState.numQubits} qubit · ${validationState.gateCount} gate`
-                    : `Errore QASM: ${validationState.error}`}
+                    ? t('ibm_qasm_valid_fmt')
+                        .replace('{version}', String(validationState.qasmVersion))
+                        .replace('{qubits}', String(validationState.numQubits))
+                        .replace('{gates}', String(validationState.gateCount))
+                    : `${t('ibm_qasm_err_prefix')} ${validationState.error}`}
                 </span>
                 {validationState.valid && (
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
@@ -986,7 +989,7 @@ measure q -> c;`);
                   disabled={isValidating || isLoading}
                   className="px-3 py-2 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-[10px] font-mono font-bold uppercase tracking-wider text-gray-200 transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  {isValidating ? 'Verifica...' : 'Valida QASM'}
+                  {isValidating ? t('ibm_validating_btn') : t('ibm_validate_qasm_btn')}
                 </button>
 
                 <button 
@@ -1127,24 +1130,24 @@ measure q -> c;`);
                 className="text-[9px] font-mono px-2 py-1 rounded bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-quantum-primary transition-colors flex items-center gap-1 cursor-pointer"
               >
                 <Layers className="w-3 h-3" />
-                {showHistoryDrawer ? 'Chiudi Cronologia' : `Job Salvati (${savedJobs.length})`}
+                {showHistoryDrawer ? t('ibm_close_history') : `${t('ibm_saved_jobs')} (${savedJobs.length})`}
               </button>
             </div>
 
             {showHistoryDrawer && (
               <div className="shrink-0 mb-3 p-2.5 rounded-xl bg-black/70 border border-quantum-primary/25 space-y-2 max-h-48 overflow-y-auto scrollbar-hide font-mono">
                 <div className="flex items-center justify-between text-[9px] text-gray-400 uppercase border-b border-white/10 pb-1">
-                  <span>Database Job IBM Quantum (SQLite)</span>
+                  <span>{t('ibm_db_jobs_title')}</span>
                   <button
                     type="button"
                     onClick={fetchSavedJobs}
                     className="text-quantum-primary hover:underline cursor-pointer"
                   >
-                    Aggiorna lista
+                    {t('ibm_refresh_list')}
                   </button>
                 </div>
                 {savedJobs.length === 0 ? (
-                  <p className="text-[10px] text-gray-500 py-2 text-center">Nessun job inviato finora.</p>
+                  <p className="text-[10px] text-gray-500 py-2 text-center">{t('ibm_no_jobs')}</p>
                 ) : (
                   savedJobs.map((j) => (
                     <div
@@ -1176,13 +1179,13 @@ measure q -> c;`);
                           onClick={() => handleOpenSavedJob(j)}
                           className="px-2 py-1 rounded bg-quantum-primary/15 hover:bg-quantum-primary/30 text-quantum-primary font-bold cursor-pointer"
                         >
-                          {j.status === 'COMPLETED' && j.counts ? 'Apri' : 'Riprendi'}
+                          {j.status === 'COMPLETED' && j.counts ? t('ibm_open_job') : t('ibm_resume_job')}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDeleteSavedJob(j.jobId)}
                           className="px-1.5 py-1 rounded bg-white/5 hover:bg-red-500/20 text-gray-400 hover:text-red-300 cursor-pointer"
-                          title="Elimina dalla cronologia"
+                          title={t('ibm_delete_job_title')}
                         >
                           ✕
                         </button>
@@ -1202,7 +1205,7 @@ measure q -> c;`);
                   </p>
                   {activeBackendName && (
                     <p className="text-[9px] text-emerald-400 mt-0.5 truncate">
-                      {activeBackendName} ({isRealHardware ? 'QPU Reale' : 'Simulatore IBM'})
+                      {activeBackendName} ({isRealHardware ? t('ibm_real_qpu_tag') : t('ibm_sim_tag')})
                     </p>
                   )}
                 </div>
@@ -1215,7 +1218,7 @@ measure q -> c;`);
                         onClick={pollOnceNow}
                         className="text-[8px] text-quantum-primary hover:underline cursor-pointer"
                       >
-                        Aggiorna
+                        {t('ibm_refresh_short')}
                       </button>
                     )}
                   </div>
@@ -1228,7 +1231,7 @@ measure q -> c;`);
                       onClick={() => setShowIsaPreview(!showIsaPreview)}
                       className="text-[9px] text-gray-400 hover:text-quantum-primary underline mt-0.5 cursor-pointer"
                     >
-                      {showIsaPreview ? 'Nascondi ISA QASM inviato' : 'Vedi ISA QASM inviato'}
+                      {showIsaPreview ? t('ibm_hide_isa') : t('ibm_view_isa')}
                     </button>
                   )}
                 </div>

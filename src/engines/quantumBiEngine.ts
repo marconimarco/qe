@@ -11,10 +11,21 @@ export interface QuantumBiInterviewState {
   stressScenario: string;
 }
 
-type EngineLang = 'it' | 'en' | 'zh' | 'de' | 'fr' | 'ja';
+type EngineLang = 'it' | 'en' | 'zh' | 'de' | 'fr' | 'ja' | 'es' | 'ko' | 'ru' | 'uk';
 
 function resolveBiLang(lang?: LanguageCode): EngineLang {
-  if (lang === 'it' || lang === 'en' || lang === 'zh' || lang === 'de' || lang === 'fr' || lang === 'ja') {
+  if (
+    lang === 'it' ||
+    lang === 'en' ||
+    lang === 'zh' ||
+    lang === 'de' ||
+    lang === 'fr' ||
+    lang === 'ja' ||
+    lang === 'es' ||
+    lang === 'ko' ||
+    lang === 'ru' ||
+    lang === 'uk'
+  ) {
     return lang;
   }
   return 'en';
@@ -55,13 +66,17 @@ export function generateQuantumBiLocalResponse(
       de: `✅ **Historische Dimensionen konfiguriert**: **${chosenCols}** historische Spalte(n) für alle erkannten Entitäten (${assetsSummary}) ausgewählt.\n\n### FRAGE 2: Quanten-Berechnungsauflösung\nWelche Auflösung wünschen Sie für die Datencodierung?\n• **[A] Standardauflösung (Schnell)**: 3 Qubits pro Variable.\n• **[B] Hohe Präzision (Tiefenanalyse)**: 5 Qubits pro Variable.\n\n👉 *Antworten Sie mit **A** oder **B**.*`,
       fr: `✅ **Dimensions historiques configurées** : **${chosenCols}** colonne(s) historique(s) sélectionnée(s) pour (${assetsSummary}).\n\n### QUESTION 2 : Résolution Quantique\nQuel niveau de précision souhaitez-vous ?\n• **[A] Résolution Standard (Rapide)** : 3 qubits par variable.\n• **[B] Haute Précision (Approfondie)** : 5 qubits par variable.\n\n👉 *Répondez par **A** ou **B**.*`,
       ja: `✅ **履歴次元を設定しました**：検出された全エンティティ（${assetsSummary}）に対し **${chosenCols}** 列を選択しました。\n\n### 質問 2：量子計算の解像度\nデータエンコーディングの精度を選択してください：\n• **[A] 標準解像度（高速）**：変数あたり 3 量子ビット\n• **[B] 高精度（詳細分析）**：変数あたり 5 量子ビット\n\n👉 ***A** または **B** で回答してください。*`,
+      es: `✅ **Dimensiones históricas configuradas**: **${chosenCols}** columna(s) histórica(s) seleccionada(s) para (${assetsSummary}).\n\n### PREGUNTA 2: Resolución de Cálculo Cuántico\n¿Qué nivel de precisión cuántica deseas usar para codificar los datos?\n• **[A] Resolución Estándar (Cálculo Rápido)**: 3 qubits por variable.\n• **[B] Alta Precisión (Análisis Profundo)**: 5 qubits por variable.\n\n👉 *Responde con **A** o **B**.*`,
+      ko: `✅ **과거 차원 구성 완료**: 감지된 엔티티(${assetsSummary})에 대해 **${chosenCols}**개의 과거 열을 선택했습니다.\n\n### 질문 2: 양자 계산 해상도\n데이터 인코딩에 사용할 양자 정밀도를 선택하세요:\n• **[A] 표준 해상도(빠른 계산)**: 변수당 3큐비트\n• **[B] 고정밀(심층 분석)**: 변수당 5큐비트\n\n👉 ***A** 또는 **B**로 답변하세요.*`,
+      ru: `✅ **Исторические измерения настроены**: выбрано **${chosenCols}** исторических столбцов для (${assetsSummary}).\n\n### ВОПРОС 2: Точность квантовых вычислений\nКакое разрешение кодирования данных вы хотите использовать?\n• **[A] Стандартное разрешение (Быстрый расчёт)**: 3 кубита на переменную.\n• **[B] Высокая точность (Глубокий анализ)**: 5 кубитов на переменную.\n\n👉 *Ответьте **A** или **B**.*`,
+      uk: `✅ **Історичні виміри налаштовано**: вибрано **${chosenCols}** історичних стовпців для (${assetsSummary}).\n\n### ПИТАННЯ 2: Точність квантових обчислень\nЯку роздільну здатність кодування даних ви хочете застосувати?\n• **[A] Стандартна роздільна здатність (Швидкий розрахунок)**: 3 кубіти на змінну.\n• **[B] Висока точність (Глибокий аналіз)**: 5 кубітів на змінну.\n\n👉 *Відповідь: **A** або **B**.*`,
     };
     return { text: q2Texts[lang] };
   }
 
   // STEP 2 -> Ask Q3 (Critical threshold %)
   if (questionCount === 2) {
-    const isHigh = upper === 'B' || upper.includes('HIGH') || upper.includes('ALTA') || upper.includes('5');
+    const isHigh = upper === 'B' || upper.includes('HIGH') || upper.includes('ALTA') || upper.includes('5') || upper.includes('ВЫС') || upper.includes('ВИС') || upper.includes('고정밀');
     const precision = isHigh ? 5 : 3;
     const isFin = state.sectorBrief.toLowerCase().includes('fin');
     const q3Texts: Record<EngineLang, string> = {
@@ -71,6 +86,10 @@ export function generateQuantumBiLocalResponse(
       de: `✅ **Quanten-Präzision**: **${precision} Qubits** pro Variable festgelegt.\n\n### FRAGE 3: Kritischer Schwellenwert / Risikotoleranz (%)\nWie hoch ist der gewünschte Schwellenwert in Prozent? (Empfohlen: **1% - 5%** oder **70% - 85%**)`,
       fr: `✅ **Précision Quantique** : **${precision} qubits** par variable.\n\n### QUESTION 3 : Seuil Critique / Tolérance au Risque (%)\nQuel seuil critique en pourcentage souhaitez-vous appliquer ? (Recommandé : **1% - 5%** ou **70% - 85%**)`,
       ja: `✅ **量子精度を設定**：変数あたり **${precision} 量子ビット**。\n\n### 質問 3：臨界しきい値 / リスク許容度 (%)\nパーセンテージでしきい値を入力してください（推奨：**1% - 5%** または **70% - 85%**）。`,
+      es: `✅ **Precisión Cuántica**: Configurados **${precision} qubits** por variable.\n\n### PREGUNTA 3: Umbral Crítico / Tolerancia al Riesgo (%)\n${isFin ? '¿Cuál es tu tolerancia máxima al riesgo (límite VaR o tasa de impago) en porcentaje? (Recomendado: **1% - 5%**)' : '¿Qué umbral crítico de saturación o alerta en porcentaje deseas aplicar? (Recomendado: **10% - 20%** o **75%**)'}`,
+      ko: `✅ **양자 정밀도 설정 완료**: 변수당 **${precision}큐비트**.\n\n### 질문 3: 임계치 / 리스크 허용 한도 (%)\n${isFin ? '최대 리스크 허용 한도(VaR 또는 부도율 %)는 얼마입니까? (권장: **1% - 5%**)' : '적용할 포화 또는 경보 임계값(%)은 얼마입니까? (권장: **10% - 20%** 또는 **75%**)'}`,
+      ru: `✅ **Квантовая точность**: задано **${precision} кубит** на переменную.\n\n### ВОПРОС 3: Критический порог / Толерантность к риску (%)\n${isFin ? 'Какова максимальная толерантность к риску (лимит VaR или уровень дефолта) в процентах? (Рекомендуется: **1% - 5%**)' : 'Какой критический порог насыщения или тревоги в процентах применить? (Рекомендуется: **10% - 20%** или **75%**)'}`,
+      uk: `✅ **Квантова точність**: задано **${precision} кубіти(ів)** на змінну.\n\n### ПИТАННЯ 3: Критичний поріг / Толерантність до ризику (%)\n${isFin ? 'Яка максимальна толерантність до ризику (ліміт VaR або рівень дефолту) у відсотках? (Рекомендовано: **1% - 5%**)' : 'Який критичний поріг насичення чи тривоги у відсотках застосувати? (Рекомендовано: **10% - 20%** або **75%**)'}`,
     };
     return { text: q3Texts[lang] };
   }
@@ -84,6 +103,10 @@ export function generateQuantumBiLocalResponse(
       de: `✅ **Schwellenwert erfasst** (${cleanUser}).\n\n### FRAGE 4: Stresstest-Szenario\nWählen Sie: **[Normal]** (1.0x), **[Geopolitical Shock]** (1.5x) oder **[Hyperinflation / Supply Disruption]** (2.0x).`,
       fr: `✅ **Seuil enregistré** (${cleanUser}).\n\n### QUESTION 4 : Scénario de Stress\nChoisissez : **[Normal]** (1.0x), **[Geopolitical Shock]** (1.5x) ou **[Hyperinflation / Supply Disruption]** (2.0x).`,
       ja: `✅ **しきい値を設定しました**（${cleanUser}）。\n\n### 質問 4：ストレステスト・シナリオ\n選択してください：**[Normal]** (1.0x)、**[Geopolitical Shock]** (1.5x)、**[Hyperinflation / Supply Disruption]** (2.0x)。`,
+      es: `✅ **Umbral configurado** (${cleanUser}).\n\n### PREGUNTA 4: Escenario de Prueba de Estrés\nElige el escenario a simular en el circuito:\n• **[Normal]** — Régimen operativo estándar (factor 1.0x)\n• **[Shock Geopolítico]** — Pico de volatilidad y correlaciones (factor 1.5x)\n• **[Hiperinflación / Corte de Suministro]** — Estrés sistémico extremo (factor 2.0x)`,
+      ko: `✅ **임계값 설정 완료** (${cleanUser}).\n\n### 질문 4: 스트레스 테스트 시나리오\n회로 컴파일에 적용할 시나리오를 선택하세요:\n• **[Normal]** — 표준 운영 상태 (1.0x)\n• **[지정학적 쇼크]** — 변동성 및 상관관계 급등 (1.5x)\n• **[초인플레이션 / 공급망 붕괴]** — 극단적 시스템 스트레스 (2.0x)`,
+      ru: `✅ **Порог настроен** (${cleanUser}).\n\n### ВОПРОС 4: Сценарий стресс-теста\nВыберите сценарий для компиляции схемы:\n• **[Нормальный]** — Стандартный режим работы (фактор 1.0x)\n• **[Геополитический шок]** — Пик волатильности и корреляций (фактор 1.5x)\n• **[Гиперинфляция / Сбой поставок]** — Экстремальный системный стресс (фактор 2.0x)`,
+      uk: `✅ **Поріг налаштовано** (${cleanUser}).\n\n### ПИТАННЯ 4: Сценарій стрес-тесту\nОберіть сценарій для компіляції схеми:\n• **[Нормальний]** — Стандартний режим роботи (фактор 1.0x)\n• **[Геополітичний шок]** — Пік волатильності та кореляцій (фактор 1.5x)\n• **[Гіперінфляція / Збій постачання]** — Екстремальний системний стрес (фактор 2.0x)`,
     };
     return { text: q4Texts[lang] };
   }
@@ -96,9 +119,24 @@ export function generateQuantumBiLocalResponse(
   const stressLabel = cleanUser || state.stressScenario || 'Normal';
   const stressLow = stressLabel.toLowerCase();
   const stressMultiplier =
-    stressLow.includes('iper') || stressLow.includes('hyper') || stressLow.includes('blocco') || stressLow.includes('disrup') || stressLow.includes('guasto')
+    stressLow.includes('iper') ||
+    stressLow.includes('hyper') ||
+    stressLow.includes('hiper') ||
+    stressLow.includes('blocco') ||
+    stressLow.includes('disrup') ||
+    stressLow.includes('guasto') ||
+    stressLow.includes('гипер') ||
+    stressLow.includes('гіпер') ||
+    stressLow.includes('сбой') ||
+    stressLow.includes('збій') ||
+    stressLow.includes('초인플') ||
+    stressLow.includes('붕괴')
       ? 2.0
-      : stressLow.includes('shock') || stressLow.includes('picco') || stressLow.includes('peak')
+      : stressLow.includes('shock') ||
+        stressLow.includes('picco') ||
+        stressLow.includes('peak') ||
+        stressLow.includes('шок') ||
+        stressLow.includes('쇼크')
       ? 1.5
       : 1.0;
 
@@ -204,6 +242,10 @@ print(qasm3_dumps(qc))
     de: `✅ **Quantum BI-Konfiguration abgeschlossen!**\nDeterministische Pipeline für **${state.detectedSector}** mit **${totalQubits} Qubits** erstellt.`,
     fr: `✅ **Configuration Quantum BI terminée !**\nPipeline déterministe compilé pour **${state.detectedSector}** avec **${totalQubits} qubits**.`,
     ja: `✅ **Quantum BI コンパイル完了！**\n**${state.detectedSector}** 向けに **${totalQubits} 量子ビット**の回路・Python・JSON を生成しました。`,
+    es: `✅ **¡Configuración Quantum BI completada!**\n\nPipeline determinista compilado para **${state.detectedSector}** con **${totalQubits} qubits** (umbral ${(safeThresh * 100).toFixed(1)}%, escenario **${stressLabel}**).\n\nLos bloques **JSON**, **Python Qiskit 1.x** y **OpenQASM 3.0** ya están disponibles en los paneles de salida.`,
+    ko: `✅ **Quantum BI 구성 완료!**\n\n**${state.detectedSector}** 부문 **${entities.length}**개 엔티티(${totalQubits}큐비트, 임계값 ${(safeThresh * 100).toFixed(1)}%, 시나리오 **${stressLabel}**)에 대한 결정론적 파이프라인을 컴파일했습니다.\n\n**JSON**, **Python Qiskit 1.x**, **OpenQASM 3.0** 결과가 오른쪽 패널에 준비되었습니다.`,
+    ru: `✅ **Конфигурация Quantum BI завершена!**\n\nСкомпилирован детерминированный пайплайн для **${state.detectedSector}** по **${entities.length}** сущностям (${totalQubits} кубит, порог ${(safeThresh * 100).toFixed(1)}%, сценарий **${stressLabel}**).\n\nБлоки **JSON**, **Python Qiskit 1.x** и **OpenQASM 3.0** готовы на панелях справа.`,
+    uk: `✅ **Конфігурацію Quantum BI завершено!**\n\nСкомпільовано детермінований пайплайн для **${state.detectedSector}** за **${entities.length}** сутностями (${totalQubits} кубіт, поріг ${(safeThresh * 100).toFixed(1)}%, сценарій **${stressLabel}**).\n\nБлоки **JSON**, **Python Qiskit 1.x** та **OpenQASM 3.0** доступні на панелях праворуч.`,
   };
 
   return {

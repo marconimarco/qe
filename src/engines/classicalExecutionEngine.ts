@@ -1,4 +1,5 @@
 import { parseCsv1Deterministic, parseCsv2MatrixDeterministic, parseHorizonDays } from './codeGenerators';
+import { getClassicalLocalePack } from '../lib/classicalExecutionTranslations';
 
 export interface ClassicalRowResult {
   id: string;
@@ -36,16 +37,20 @@ function isPrudenteStrategy(strategy: string): boolean {
     s.includes('conservat') ||
     s.includes('vorsicht') ||
     s.includes('rischio') ||
+    s.includes('riesgo') ||
     s.includes('tutela') ||
+    s.includes('protección') ||
     s.includes('protection') ||
     s.includes('stabilité') ||
     s.includes('稳健') ||
-    s.includes('慎重')
+    s.includes('慎重') ||
+    s.includes('신중') ||
+    s.includes('보수') ||
+    s.includes('осторож') ||
+    s.includes('консерв') ||
+    s.includes('обереж') ||
+    s.includes('захист')
   );
-}
-
-function isEnglishLang(lang: string): boolean {
-  return lang !== 'it';
 }
 
 export function executeClassicalCalculation(params: {
@@ -61,7 +66,7 @@ export function executeClassicalCalculation(params: {
   const { csv1, csv2, modelCode, strategy, sectorName, scenarioName, periodo, language = 'it' } = params;
   const codeUpper = (modelCode || '').toUpperCase();
   const isPrudente = isPrudenteStrategy(strategy);
-  const en = isEnglishLang(language);
+  const loc = getClassicalLocalePack(language);
   const horizon = parseHorizonDays(periodo);
   const horizonDays = horizon.days;
   const T = Math.max(1 / 365, horizon.years);
@@ -115,7 +120,7 @@ export function executeClassicalCalculation(params: {
       return {
         id: r.id,
         label: r.nome || r.id,
-        metricLabel: en ? 'Final Temp' : 'Temp. Finale',
+        metricLabel: loc.finalTemp,
         metricValue: `${T0.toFixed(0)} K → ${tempVal.toFixed(1)} K`,
         status: tempVal > 15000 ? 'attention' : 'optimal',
       };
@@ -123,13 +128,11 @@ export function executeClassicalCalculation(params: {
     const avgT = rows.reduce((acc, row) => acc + parseFloat(row.metricValue.split('→')[1]), 0) / rows.length;
     return {
       engineName: 'CFD (RK4 Thermal Solver)',
-      plainExplanation: en
-        ? `Fluid-dynamics integration completed across ${totalProcessed} operating points over ${horizonDays} days (${stepCount} RK4 steps). Average final combustion temperature reached ${avgT.toFixed(1)} K.`
-        : `Simulazione fluidodinamica completata su ${totalProcessed} punti operativi su orizzonte ${horizonDays} giorni (${stepCount} step RK4): la temperatura media finale si attesta a ${avgT.toFixed(1)} K.`,
+      plainExplanation: loc.expCfd(totalProcessed, horizonDays, stepCount, avgT.toFixed(1)),
       kpis: [
-        { label: en ? 'Points Solved' : 'Punti Elaborati', value: `${totalProcessed}` },
-        { label: en ? 'Avg Final Temp' : 'Temp. Media Finale', value: `${avgT.toFixed(1)} K` },
-        { label: en ? 'Horizon' : 'Orizzonte', value: `${horizonDays} ${en ? 'd' : 'gg'} (${stepCount} step)` },
+        { label: loc.pointsSolved, value: `${totalProcessed}` },
+        { label: loc.avgFinalTemp, value: `${avgT.toFixed(1)} K` },
+        { label: loc.horizon, value: `${horizonDays} ${loc.daysShort} (${stepCount} step)` },
       ],
       rows,
       totalProcessed,
@@ -161,13 +164,17 @@ export function executeClassicalCalculation(params: {
     });
     return {
       engineName: 'Black-Scholes Analytic Pricing',
-      plainExplanation: en
-        ? `Option pricing computed for ${totalProcessed} contracts (Strike K=100, T=${T.toFixed(3)}y / ${horizonDays} days, r=5%). Average Call value is ${(sumCall / totalProcessed).toFixed(2)} and average Put is ${(sumPut / totalProcessed).toFixed(2)}.`
-        : `Prezzatura analitica completata su ${totalProcessed} contratti (Strike K=100, scadenza ${horizonDays} giorni / T=${T.toFixed(3)} anni, tasso 5%): il valore medio Call è ${(sumCall / totalProcessed).toFixed(2)} e Put ${(sumPut / totalProcessed).toFixed(2)}.`,
+      plainExplanation: loc.expBlackScholes(
+        totalProcessed,
+        T.toFixed(3),
+        horizonDays,
+        (sumCall / totalProcessed).toFixed(2),
+        (sumPut / totalProcessed).toFixed(2)
+      ),
       kpis: [
-        { label: en ? 'Avg Call' : 'Call Media', value: `${(sumCall / totalProcessed).toFixed(2)}` },
-        { label: en ? 'Avg Put' : 'Put Media', value: `${(sumPut / totalProcessed).toFixed(2)}` },
-        { label: en ? 'Maturity' : 'Orizzonte (T)', value: `${horizonDays} ${en ? 'd' : 'gg'} (${T.toFixed(2)}y)` },
+        { label: loc.avgCall, value: `${(sumCall / totalProcessed).toFixed(2)}` },
+        { label: loc.avgPut, value: `${(sumPut / totalProcessed).toFixed(2)}` },
+        { label: loc.maturity, value: `${horizonDays} ${loc.daysShort} (${T.toFixed(2)}y)` },
       ],
       rows,
       totalProcessed,
@@ -186,7 +193,7 @@ export function executeClassicalCalculation(params: {
       return {
         id: item.id,
         label: item.nome || item.id,
-        metricLabel: en ? 'Forecast' : 'Previsione',
+        metricLabel: loc.forecast,
         metricValue: `${lastVal >= 0 ? '+' : ''}${lastVal.toFixed(3)} → ${forecast >= 0 ? '+' : ''}${forecast.toFixed(3)}`,
         status: delta >= 0 ? 'optimal' : 'attention',
       };
@@ -194,13 +201,11 @@ export function executeClassicalCalculation(params: {
     const positiveTrends = rows.filter((r) => r.status === 'optimal').length;
     return {
       engineName: 'LSTM Time-Series Forecast',
-      plainExplanation: en
-        ? `Time-series projection completed on ${totalProcessed} assets over a ${horizonDays}-day window (${seqLen} steps): ${positiveTrends} show an upward/stable trajectory and ${totalProcessed - positiveTrends} show cooling momentum.`
-        : `Previsione temporale completata su ${totalProcessed} serie su finestra di ${horizonDays} giorni (${seqLen} step): ${positiveTrends} mostrano un andamento positivo/stabile e ${totalProcessed - positiveTrends} una lieve flessione.`,
+      plainExplanation: loc.expLstm(totalProcessed, horizonDays, seqLen, positiveTrends, totalProcessed - positiveTrends),
       kpis: [
-        { label: en ? 'Series Analyzed' : 'Serie Analizzate', value: `${totalProcessed}` },
-        { label: en ? 'Upward Trend' : 'Trend Positivo', value: `${positiveTrends}/${totalProcessed}` },
-        { label: en ? 'Horizon' : 'Orizzonte', value: `${horizonDays} ${en ? 'd' : 'gg'}` },
+        { label: loc.seriesAnalyzed, value: `${totalProcessed}` },
+        { label: loc.upwardTrend, value: `${positiveTrends}/${totalProcessed}` },
+        { label: loc.horizon, value: `${horizonDays} ${loc.daysShort}` },
       ],
       rows,
       totalProcessed,
@@ -223,7 +228,7 @@ export function executeClassicalCalculation(params: {
           rows.push({
             id: `${b.id}-${s.id}`,
             label: `${b.id} ↔ ${s.id}`,
-            metricLabel: en ? 'Matched Vol' : 'Quantità Incrociata',
+            metricLabel: loc.matchedVol,
             metricValue: `${qty} u @ ${b.prezzo.toFixed(1)}`,
             status: 'optimal',
           });
@@ -235,7 +240,7 @@ export function executeClassicalCalculation(params: {
         rows.push({
           id: o.id,
           label: o.id,
-          metricLabel: en ? 'Book Quote' : 'Quota Book',
+          metricLabel: loc.bookQuote,
           metricValue: `${o.prezzo.toFixed(1)} (${o.quantita} u)`,
           status: 'neutral',
         })
@@ -243,13 +248,11 @@ export function executeClassicalCalculation(params: {
     }
     return {
       engineName: 'HFT Order Book Matcher',
-      plainExplanation: en
-        ? `Order book matching evaluated ${buys.length} buy and ${sells.length} sell orders over ${horizonDays} days: ${totalMatchedQty > 0 ? `${rows.length} matches executed for ${totalMatchedQty} total units.` : 'no cross-spread matches at current thresholds.'}`
-        : `Analisi book eseguita su ${buys.length} ordini acquisto e ${sells.length} vendita (finestra ${horizonDays} gg): ${totalMatchedQty > 0 ? `trovati ${rows.length} incroci per un volume totale di ${totalMatchedQty} unità.` : 'nessun incrocio diretto ai prezzi attuali (spread aperto).'}`,
+      plainExplanation: loc.expHft(buys.length, sells.length, horizonDays, rows.length, totalMatchedQty),
       kpis: [
-        { label: en ? 'Matches' : 'Incroci', value: `${totalMatchedQty > 0 ? rows.length : 0}` },
-        { label: en ? 'Volume' : 'Volume Abbinato', value: `${totalMatchedQty}` },
-        { label: en ? 'Horizon' : 'Orizzonte', value: `${horizonDays} ${en ? 'd' : 'gg'}` },
+        { label: loc.matches, value: `${totalMatchedQty > 0 ? rows.length : 0}` },
+        { label: loc.volume, value: `${totalMatchedQty}` },
+        { label: loc.horizon, value: `${horizonDays} ${loc.daysShort}` },
       ],
       rows,
       totalProcessed,
@@ -286,21 +289,19 @@ export function executeClassicalCalculation(params: {
       return {
         id: r.id,
         label: r.nome || r.id,
-        metricLabel: en ? 'Final Capital' : 'Capitale Finale',
+        metricLabel: loc.finalCapital,
         metricValue: `${finale.toFixed(2)} (${retPct >= 0 ? '+' : ''}${retPct.toFixed(1)}%)`,
         status: finale >= 1000 ? 'optimal' : 'attention',
       };
     });
     const avgCap = sumCap / totalProcessed;
     return {
-      engineName: `Parallel Strategy Backtester (${horizonDays} gg)`,
-      plainExplanation: en
-        ? `Historical simulation over ${horizonDays} days completed starting from 1,000 per asset. Average final capital is ${avgCap.toFixed(2)}, with "${bestId}" leading at ${bestCap.toFixed(2)}.`
-        : `Backtest storico su ${horizonDays} giorni completato partendo da 1.000 per asset: il capitale medio finale è ${avgCap.toFixed(2)} e il risultato migliore è "${bestId}" (${bestCap.toFixed(2)}).`,
+      engineName: `Parallel Strategy Backtester (${horizonDays} ${loc.daysShort})`,
+      plainExplanation: loc.expBacktest(horizonDays, avgCap.toFixed(2), bestId, bestCap.toFixed(2)),
       kpis: [
-        { label: en ? 'Avg Capital' : 'Capitale Medio', value: `${avgCap.toFixed(2)}` },
-        { label: en ? 'Top Performer' : 'Migliore', value: bestId },
-        { label: en ? 'Horizon' : 'Orizzonte', value: `${horizonDays} ${en ? 'd' : 'gg'}` },
+        { label: loc.avgCapital, value: `${avgCap.toFixed(2)}` },
+        { label: loc.topPerformer, value: bestId },
+        { label: loc.horizon, value: `${horizonDays} ${loc.daysShort}` },
       ],
       rows,
       totalProcessed,
@@ -344,13 +345,11 @@ export function executeClassicalCalculation(params: {
     }
     return {
       engineName: 'GIS Haversine Fleet Router',
-      plainExplanation: en
-        ? `Geospatial routing calculated ${rows.length} legs at 50 km/h average speed. Total estimated transit time is ${totalMin.toFixed(1)} minutes.`
-        : `Calcolo geospaziale completato su ${rows.length} tratte (velocità media 50 km/h): il tempo di percorrenza complessivo stimato è ${totalMin.toFixed(1)} minuti.`,
+      plainExplanation: loc.expGis(rows.length, totalMin.toFixed(1)),
       kpis: [
-        { label: en ? 'Nodes' : 'Nodi Flotta', value: `${totalProcessed}` },
-        { label: en ? 'Total ETA' : 'ETA Totale', value: `${totalMin.toFixed(1)} min` },
-        { label: en ? 'Legs' : 'Tratte', value: `${rows.length}` },
+        { label: loc.nodes, value: `${totalProcessed}` },
+        { label: loc.totalEta, value: `${totalMin.toFixed(1)} min` },
+        { label: loc.legs, value: `${rows.length}` },
       ],
       rows,
       totalProcessed,
@@ -366,7 +365,7 @@ export function executeClassicalCalculation(params: {
       return {
         id: r.id,
         label: r.nome || r.id,
-        metricLabel: en ? 'Service Time' : 'Tempo Servizio',
+        metricLabel: loc.serviceTime,
         metricValue: `${tServ.toFixed(2)} u`,
         status: r.peso > 0.75 ? 'attention' : 'optimal',
       };
@@ -374,13 +373,11 @@ export function executeClassicalCalculation(params: {
     const avgTime = totalTime / totalProcessed;
     return {
       engineName: 'Discrete Event Simulation (DES)',
-      plainExplanation: en
-        ? `Discrete simulation over ${totalProcessed} stations resulted in a total service cycle of ${totalTime.toFixed(2)} units (mean ${avgTime.toFixed(2)} per station).`
-        : `Simulazione a eventi discreti completata su ${totalProcessed} stazioni: il tempo totale di attraversamento è ${totalTime.toFixed(2)} unità (media ${avgTime.toFixed(2)} per nodo).`,
+      plainExplanation: loc.expDes(totalProcessed, totalTime.toFixed(2), avgTime.toFixed(2)),
       kpis: [
-        { label: en ? 'Stations' : 'Stazioni', value: `${totalProcessed}` },
-        { label: en ? 'Total Cycle' : 'Tempo Totale', value: `${totalTime.toFixed(2)} u` },
-        { label: en ? 'Mean Time' : 'Media Nodo', value: `${avgTime.toFixed(2)} u` },
+        { label: loc.stations, value: `${totalProcessed}` },
+        { label: loc.totalCycle, value: `${totalTime.toFixed(2)} u` },
+        { label: loc.meanTime, value: `${avgTime.toFixed(2)} u` },
       ],
       rows,
       totalProcessed,
@@ -412,7 +409,7 @@ export function executeClassicalCalculation(params: {
       return {
         id: r.id,
         label: r.nome || r.id,
-        metricLabel: en ? 'Dominant Freq' : 'Freq. Dominante',
+        metricLabel: loc.dominantFreq,
         metricValue: `${domFreq} Hz (Amp ${peakMag.toFixed(3)})`,
         status: r.peso > 0.75 ? 'attention' : 'optimal',
       };
@@ -420,13 +417,11 @@ export function executeClassicalCalculation(params: {
     const alerts = rows.filter((r) => r.status === 'attention').length;
     return {
       engineName: 'Spectral FFT Vibration Analyzer',
-      plainExplanation: en
-        ? `Spectral transform completed across ${totalProcessed} sensors: ${alerts} units exhibit elevated harmonic amplitude requiring preventive inspection.`
-        : `Analisi spettrale FFT completata su ${totalProcessed} sensori: ${alerts > 0 ? `rilevate ${alerts} unità con ampiezza vibratoria elevata da verificare.` : 'tutte le frequenze rientrano nella fascia operativa regolare.'}`,
+      plainExplanation: loc.expFft(totalProcessed, alerts),
       kpis: [
-        { label: en ? 'Sensors' : 'Sensori', value: `${totalProcessed}` },
-        { label: en ? 'High Vibration' : 'Allerte Picco', value: `${alerts}` },
-        { label: en ? 'Samples' : 'Campionamento', value: '64 pt DFT' },
+        { label: loc.sensors, value: `${totalProcessed}` },
+        { label: loc.highVibration, value: `${alerts}` },
+        { label: loc.samples, value: '64 pt DFT' },
       ],
       rows,
       totalProcessed,
@@ -442,20 +437,18 @@ export function executeClassicalCalculation(params: {
       return {
         id: r.id,
         label: `${idx + 1}. ${r.nome || r.id}`,
-        metricLabel: en ? 'Completion' : 'Fine Lavorazione',
+        metricLabel: loc.completion,
         metricValue: `t = ${elapsed.toFixed(2)} h`,
         status: idx < Math.ceil(sorted.length / 2) ? 'optimal' : 'neutral',
       };
     });
     return {
       engineName: 'Job-Shop SJF Scheduler',
-      plainExplanation: en
-        ? `Shortest-Job-First scheduling sequenced ${totalProcessed} jobs with a total makespan of ${elapsed.toFixed(2)} hours. Start with "${sorted[0].id}" to minimize queue waiting time.`
-        : `Pianificazione completata su ${totalProcessed} lavorazioni (criterio tempo minimo): il completamento totale richiede ${elapsed.toFixed(2)} ore. Conviene partire da "${sorted[0].id}" per ridurre le code.`,
+      plainExplanation: loc.expJobshop(totalProcessed, elapsed.toFixed(2), sorted[0].id),
       kpis: [
-        { label: en ? 'Jobs' : 'Lavorazioni', value: `${totalProcessed}` },
-        { label: en ? 'Makespan' : 'Durata Totale', value: `${elapsed.toFixed(2)} h` },
-        { label: en ? 'First Job' : 'Prima in Coda', value: sorted[0].id },
+        { label: loc.jobs, value: `${totalProcessed}` },
+        { label: loc.makespan, value: `${elapsed.toFixed(2)} h` },
+        { label: loc.firstJob, value: sorted[0].id },
       ],
       rows,
       totalProcessed,
@@ -476,20 +469,18 @@ export function executeClassicalCalculation(params: {
       return {
         id: r.id,
         label: r.nome || r.id,
-        metricLabel: en ? 'Cut / Waste' : 'Taglio / Scarto',
-        metricValue: `${len.toFixed(1)} cm (scarto ${itemWaste.toFixed(1)})`,
+        metricLabel: loc.cutWaste,
+        metricValue: `${len.toFixed(1)} cm (${loc.wasteLabel} ${itemWaste.toFixed(1)})`,
         status: itemWaste / (used * barLen) < 0.85 ? 'optimal' : 'neutral',
       };
     });
     return {
       engineName: '1D Cutting Stock Optimizer',
-      plainExplanation: en
-        ? `Cutting plan computed for ${totalProcessed} pieces on 500 cm standard bars: ${bars} bars allocated with ${waste.toFixed(1)} cm total offcut.`
-        : `Piano di taglio calcolato su ${totalProcessed} pezzi (barre da 500 cm): servono ${bars} barre con uno scarto residuo totale di ${waste.toFixed(1)} cm.`,
+      plainExplanation: loc.expCutting(totalProcessed, bars, waste.toFixed(1)),
       kpis: [
-        { label: en ? 'Pieces' : 'Pezzi', value: `${totalProcessed}` },
-        { label: en ? 'Bars Used' : 'Barre Usate', value: `${bars}` },
-        { label: en ? 'Total Waste' : 'Scarto Totale', value: `${waste.toFixed(1)} cm` },
+        { label: loc.pieces, value: `${totalProcessed}` },
+        { label: loc.barsUsed, value: `${bars}` },
+        { label: loc.totalWaste, value: `${waste.toFixed(1)} cm` },
       ],
       rows,
       totalProcessed,
@@ -507,20 +498,18 @@ export function executeClassicalCalculation(params: {
       return {
         id: r.id,
         label: r.nome || r.id,
-        metricLabel: en ? 'Cycle Time' : 'Tempo Ciclo',
+        metricLabel: loc.cycleTime,
         metricValue: `${tc.toFixed(2)} min`,
         status: tc > meanCycle * 1.15 ? 'attention' : 'optimal',
       };
     });
     return {
       engineName: 'Assembly Line Balancer',
-      plainExplanation: en
-        ? `Line balancing evaluated ${totalProcessed} stations: total cycle is ${totalCycle.toFixed(2)} min (avg ${meanCycle.toFixed(2)} min/station). Bottleneck is "${bottleneck}".`
-        : `Bilanciamento linea completato su ${totalProcessed} stazioni: tempo ciclo totale ${totalCycle.toFixed(2)} min (media ${meanCycle.toFixed(2)} min/stazione). Il collo di bottiglia è "${bottleneck}".`,
+      plainExplanation: loc.expAssembly(totalProcessed, totalCycle.toFixed(2), meanCycle.toFixed(2), bottleneck),
       kpis: [
-        { label: en ? 'Stations' : 'Stazioni', value: `${totalProcessed}` },
-        { label: en ? 'Avg Cycle' : 'Media Stazione', value: `${meanCycle.toFixed(2)} min` },
-        { label: en ? 'Bottleneck' : 'Collo Bottiglia', value: bottleneck },
+        { label: loc.stations, value: `${totalProcessed}` },
+        { label: loc.avgCycle, value: `${meanCycle.toFixed(2)} min` },
+        { label: loc.bottleneck, value: bottleneck },
       ],
       rows,
       totalProcessed,
@@ -534,19 +523,17 @@ export function executeClassicalCalculation(params: {
     const rows: ClassicalRowResult[] = sorted.map((r, idx) => ({
       id: r.id,
       label: `#${idx + 1} ${r.nome || r.id}`,
-      metricLabel: en ? 'Criticality' : 'Criticità',
-      metricValue: `${(r.peso * 100).toFixed(1)}% → ${r.peso >= 0.7 ? (en ? 'Urgent' : 'Urgente') : (en ? 'Planned' : 'Programmata')}`,
+      metricLabel: loc.criticality,
+      metricValue: `${(r.peso * 100).toFixed(1)}% → ${r.peso >= 0.7 ? loc.urgent : loc.planned}`,
       status: r.peso >= 0.7 ? 'attention' : 'optimal',
     }));
     return {
       engineName: 'Predictive Maintenance Priority Planner',
-      plainExplanation: en
-        ? `Ranked ${totalProcessed} assets by criticality: ${urgent} require immediate maintenance (top priority "${sorted[0].id}" at ${(sorted[0].peso * 100).toFixed(0)}%).`
-        : `Classifica manutenzione stilata su ${totalProcessed} impianti: ${urgent} richiedono intervento prioritario, a partire da "${sorted[0].id}" (criticità ${(sorted[0].peso * 100).toFixed(0)}%).`,
+      plainExplanation: loc.expMaint(totalProcessed, urgent, sorted[0].id, (sorted[0].peso * 100).toFixed(0)),
       kpis: [
-        { label: en ? 'Assets' : 'Impianti', value: `${totalProcessed}` },
-        { label: en ? 'Urgent' : 'Interventi Urgenti', value: `${urgent}` },
-        { label: en ? 'Top Risk' : 'Priorità #1', value: sorted[0].id },
+        { label: loc.assets, value: `${totalProcessed}` },
+        { label: loc.urgentCount, value: `${urgent}` },
+        { label: loc.topRisk, value: sorted[0].id },
       ],
       rows,
       totalProcessed,
@@ -581,20 +568,18 @@ export function executeClassicalCalculation(params: {
     const routeStr = order.map((idx) => points[idx].id).join(' → ');
     const rows: ClassicalRowResult[] = order.map((idx, step) => ({
       id: points[idx].id,
-      label: `${en ? 'Stop' : 'Tappa'} ${step + 1}: ${points[idx].nome}`,
-      metricLabel: en ? 'Coordinates' : 'Posizione',
+      label: `${loc.stopPrefix} ${step + 1}: ${points[idx].nome}`,
+      metricLabel: loc.coordinates,
       metricValue: `(${points[idx].x.toFixed(1)}, ${points[idx].y.toFixed(1)})`,
       status: 'optimal',
     }));
     return {
       engineName: codeUpper.includes('VRPTW') ? 'VRPTW Nearest-Neighbor Router' : 'Robot Toolpath Optimizer',
-      plainExplanation: en
-        ? `Optimal sequence computed across ${totalProcessed} points with total path distance ${totalDist.toFixed(1)} units: ${routeStr}.`
-        : `Sequenza ottimale calcolata su ${totalProcessed} punti con distanza totale ${totalDist.toFixed(1)}: ${routeStr}.`,
+      plainExplanation: loc.expRouting(totalProcessed, totalDist.toFixed(1), routeStr),
       kpis: [
-        { label: en ? 'Waypoints' : 'Tappe', value: `${totalProcessed}` },
-        { label: en ? 'Total Distance' : 'Distanza Totale', value: `${totalDist.toFixed(1)}` },
-        { label: en ? 'Start' : 'Partenza', value: points[order[0]].id },
+        { label: loc.waypoints, value: `${totalProcessed}` },
+        { label: loc.totalDistance, value: `${totalDist.toFixed(1)}` },
+        { label: loc.startNode, value: points[order[0]].id },
       ],
       rows,
       totalProcessed,
@@ -628,20 +613,18 @@ export function executeClassicalCalculation(params: {
       return {
         id: u.id,
         label: u.nome,
-        metricLabel: en ? 'Dispatched' : 'Produzione',
+        metricLabel: loc.dispatched,
         metricValue: `${mw.toFixed(1)} MW (cap ${u.cap.toFixed(0)} MW)`,
         status: mw > 0 ? 'optimal' : 'neutral',
       };
     });
     return {
       engineName: 'Optimal Power Flow (Merit Order Dispatch)',
-      plainExplanation: en
-        ? `Economic grid dispatch allocated ${totalProduced.toFixed(0)} MW across ${totalProcessed} generators over ${horizonDays} days (demand target ${targetDemand} MW).`
-        : `Dispacciamento economico calcolato su ${totalProcessed} centrali su orizzonte ${horizonDays} giorni: erogati ${totalProduced.toFixed(0)} MW (fabbisogno target ${targetDemand} MW).`,
+      plainExplanation: loc.expOpf(totalProcessed, horizonDays, totalProduced.toFixed(0), targetDemand),
       kpis: [
-        { label: en ? 'Power Supplied' : 'Potenza Erogata', value: `${totalProduced.toFixed(0)} MW` },
-        { label: en ? 'Period Cost' : 'Costo Periodo', value: `${(totalCost / 1000).toFixed(1)} k€` },
-        { label: en ? 'Horizon' : 'Orizzonte', value: `${horizonDays} ${en ? 'd' : 'gg'}` },
+        { label: loc.powerSupplied, value: `${totalProduced.toFixed(0)} MW` },
+        { label: loc.periodCost, value: `${(totalCost / 1000).toFixed(1)} k€` },
+        { label: loc.horizon, value: `${horizonDays} ${loc.daysShort}` },
       ],
       rows,
       totalProcessed,
@@ -662,19 +645,17 @@ export function executeClassicalCalculation(params: {
     const rows: ClassicalRowResult[] = turb.map((t) => ({
       id: t.id,
       label: t.nome,
-      metricLabel: en ? 'Coords' : 'Coordinate',
+      metricLabel: loc.coordinates,
       metricValue: `(${t.x.toFixed(0)} m, ${t.y.toFixed(0)} m)`,
       status: meanDist >= 250 || dists.length === 0 ? 'optimal' : 'attention',
     }));
     return {
       engineName: 'Wind Farm Layout Optimizer',
-      plainExplanation: en
-        ? `Evaluated spacing across ${totalProcessed} wind turbines over ${horizonDays} days: mean inter-turbine distance is ${meanDist.toFixed(1)} m, estimated yield ${estYieldMwh} MWh.`
-        : `Analisi posizionamento su ${totalProcessed} turbine eoliche (${horizonDays} gg): distanza media ${meanDist.toFixed(1)} m, resa stimata nel periodo ${estYieldMwh} MWh.`,
+      plainExplanation: loc.expWind(totalProcessed, horizonDays, meanDist.toFixed(1), estYieldMwh),
       kpis: [
-        { label: en ? 'Mean Spacing' : 'Distanza Media', value: `${meanDist.toFixed(1)} m` },
-        { label: en ? 'Period Yield' : 'Resa Periodo', value: `${estYieldMwh} MWh` },
-        { label: en ? 'Horizon' : 'Orizzonte', value: `${horizonDays} ${en ? 'd' : 'gg'}` },
+        { label: loc.meanSpacing, value: `${meanDist.toFixed(1)} m` },
+        { label: loc.periodYield, value: `${estYieldMwh} MWh` },
+        { label: loc.horizon, value: `${horizonDays} ${loc.daysShort}` },
       ],
       rows,
       totalProcessed,
@@ -691,20 +672,18 @@ export function executeClassicalCalculation(params: {
       return {
         id: r.id,
         label: r.nome || r.id,
-        metricLabel: en ? 'Ready At' : 'Ricarica Completa',
+        metricLabel: loc.readyAt,
         metricValue: `${timeH.toFixed(2)} h (SoC ${(r.peso * 100).toFixed(0)}%)`,
         status: 'optimal',
       };
     });
     return {
       engineName: 'V2G Smart Charging Scheduler',
-      plainExplanation: en
-        ? `Smart charging schedule sequenced ${totalProcessed} EVs over ${horizonDays} days (${cycles} monthly cycles), finishing each fleet cycle in ${timeH.toFixed(2)} hours.`
-        : `Calendario ricarica ottimizzato per ${totalProcessed} veicoli su ${horizonDays} giorni (${cycles} cicli mensili): durata per ciclo flotta ${timeH.toFixed(2)} ore.`,
+      plainExplanation: loc.expV2g(totalProcessed, horizonDays, cycles, timeH.toFixed(2)),
       kpis: [
-        { label: en ? 'Cycle Window' : 'Finestra Ciclo', value: `${timeH.toFixed(2)} h` },
-        { label: en ? 'First Charged' : 'Primo Pronto', value: sorted[0].id },
-        { label: en ? 'Horizon' : 'Orizzonte', value: `${horizonDays} ${en ? 'd' : 'gg'}` },
+        { label: loc.cycleWindow, value: `${timeH.toFixed(2)} h` },
+        { label: loc.firstCharged, value: sorted[0].id },
+        { label: loc.horizon, value: `${horizonDays} ${loc.daysShort}` },
       ],
       rows,
       totalProcessed,
@@ -720,20 +699,18 @@ export function executeClassicalCalculation(params: {
       return {
         id: r.id,
         label: r.nome || r.id,
-        metricLabel: en ? 'Output' : 'Energia Prodotta',
+        metricLabel: loc.outputLabel,
         metricValue: `${mwh.toFixed(1)} MWh`,
         status: r.peso >= 0.5 ? 'optimal' : 'neutral',
       };
     });
     return {
       engineName: 'Hydro Pumped-Storage Optimizer',
-      plainExplanation: en
-        ? `Hydraulic dispatch across ${totalProcessed} basins over ${horizonDays} days yields ${totalMwh.toFixed(1)} MWh of recoverable energy.`
-        : `Ottimizzazione idroelettrica su ${totalProcessed} bacini per ${horizonDays} giorni: produzione complessiva stimata pari a ${totalMwh.toFixed(1)} MWh.`,
+      plainExplanation: loc.expHydro(totalProcessed, horizonDays, totalMwh.toFixed(1)),
       kpis: [
-        { label: en ? 'Total Energy' : 'Energia Totale', value: `${totalMwh.toFixed(1)} MWh` },
-        { label: en ? 'Avg Yield' : 'Media Bacino', value: `${(totalMwh / totalProcessed).toFixed(1)} MWh` },
-        { label: en ? 'Horizon' : 'Orizzonte', value: `${horizonDays} ${en ? 'd' : 'gg'}` },
+        { label: loc.totalEnergy, value: `${totalMwh.toFixed(1)} MWh` },
+        { label: loc.avgYield, value: `${(totalMwh / totalProcessed).toFixed(1)} MWh` },
+        { label: loc.horizon, value: `${horizonDays} ${loc.daysShort}` },
       ],
       rows,
       totalProcessed,
@@ -750,20 +727,18 @@ export function executeClassicalCalculation(params: {
       return {
         id: r.id,
         label: r.nome || r.id,
-        metricLabel: en ? 'Remaining SoH' : 'Capacità Residua',
-        metricValue: `${cap.toFixed(1)}% (${cycles} cicli)`,
+        metricLabel: loc.remainingSoh,
+        metricValue: `${cap.toFixed(1)}% (${cycles} ${loc.cyclesUnit})`,
         status: cap >= 92 ? 'optimal' : 'attention',
       };
     });
     return {
       engineName: 'Battery Degradation Simulator',
-      plainExplanation: en
-        ? `Degradation check across ${totalProcessed} battery packs over ${horizonDays} days shows an average remaining state-of-health of ${(sumCap / totalProcessed).toFixed(1)}%.`
-        : `Simulazione usura completata su ${totalProcessed} batterie su ${horizonDays} giorni: la capacità residua media stimata è ${(sumCap / totalProcessed).toFixed(1)}%.`,
+      plainExplanation: loc.expBattery(totalProcessed, horizonDays, (sumCap / totalProcessed).toFixed(1)),
       kpis: [
-        { label: en ? 'Avg SoH' : 'SoH Medio', value: `${(sumCap / totalProcessed).toFixed(1)}%` },
-        { label: en ? 'Min SoH' : 'SoH Minimo', value: `${Math.min(...risorse.map((r) => Math.max(0, 100 - Math.round(r.peso * 1000 * T) * 0.01))).toFixed(1)}%` },
-        { label: en ? 'Horizon' : 'Orizzonte', value: `${horizonDays} ${en ? 'd' : 'gg'}` },
+        { label: loc.avgSoh, value: `${(sumCap / totalProcessed).toFixed(1)}%` },
+        { label: loc.minSoh, value: `${Math.min(...risorse.map((r) => Math.max(0, 100 - Math.round(r.peso * 1000 * T) * 0.01))).toFixed(1)}%` },
+        { label: loc.horizon, value: `${horizonDays} ${loc.daysShort}` },
       ],
       rows,
       totalProcessed,
@@ -787,20 +762,18 @@ export function executeClassicalCalculation(params: {
       return {
         id: r.id,
         label: r.nome || r.id,
-        metricLabel: en ? 'Container / Vol' : 'Container / Vol.',
+        metricLabel: loc.containerVol,
         metricValue: `#${binCount} (${vol.toFixed(1)} u³)`,
         status: 'optimal',
       };
     });
     return {
       engineName: '3D Bin Packing Optimizer',
-      plainExplanation: en
-        ? `First-Fit Decreasing packing for ${horizonDays}-day demand fitted all ${totalProcessed} items into ${binCount} container(s) (capacity 500 u³ each).`
-        : `Ottimizzazione carico su orizzonte ${horizonDays} giorni per ${totalProcessed} colli: tutto il materiale entra in ${binCount} container (capienza 500 u³ ciascuno).`,
+      plainExplanation: loc.expBinpack(horizonDays, totalProcessed, binCount),
       kpis: [
-        { label: en ? 'Containers' : 'Container Usati', value: `${binCount}` },
-        { label: en ? 'Last Fill' : 'Riempimento Finale', value: `${Math.min(100, (currentLoad / cap) * 100).toFixed(0)}%` },
-        { label: en ? 'Horizon' : 'Orizzonte', value: `${horizonDays} ${en ? 'd' : 'gg'}` },
+        { label: loc.containers, value: `${binCount}` },
+        { label: loc.lastFill, value: `${Math.min(100, (currentLoad / cap) * 100).toFixed(0)}%` },
+        { label: loc.horizon, value: `${horizonDays} ${loc.daysShort}` },
       ],
       rows,
       totalProcessed,
@@ -831,20 +804,18 @@ export function executeClassicalCalculation(params: {
       return {
         id: r.id,
         label: r.nome || r.id,
-        metricLabel: en ? `Day ${simDays} (S/I/R)` : `Giorno ${simDays} (S/I/R)`,
+        metricLabel: loc.daySirMetric(simDays),
         metricValue: `S:${Math.round(S)} | I:${Math.round(I)} | R:${Math.round(R)}`,
         status: I / pop > 0.02 ? 'attention' : 'optimal',
       };
     });
     return {
-      engineName: `SIR Epidemiological Simulator (${simDays} days)`,
-      plainExplanation: en
-        ? `${simDays}-day SIR projection across ${totalProcessed} clusters estimates ${Math.round(totalI)} active cases and ${Math.round(totalR)} recovered.`
-        : `Simulazione epidemiologica SIR a ${simDays} giorni su ${totalProcessed} aree: stimati ${Math.round(totalI)} casi attivi residui e ${Math.round(totalR)} guariti.`,
+      engineName: `SIR Epidemiological Simulator (${simDays} ${loc.daysShort})`,
+      plainExplanation: loc.expEpidemic(simDays, totalProcessed, Math.round(totalI), Math.round(totalR)),
       kpis: [
-        { label: en ? `Active (${simDays}d)` : `Attivi (${simDays} gg)`, value: `${Math.round(totalI)}` },
-        { label: en ? 'Recovered' : 'Guariti', value: `${Math.round(totalR)}` },
-        { label: en ? 'Horizon' : 'Orizzonte', value: `${simDays} ${en ? 'd' : 'gg'}` },
+        { label: loc.activeDays(simDays), value: `${Math.round(totalI)}` },
+        { label: loc.recovered, value: `${Math.round(totalR)}` },
+        { label: loc.horizon, value: `${simDays} ${loc.daysShort}` },
       ],
       rows,
       totalProcessed,
@@ -871,7 +842,7 @@ export function executeClassicalCalculation(params: {
     const rows: ClassicalRowResult[] = scores.map((item) => ({
       id: item.r.id,
       label: item.r.nome || item.r.id,
-      metricLabel: codeUpper.includes('GNN') ? (en ? 'GNN Score' : 'Score Propagato') : (en ? 'Centrality' : 'Centralità'),
+      metricLabel: codeUpper.includes('GNN') ? loc.gnnScore : loc.centrality,
       metricValue: codeUpper.includes('GNN')
         ? `${(item.propagated * 100).toFixed(1)}% (centr. ${(item.centrality * 100).toFixed(0)}%)`
         : `${(item.centrality * 100).toFixed(1)}%`,
@@ -879,13 +850,11 @@ export function executeClassicalCalculation(params: {
     }));
     return {
       engineName: codeUpper.includes('GNN') ? 'Graph Neural Network (Message Passing)' : 'Graph Centrality Analyzer',
-      plainExplanation: en
-        ? `Network propagation identified "${scores[0].r.id}" as the highest-influence hub (${(scores[0].centrality * 100).toFixed(1)}% centrality across ${totalProcessed} nodes).`
-        : `Analisi di rete completata su ${totalProcessed} nodi: "${scores[0].r.id}" è il nodo più centrale e influente (centralità ${(scores[0].centrality * 100).toFixed(1)}%).`,
+      plainExplanation: loc.expGraph(totalProcessed, scores[0].r.id, (scores[0].centrality * 100).toFixed(1)),
       kpis: [
-        { label: en ? 'Nodes' : 'Nodi', value: `${totalProcessed}` },
-        { label: en ? 'Top Hub' : 'Nodo Centrale', value: scores[0].r.id },
-        { label: en ? 'Peak Centrality' : 'Centralità Max', value: `${(scores[0].centrality * 100).toFixed(1)}%` },
+        { label: loc.nodes, value: `${totalProcessed}` },
+        { label: loc.topHub, value: scores[0].r.id },
+        { label: loc.peakCentrality, value: `${(scores[0].centrality * 100).toFixed(1)}%` },
       ],
       rows,
       totalProcessed,
@@ -902,21 +871,19 @@ export function executeClassicalCalculation(params: {
       return {
         id: r.id,
         label: r.nome || r.id,
-        metricLabel: en ? 'Best Action' : 'Azione Ottima',
-        metricValue: `${bestAction === 1 ? (en ? 'Activate (1)' : 'Attiva (1)') : (en ? 'Hold (0)' : 'Attendi (0)')} | Q=${qAct.toFixed(2)}`,
+        metricLabel: loc.bestAction,
+        metricValue: `${bestAction === 1 ? loc.activateAction : loc.holdAction} | Q=${qAct.toFixed(2)}`,
         status: bestAction === 1 ? 'optimal' : 'neutral',
       };
     });
     const activeCount = rows.filter((r) => r.status === 'optimal').length;
     return {
       engineName: 'Reinforcement Learning (Q-Table Policy)',
-      plainExplanation: en
-        ? `Q-Learning converged across ${totalProcessed} states over ${horizonDays} days (γ=${gamma.toFixed(2)}): recommends activating ${activeCount} controls to maximize cumulative reward.`
-        : `Politica Q-Learning appresa su ${totalProcessed} stati per ${horizonDays} giorni (γ=${gamma.toFixed(2)}): consiglia di attivare ${activeCount} azioni su ${totalProcessed}.`,
+      plainExplanation: loc.expRl(totalProcessed, horizonDays, gamma.toFixed(2), activeCount),
       kpis: [
-        { label: en ? 'Active Policy' : 'Azioni Attive', value: `${activeCount}/${totalProcessed}` },
+        { label: loc.activePolicy, value: `${activeCount}/${totalProcessed}` },
         { label: 'Gamma (γ)', value: gamma.toFixed(2) },
-        { label: en ? 'Horizon' : 'Orizzonte', value: `${horizonDays} ${en ? 'd' : 'gg'}` },
+        { label: loc.horizon, value: `${horizonDays} ${loc.daysShort}` },
       ],
       rows,
       totalProcessed,
@@ -952,12 +919,12 @@ export function executeClassicalCalculation(params: {
       } else if (codeUpper.includes('VAE') || codeUpper.includes('MOLGEN')) {
         val = `C${Math.max(4, Math.round(r.peso * 12))}H${Math.max(8, Math.round(r.peso * 22))}O${Math.max(1, Math.round(r.peso * 4))} (${(score * 100).toFixed(0)}%)`;
       } else {
-        val = `${positive ? (en ? 'Positive / Class 1' : 'Positivo / Classe 1') : (en ? 'Negative / Class 0' : 'Negativo / Classe 0')} (${(score * 100).toFixed(1)}%)`;
+        val = `${positive ? loc.positiveClass : loc.negativeClass} (${(score * 100).toFixed(1)}%)`;
       }
       return {
         id: r.id,
         label: r.nome || r.id,
-        metricLabel: en ? 'Prediction' : 'Esito Modello',
+        metricLabel: loc.predictionLabel,
         metricValue: val,
         status: positive ? 'optimal' : 'neutral',
       };
@@ -965,13 +932,11 @@ export function executeClassicalCalculation(params: {
     const hits = rows.filter((r) => r.status === 'optimal').length;
     return {
       engineName: modelCode || 'Classical ML Inference',
-      plainExplanation: en
-        ? `Model evaluated ${totalProcessed} records over ${horizonDays} days under "${strategy}" criteria (threshold ${(threshold * 100).toFixed(1)}%): ${hits} passed/flagged positive.`
-        : `Modello eseguito su ${totalProcessed} elementi su orizzonte ${horizonDays} giorni con criterio "${strategy}" (soglia ${(threshold * 100).toFixed(1)}%): ${hits} su ${totalProcessed} superano la soglia.`,
+      plainExplanation: loc.expMl(totalProcessed, horizonDays, strategy, (threshold * 100).toFixed(1), hits),
       kpis: [
-        { label: en ? 'Class 1 / Positive' : 'Esiti Positivi', value: `${hits}/${totalProcessed}` },
-        { label: en ? 'Threshold' : 'Soglia', value: `${(threshold * 100).toFixed(1)}%` },
-        { label: en ? 'Horizon' : 'Orizzonte', value: `${horizonDays} ${en ? 'd' : 'gg'}` },
+        { label: loc.positiveOutcomes, value: `${hits}/${totalProcessed}` },
+        { label: loc.thresholdLabel, value: `${(threshold * 100).toFixed(1)}%` },
+        { label: loc.horizon, value: `${horizonDays} ${loc.daysShort}` },
       ],
       rows,
       totalProcessed,
@@ -1033,20 +998,27 @@ export function executeClassicalCalculation(params: {
   const rows: ClassicalRowResult[] = indexed.map((item) => ({
     id: item.r.id,
     label: item.r.nome || item.r.id,
-    metricLabel: en ? 'Optimal Share' : 'Allocazione Ottima',
+    metricLabel: loc.optimalShare,
     metricValue: `${(item.alloc * 100).toFixed(1)}%`,
     status: item.alloc >= 1 / (n * 1.5) ? 'optimal' : 'neutral',
   }));
 
   return {
-    engineName: `SLSQP / Markowitz (${sectorName || scenarioName} · ${horizonDays} gg)`,
-    plainExplanation: en
-      ? `Optimization converged across ${n} resources over a ${horizonDays}-day horizon (${strategy}): top allocation goes to "${topAsset.r.id}" (${(topAsset.alloc * 100).toFixed(1)}%), achieving a horizon return index of ${(expectedReturn * 100).toFixed(1)}% with volatility ${(volatility * 100).toFixed(1)}% (Sharpe ${sharpe.toFixed(2)}).`
-      : `L'ottimizzazione sui tuoi dati (${n} risorse e matrice dei vincoli) su orizzonte ${horizonDays} giorni con strategia "${strategy}" è arrivata a convergenza: quota principale a "${topAsset.r.id}" (${(topAsset.alloc * 100).toFixed(1)}%), indice atteso nel periodo ${(expectedReturn * 100).toFixed(1)}% con volatilità ${(volatility * 100).toFixed(1)}% (Sharpe ${sharpe.toFixed(2)}).`,
+    engineName: `SLSQP / Markowitz (${sectorName || scenarioName} · ${horizonDays} ${loc.daysShort})`,
+    plainExplanation: loc.expDefault(
+      n,
+      horizonDays,
+      strategy,
+      topAsset.r.id,
+      (topAsset.alloc * 100).toFixed(1),
+      (expectedReturn * 100).toFixed(1),
+      (volatility * 100).toFixed(1),
+      sharpe.toFixed(2)
+    ),
     kpis: [
-      { label: en ? 'Top Choice' : 'Scelta Principale', value: `${topAsset.r.id} (${(topAsset.alloc * 100).toFixed(0)}%)` },
-      { label: en ? `Return (${horizonDays}d)` : `Indice (${horizonDays} gg)`, value: `${(expectedReturn * 100).toFixed(1)}%` },
-      { label: en ? 'Sharpe / Horizon' : 'Sharpe / Orizzonte', value: `${sharpe.toFixed(2)} (${horizonDays} ${en ? 'd' : 'gg'})` },
+      { label: loc.topChoice, value: `${topAsset.r.id} (${(topAsset.alloc * 100).toFixed(0)}%)` },
+      { label: loc.returnDays(horizonDays), value: `${(expectedReturn * 100).toFixed(1)}%` },
+      { label: loc.sharpeHorizon, value: `${sharpe.toFixed(2)} (${horizonDays} ${loc.daysShort})` },
     ],
     rows,
     totalProcessed: n,
@@ -1063,7 +1035,7 @@ export function formatClassicalResultForChat(params: {
   language?: string;
 }): string {
   const { result, sectorName, scenarioName, modelCode, strategy, periodo, language = 'it' } = params;
-  const en = isEnglishLang(language);
+  const loc = getClassicalLocalePack(language);
   const horizon = parseHorizonDays(periodo);
   const maxShown = 12;
   const shownRows = result.rows.slice(0, maxShown);
@@ -1071,40 +1043,19 @@ export function formatClassicalResultForChat(params: {
 
   const kpiLine = result.kpis.map((k) => `**${k.label}:** ${k.value}`).join('  |  ');
   const rowsLines = shownRows.map((r) => `• **${r.label}**: ${r.metricValue}`).join('\n');
-  const moreLine =
-    remaining > 0
-      ? en
-        ? `\n*...and ${remaining} more rows (full list inside the Results Pop-up).*`
-        : `\n*...e altre ${remaining} righe (tabella completa nel Pop-up Risultati).*`
-      : '';
+  const moreLine = remaining > 0 ? loc.chatMoreRows(remaining) : '';
 
-  if (en) {
-    return `✅ **CLASSICAL CALCULATION RESULT**
-**Sector:** ${sectorName} | **Scenario:** ${scenarioName} (${modelCode}) | **Strategy:** ${strategy} | **Horizon:** ${horizon.label} (${horizon.days}d)
+  return `${loc.chatTitle}
+**${loc.chatSector}:** ${sectorName} | **${loc.chatScenario}:** ${scenarioName} (${modelCode}) | **${loc.chatStrategy}:** ${strategy} | **${loc.chatHorizon}:** ${horizon.label} (${horizon.days}${loc.daysShort})
 
-**In plain words:**
+**${loc.chatPlainWords}:**
 ${result.plainExplanation}
 
-**Key Metrics:**
+**${loc.chatKeyMetrics}:**
 ${kpiLine}
 
-**Computed Values:**
+**${loc.chatComputedValues}:**
 ${rowsLines}${moreLine}
 
-💡 *The generated Python script and JSON manifest are ready in the **Results View**.*`;
-  }
-
-  return `✅ **RISULTATO DEL CALCOLO CLASSICO**
-**Settore:** ${sectorName} | **Scenario:** ${scenarioName} (${modelCode}) | **Strategia:** ${strategy} | **Orizzonte:** ${horizon.label} (${horizon.days} gg)
-
-**In parole semplici:**
-${result.plainExplanation}
-
-**Indicatori Principali:**
-${kpiLine}
-
-**Valori Calcolati:**
-${rowsLines}${moreLine}
-
-💡 *Lo script Python generato e il Manifest JSON completi sono mostrati nella **Schermata Risultati**.*`;
+${loc.chatFooter}`;
 }

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Globe, Check } from 'lucide-react';
 import { LANGUAGES, LanguageCode } from '../types';
+import { useTranslation } from '../lib/TranslationContext';
 
 interface Props {
   currentLanguage: LanguageCode;
@@ -11,6 +12,7 @@ interface Props {
 
 export default function LanguageSelector({ currentLanguage, onLanguageChange, direction = 'down' }: Props) {
   const [isOpen, setIsOpen] = useState(false);
+  const { t } = useTranslation();
 
   const activeLang = LANGUAGES.find(l => l.code === currentLanguage) || LANGUAGES[0];
 
@@ -19,7 +21,7 @@ export default function LanguageSelector({ currentLanguage, onLanguageChange, di
       <button
         onClick={() => setIsOpen(!isOpen)}
         className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-white/5 border border-white/10 rounded-xl text-gray-300 hover:text-quantum-primary hover:border-quantum-primary/50 transition-all font-mono text-[10px] sm:text-xs uppercase tracking-wider backdrop-blur-md cursor-pointer"
-        title="Seleziona Lingua Interfaccia"
+        title={t('select_language_tooltip')}
       >
         <Globe className="w-3.5 h-3.5 text-quantum-primary" />
         <span className="font-bold">{activeLang.code.toUpperCase()}</span>

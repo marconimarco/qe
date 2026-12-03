@@ -153,49 +153,11 @@ function BlochSphere({ theta, phi, targetAlgoritmo }: { theta: number; phi: numb
   return <canvas ref={canvasRef} width={280} height={280} className="w-full max-w-[280px] mx-auto" />;
 }
 
-const INTERVIEW_MODAL_COPY: Record<string, {
-  title: string;
-  autoBadge: string;
-  downloadBtn: string;
-}> = {
-  it: {
-    title: 'Report Completo & Intervista (.txt: Intervista + CSV + Pop-up + Codici)',
-    autoBadge: 'Report completo scaricato in automatico',
-    downloadBtn: 'Scarica Tutto (.txt)',
-  },
-  en: {
-    title: 'Complete Report & Interview (.txt: Interview + CSV + Pop-up + Code)',
-    autoBadge: 'Full report auto-downloaded',
-    downloadBtn: 'Download All (.txt)',
-  },
-  de: {
-    title: 'Vollständiger Bericht & Interview (.txt: Interview + CSV + Pop-up + Code)',
-    autoBadge: 'Vollständiger Bericht automatisch heruntergeladen',
-    downloadBtn: 'Alles herunterladen (.txt)',
-  },
-  fr: {
-    title: 'Rapport Complet & Entretien (.txt : Entretien + CSV + Pop-up + Codes)',
-    autoBadge: 'Rapport complet téléchargé automatiquement',
-    downloadBtn: 'Tout télécharger (.txt)',
-  },
-  zh: {
-    title: '完整报告与访谈记录 (.txt：访谈 + CSV + 弹窗结果 + 代码)',
-    autoBadge: '完整报告已自动下载',
-    downloadBtn: '下载全部 (.txt)',
-  },
-  ja: {
-    title: '完全レポート＆インタビュー (.txt：対話 + CSV + ポップアップ結果 + コード)',
-    autoBadge: '完全レポートを自動ダウンロード済み',
-    downloadBtn: 'すべてダウンロード (.txt)',
-  },
-};
-
 export function EndInterviewResultsView({
   onClose, qasmCode, pythonCode, jsonCode, interviewText = '', onDownloadInterview, theta, phi, targetAlgoritmo, sector, scenarioType = 'quantum', fonteDati = 'utente', classicalResult = null, onSendToIBM, isInline = false
 }: EndInterviewResultsProps) {
   const { language } = useTranslation();
   const ui = getAgentUi(language);
-  const interviewCopy = INTERVIEW_MODAL_COPY[language] || INTERVIEW_MODAL_COPY.it;
   const [copiedTranscript, setCopiedTranscript] = useState(false);
   const isQuantumScenario = scenarioType === 'quantum' && targetAlgoritmo.startsWith('Qiskit_');
 
@@ -254,7 +216,7 @@ export function EndInterviewResultsView({
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-500/40 text-xs font-mono font-semibold transition-all cursor-pointer"
             >
               <Download className="w-3.5 h-3.5 text-cyan-300" />
-              <span>{interviewCopy.downloadBtn}</span>
+              <span>{ui.interviewDownloadBtn}</span>
             </button>
           )}
           {!isInline && onClose && (
@@ -361,10 +323,10 @@ export function EndInterviewResultsView({
                       <div className="flex items-center gap-2 flex-wrap">
                         <FileText className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
                         <span className="text-cyan-300 font-semibold tracking-wide">
-                          {interviewCopy.title}
+                          {ui.interviewModalTitle}
                         </span>
                         <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-950/70 text-emerald-300 border border-emerald-500/40">
-                          {interviewCopy.autoBadge}
+                          {ui.interviewAutoBadge}
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
@@ -392,7 +354,7 @@ export function EndInterviewResultsView({
                             className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-500/40 text-[11px] font-semibold transition-all cursor-pointer"
                           >
                             <Download className="w-3.5 h-3.5 text-cyan-300" />
-                            <span>{interviewCopy.downloadBtn}</span>
+                            <span>{ui.interviewDownloadBtn}</span>
                           </button>
                         )}
                       </div>
@@ -508,7 +470,7 @@ export function EndInterviewResultsView({
                         <div className="flex items-center gap-2">
                           <CheckCircle2 className="w-4 h-4 text-emerald-400" />
                           <h4 className="font-mono text-xs font-bold text-emerald-300 uppercase tracking-wider">
-                            {language === 'it' ? 'Risultato Reale del Calcolo Classico' : 'Computed Classical Calculation Result'}
+                            {ui.modalClassicalComputedTitle}
                           </h4>
                         </div>
                         <span className="text-[10px] font-mono text-slate-400">
@@ -533,9 +495,9 @@ export function EndInterviewResultsView({
                         <table className="w-full text-left font-mono text-xs">
                           <thead className="bg-slate-900 text-[10px] text-slate-400 uppercase sticky top-0">
                             <tr>
-                              <th className="px-3 py-2">{language === 'it' ? 'Elemento' : 'Item'}</th>
-                              <th className="px-3 py-2">{language === 'it' ? 'Metrica' : 'Metric'}</th>
-                              <th className="px-3 py-2">{language === 'it' ? 'Valore Calcolato' : 'Computed Value'}</th>
+                              <th className="px-3 py-2">{ui.modalTableItem}</th>
+                              <th className="px-3 py-2">{ui.modalTableMetric}</th>
+                              <th className="px-3 py-2">{ui.modalTableValue}</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-white/5">

@@ -1,4 +1,7 @@
 import { LanguageCode } from '../types';
+import { NEW_UI_KEYS } from './translationsExtraUi';
+import { ES_PATCH, KO_PATCH } from './translationsEsKoPatch';
+import { RU_PATCH, UK_PATCH } from './translationsRuUkPatch';
 
 export const translations: Record<LanguageCode, Record<string, string>> = {
   "it": {
@@ -8832,3 +8835,13 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
     "qbi_q1_prompt": "Which variables from these columns do you want to model or optimize on the quantum circuit? (Name them, or write \"All\")"
   }
 };
+
+Object.assign(translations.es, ES_PATCH);
+Object.assign(translations.ko, KO_PATCH);
+Object.assign(translations.ru, RU_PATCH);
+Object.assign(translations.uk, UK_PATCH);
+
+(Object.keys(NEW_UI_KEYS) as LanguageCode[]).forEach((lang) => {
+  Object.assign(translations[lang], NEW_UI_KEYS[lang]);
+});
+
