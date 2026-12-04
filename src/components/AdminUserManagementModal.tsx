@@ -33,8 +33,11 @@ import {
   resetDefaultAccessLogs,
   exportUserAccessLogsAsJson,
   exportUserAccessLogsAsCsv,
-  logUserAccess
+  logUserAccess,
+  updateUserAppLicense,
+  generateUnlockKeyForUserAdmin
 } from '../services/authService';
+import { AppLockScope, evaluateUserAppLicense } from '../lib/appLicense';
 
 const PERMISSION_ICON_MAP: Record<string, React.ElementType> = {
   Cpu,
@@ -85,6 +88,8 @@ export default function AdminUserManagementModal({
   const [newEmail, setNewEmail] = useState('');
   const [newRole, setNewRole] = useState<UserRole>('user');
   const [newStatus, setNewStatus] = useState<UserStatus>('active');
+  const [newLicenseDays, setNewLicenseDays] = useState<number>(30);
+  const [newLockScope, setNewLockScope] = useState<AppLockScope>('downloaded_only');
 
   // Form states (Edit user)
   const [editUsername, setEditUsername] = useState('');
@@ -93,6 +98,14 @@ export default function AdminUserManagementModal({
   const [editEmail, setEditEmail] = useState('');
   const [editRole, setEditRole] = useState<UserRole>('user');
   const [editStatus, setEditStatus] = useState<UserStatus>('active');
+
+  // App License & Unlock Key modal state
+  const [managingLicenseUser, setManagingLicenseUser] = useState<AuthUser | null>(null);
+  const [licenseDaysInput, setLicenseDaysInput] = useState<number>(30);
+  const [licenseScopeInput, setLicenseScopeInput] = useState<AppLockScope>('downloaded_only');
+  const [generatedUnlockKey, setGeneratedUnlockKey] = useState<string | null>(null);
+  const [copiedUnlockKey, setCopiedUnlockKey] = useState<boolean>(false);
+  const [isGeneratingKey, setIsGeneratingKey] = useState<boolean>(false);
 
   // Password visibility & clipboard states
   const [showAddPassword, setShowAddPassword] = useState(false);
@@ -405,7 +418,9 @@ export default function AdminUserManagementModal({
       role: newRole,
       status: newStatus,
       allowedIcons: newRole === 'admin' ? ALL_APP_ICON_IDS : newAllowedIcons,
-      allowedAgentAiCategories: newRole === 'admin' ? ALL_AGENT_AI_CATEGORY_IDS : newAllowedCategories
+      allowedAgentAiCategories: newRole === 'admin' ? ALL_AGENT_AI_CATEGORY_IDS : newAllowedCategories,
+      appLicenseDays: newRole === 'admin' ? 3650 : Math.max(0, Math.min(3650, Number(newLicenseDays) || 0)),
+      appLockScope: newLockScope,
     });
 
     if (res.success) {
@@ -418,9 +433,80 @@ export default function AdminUserManagementModal({
       setNewEmail('');
       setNewRole('user');
       setNewStatus('active');
+      setNewLicenseDays(30);
+      setNewLockScope('downloaded_only');
       setNewAllowedIcons(ALL_APP_ICON_IDS);
       setNewAllowedCategories(ALL_AGENT_AI_CATEGORY_IDS);
       loadUsers();
+    } else {
+      showToast('error', res.message);
+    }
+  };
+
+  const handleOpenLicenseModal = (user: AuthUser) => {
+    setManagingLicenseUser(user);
+    setLicenseDaysInput(
+      typeof user.appLicenseDays === 'number' && user.appLicenseDays > 0 ? user.appLicenseDays : 30
+    );
+    setLicenseScopeInput(user.appLockScope === 'always' ? 'always' : 'downloaded_only');
+    setGeneratedUnlockKey(null);
+    setCopiedUnlockKey(false);
+  };
+
+  const handleGenerateUnlockKey = async () => {
+    if (!managingLicenseUser) return;
+    const days = Math.max(1, Math.min(3650, Math.round(Number(licenseDaysInput) || 30)));
+    setIsGeneratingKey(true);
+    try {
+      const res = await generateUnlockKeyForUserAdmin(
+        currentUser.role,
+        managingLicenseUser.id,
+        days,
+        licenseScopeInput
+      );
+      if (res.success && res.code) {
+        setGeneratedUnlockKey(res.code);
+        setCopiedUnlockKey(false);
+        if (res.user) setManagingLicenseUser(res.user);
+        loadUsers();
+        showToast('success', res.message);
+      } else {
+        showToast('error', res.message);
+      }
+    } finally {
+      setIsGeneratingKey(false);
+    }
+  };
+
+  const handleApplyLicenseOnline = () => {
+    if (!managingLicenseUser) return;
+    const days = Math.max(1, Math.min(3650, Math.round(Number(licenseDaysInput) || 30)));
+    const res = updateUserAppLicense(currentUser.role, managingLicenseUser.id, {
+      days,
+      scope: licenseScopeInput,
+      action: 'unlock_online',
+    });
+    if (res.success) {
+      if (res.user) setManagingLicenseUser(res.user);
+      loadUsers();
+      showToast('success', res.message);
+    } else {
+      showToast('error', res.message);
+    }
+  };
+
+  const handleLockAndRevokeLicense = () => {
+    if (!managingLicenseUser) return;
+    const res = updateUserAppLicense(currentUser.role, managingLicenseUser.id, {
+      days: 0,
+      scope: licenseScopeInput,
+      action: 'lock_and_revoke',
+    });
+    if (res.success) {
+      setGeneratedUnlockKey(null);
+      if (res.user) setManagingLicenseUser(res.user);
+      loadUsers();
+      showToast('success', res.message);
     } else {
       showToast('error', res.message);
     }
@@ -951,6 +1037,33 @@ export default function AdminUserManagementModal({
                                 : `${user.allowedAgentAiCategories?.length ?? ALL_AGENT_AI_CATEGORY_IDS.length}/${ALL_AGENT_AI_CATEGORIES.length} Categorie AI`}
                             </span>
                           </button>
+
+                          {/* App License / Expiration & Unlock Key Button */}
+                          {user.role !== 'admin' && (() => {
+                            const lic = evaluateUserAppLicense(user, { isDownloadedApp: true });
+                            return (
+                              <button
+                                onClick={() => handleOpenLicenseModal(user)}
+                                className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer flex items-center gap-1.5 ${
+                                  lic.isLocked
+                                    ? 'bg-rose-500/15 border-rose-500/40 text-rose-300 hover:bg-rose-500/25'
+                                    : lic.hasLicenseConfigured
+                                    ? 'bg-amber-500/10 border-amber-500/35 text-amber-300 hover:bg-amber-500/20'
+                                    : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20'
+                                }`}
+                                title="Imposta giorni di scadenza App Scaricata o genera chiave di sblocco"
+                              >
+                                <Lock className="w-3 h-3 shrink-0" />
+                                <span>
+                                  {lic.isLocked
+                                    ? 'App Bloccata • Sblocca'
+                                    : lic.hasLicenseConfigured
+                                    ? `App: ${lic.daysRemaining} gg`
+                                    : `App: ${lic.configuredDays} gg`}
+                                </span>
+                              </button>
+                            );
+                          })()}
 
                           {/* Status Badge & Toggle */}
                           <button
@@ -2088,6 +2201,43 @@ export default function AdminUserManagementModal({
                 </div>
               </div>
 
+              {/* Scadenza & Blocco App Scaricata in Add User */}
+              {newRole === 'user' && (
+                <div className="p-3 bg-amber-950/15 border border-amber-500/25 rounded-2xl space-y-2">
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[10px] uppercase text-amber-300 font-bold mb-1">
+                        Validità App (giorni)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={3650}
+                        value={newLicenseDays}
+                        onChange={(e) => setNewLicenseDays(Math.max(0, Math.min(3650, Number(e.target.value) || 0)))}
+                        className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-1.5 text-white outline-none focus:ring-1 focus:ring-amber-400"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] uppercase text-amber-300 font-bold mb-1">
+                        Ambito Blocco
+                      </label>
+                      <select
+                        value={newLockScope}
+                        onChange={(e) => setNewLockScope(e.target.value as AppLockScope)}
+                        className="w-full bg-[#0b0f19] border border-white/10 rounded-xl px-2.5 py-1.5 text-white outline-none focus:ring-1 focus:ring-amber-400"
+                      >
+                        <option value="downloaded_only">Solo App Scaricata</option>
+                        <option value="always">Web + App Scaricata</option>
+                      </select>
+                    </div>
+                  </div>
+                  <p className="text-[9px] text-gray-400 leading-snug">
+                    Alla scadenza dei giorni impostati l’app scaricata va in blocco e richiederà una chiave generata da te. (0 = blocca subito)
+                  </p>
+                </div>
+              )}
+
               {/* Icon Permissions in Add User */}
               {newRole === 'user' && (
                 <div className="p-3 bg-white/[0.02] border border-white/5 rounded-2xl">
@@ -2886,6 +3036,185 @@ export default function AdminUserManagementModal({
                 Chiudi
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* SUB-MODAL: Gestione Scadenza App Scaricata & Chiave di Sblocco */}
+      {managingLicenseUser && (
+        <div className="fixed inset-0 z-70 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-fadeIn">
+          <div
+            className="w-full max-w-lg bg-[#0c1322] border border-amber-500/40 rounded-3xl p-6 shadow-2xl text-white font-mono text-xs max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-3.5 mb-4">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-300">
+                  <Lock className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-display font-bold uppercase text-sm text-white">
+                    Scadenza App & Chiave di Sblocco
+                  </h3>
+                  <span className="text-[11px] text-amber-300">
+                    Utente: @{managingLicenseUser.username} ({managingLicenseUser.name})
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setManagingLicenseUser(null)}
+                className="p-1.5 hover:bg-white/10 rounded-xl text-gray-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {(() => {
+              const evalDownloaded = evaluateUserAppLicense(managingLicenseUser, { isDownloadedApp: true });
+              return (
+                <div className="space-y-4">
+                  {/* Stato attuale */}
+                  <div className="p-3.5 rounded-2xl bg-black/40 border border-white/10 grid grid-cols-2 gap-2.5 text-[11px]">
+                    <div>
+                      <span className="text-gray-500 block text-[10px]">Stato App Scaricata</span>
+                      <strong className={evalDownloaded.isLocked ? 'text-rose-400' : 'text-emerald-400'}>
+                        {evalDownloaded.isLocked ? 'BLOCCATA (Richiede Chiave)' : `ATTIVA (${evalDownloaded.daysRemaining} gg rimasti)`}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="text-gray-500 block text-[10px]">Scadenza Corrente</span>
+                      <strong className="text-white">
+                        {evalDownloaded.expiresAt
+                          ? new Date(evalDownloaded.expiresAt).toLocaleDateString('it-IT', {
+                              day: '2-digit',
+                              month: '2-digit',
+                              year: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })
+                          : `${evalDownloaded.configuredDays} giorni dalla configurazione`}
+                      </strong>
+                    </div>
+                  </div>
+
+                  {/* Giorni & Ambito */}
+                  <div className="space-y-3 p-3.5 rounded-2xl bg-white/[0.02] border border-white/10">
+                    <div>
+                      <label className="block text-[10px] uppercase text-amber-300 font-bold mb-1.5">
+                        Quanti giorni concedere allo sblocco (1 – 3650 giorni)
+                      </label>
+                      <div className="flex flex-wrap items-center gap-1.5 mb-2">
+                        {[7, 15, 30, 60, 90, 365].map((d) => (
+                          <button
+                            key={d}
+                            type="button"
+                            onClick={() => setLicenseDaysInput(d)}
+                            className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors ${
+                              licenseDaysInput === d
+                                ? 'bg-amber-400 text-black border-amber-300'
+                                : 'bg-white/5 text-gray-300 border-white/10 hover:bg-white/10'
+                            }`}
+                          >
+                            {d} gg
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        type="number"
+                        min={1}
+                        max={3650}
+                        value={licenseDaysInput}
+                        onChange={(e) =>
+                          setLicenseDaysInput(Math.max(1, Math.min(3650, Number(e.target.value) || 1)))
+                        }
+                        className="w-full bg-black/50 border border-white/15 rounded-xl px-3.5 py-2 text-sm text-white font-bold focus:outline-none focus:ring-1 focus:ring-amber-400"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] uppercase text-gray-400 font-bold mb-1">
+                        Dove attivare il blocco alla scadenza
+                      </label>
+                      <select
+                        value={licenseScopeInput}
+                        onChange={(e) => setLicenseScopeInput(e.target.value as AppLockScope)}
+                        className="w-full bg-[#0b0f19] border border-white/15 rounded-xl px-3 py-2 text-white outline-none focus:ring-1 focus:ring-amber-400"
+                      >
+                        <option value="downloaded_only">Solo App Scaricata sul PC / Cellulare (Consigliato)</option>
+                        <option value="always">Ovunque (Browser Web + App Scaricata)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Azione Principale: Genera Chiave di Sblocco */}
+                  <div className="space-y-2.5">
+                    <button
+                      type="button"
+                      disabled={isGeneratingKey}
+                      onClick={handleGenerateUnlockKey}
+                      className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-400 to-cyan-400 hover:from-amber-300 hover:to-cyan-300 text-black font-display font-bold uppercase text-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                    >
+                      <Key className="w-4 h-4" />
+                      <span>
+                        {isGeneratingKey
+                          ? 'Generazione chiave...'
+                          : `Genera Chiave di Sblocco (${licenseDaysInput} giorni)`}
+                      </span>
+                    </button>
+
+                    {generatedUnlockKey && (
+                      <div className="p-3.5 rounded-2xl bg-emerald-950/35 border border-emerald-400/45 space-y-2">
+                        <div className="flex items-center justify-between text-[10px] text-emerald-300 uppercase font-bold">
+                          <span>Chiave da inviare a @{managingLicenseUser.username} (valida anche Offline)</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(generatedUnlockKey);
+                              setCopiedUnlockKey(true);
+                              setTimeout(() => setCopiedUnlockKey(false), 2000);
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 hover:bg-emerald-500/30 cursor-pointer"
+                          >
+                            {copiedUnlockKey ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                            <span>{copiedUnlockKey ? 'Copiata!' : 'Copia'}</span>
+                          </button>
+                        </div>
+                        <div className="p-2.5 rounded-xl bg-black/70 border border-emerald-500/30 text-center text-base font-bold tracking-widest text-white select-all">
+                          {generatedUnlockKey}
+                        </div>
+                        <p className="text-[10px] text-gray-300 font-sans leading-relaxed">
+                          Quando l’utente inserisce questo codice nella schermata di blocco sul proprio PC o telefono, l’app si sblocca subito per <strong>{licenseDaysInput} giorni</strong> (funziona anche in modalità aereo senza internet).
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Azioni Online Dirette */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-white/10">
+                    <button
+                      type="button"
+                      onClick={handleApplyLicenseOnline}
+                      className="py-2 px-3 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-200 font-bold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer"
+                      title="Estende la scadenza online su Firestore senza richiedere il codice se il dispositivo è connesso"
+                    >
+                      <CheckCircle className="w-3.5 h-3.5" />
+                      <span>Sblocca Diretto Online (+{licenseDaysInput} gg)</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleLockAndRevokeLicense}
+                      className="py-2 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-200 font-bold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer"
+                      title="Mette subito l'app in blocco e invalida tutti i codici di sblocco emessi finora"
+                    >
+                      <ShieldAlert className="w-3.5 h-3.5" />
+                      <span>Blocca Subito & Revoca Codici</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}

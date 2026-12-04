@@ -12,6 +12,7 @@ import FirstLoginAgreementModal from './components/FirstLoginAgreementModal';
 import AccessDeniedModal from './components/AccessDeniedModal';
 import TrialDisclaimerModal from './components/TrialDisclaimerModal';
 import TestPage from './components/TestPage';
+import AppLockScreen from './components/AppLockScreen';
 import { SectorId, SECTORS, LanguageCode } from './types';
 import { TranslationProvider, useTranslation } from './lib/TranslationContext';
 import { Layers, ShieldCheck, User, LogOut, Users, Crown, AlertTriangle, WifiOff } from 'lucide-react';
@@ -19,6 +20,7 @@ import { getCurrentSession, logoutUser, CurrentUserSession, isIconAllowedForUser
 import { PWAInstallProvider, usePWAInstall } from './lib/pwa/PWAInstallContext';
 import { PWAInstallButton } from './components/pwa/PWAInstallButton';
 import { getPwaUi } from './lib/pwa/pwaTranslations';
+import { evaluateUserAppLicense } from './lib/appLicense';
 
 export default function App() {
   const [currentLanguage, setCurrentLanguage] = useState<LanguageCode>(() => {
@@ -95,57 +97,106 @@ export default function App() {
     );
   }
 
+  return (
+    <PWAInstallProvider>
+      <TranslationProvider language={currentLanguage}>
+        <LicenseGate
+          currentUser={currentUser}
+          currentLanguage={currentLanguage}
+          hasAcceptedTrial={hasAcceptedTrial}
+          onAcceptTrial={handleAcceptTrial}
+          onLogout={() => {
+            logoutUser();
+            setCurrentUser(null);
+          }}
+          onSessionUpdated={(updated) => setCurrentUser(updated)}
+          setCurrentLanguage={handleLanguageChange}
+        />
+      </TranslationProvider>
+    </PWAInstallProvider>
+  );
+}
+
+function LicenseGate({
+  currentUser,
+  currentLanguage,
+  hasAcceptedTrial,
+  onAcceptTrial,
+  onLogout,
+  onSessionUpdated,
+  setCurrentLanguage,
+}: {
+  currentUser: CurrentUserSession;
+  currentLanguage: LanguageCode;
+  hasAcceptedTrial: boolean;
+  onAcceptTrial: () => void;
+  onLogout: () => void;
+  onSessionUpdated: (user: CurrentUserSession) => void;
+  setCurrentLanguage: (lang: LanguageCode) => void;
+}) {
+  const { isInstalled, isOnline } = usePWAInstall();
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    const refresh = () => setTick((v) => v + 1);
+    const intervalId = window.setInterval(refresh, 30000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, []);
+
+  void tick;
+  const licenseEval = evaluateUserAppLicense(currentUser, {
+    isDownloadedApp: isInstalled,
+  });
+
+  if (licenseEval.isLocked) {
+    return (
+      <AppLockScreen
+        currentUser={currentUser}
+        evaluation={licenseEval}
+        language={currentLanguage}
+        isOnline={isOnline}
+        onUnlocked={() => setTick((v) => v + 1)}
+        onLogout={onLogout}
+      />
+    );
+  }
+
   // Pop-up 1 of 2 (non-admin only): Mandatory blocking Trial / Beta Version Notice on first access
   if (currentUser.role !== 'admin' && !hasAcceptedTrial) {
     return (
-      <PWAInstallProvider>
-        <TranslationProvider language={currentLanguage}>
-          <TrialDisclaimerModal
-            isFirstLoginFlow={true}
-            onAccept={handleAcceptTrial}
-            onDecline={() => {
-              logoutUser();
-              setCurrentUser(null);
-            }}
-          />
-        </TranslationProvider>
-      </PWAInstallProvider>
+      <TrialDisclaimerModal
+        isFirstLoginFlow={true}
+        onAccept={onAcceptTrial}
+        onDecline={onLogout}
+      />
     );
   }
 
   // Pop-up 2 of 2 (non-admin only): Mandatory legal documentation (Disclaimer, NDA, EULA, Privacy Policy) on first access
   if (currentUser.role !== 'admin' && !currentUser.hasAcceptedAgreements) {
     return (
-      <PWAInstallProvider>
-        <TranslationProvider language={currentLanguage}>
-          <FirstLoginAgreementModal
-            currentUser={currentUser}
-            onAccepted={(updated) => setCurrentUser(updated)}
-            onDecline={() => {
-              logoutUser();
-              setCurrentUser(null);
-            }}
-          />
-        </TranslationProvider>
-      </PWAInstallProvider>
+      <FirstLoginAgreementModal
+        currentUser={currentUser}
+        onAccepted={(updated) => onSessionUpdated(updated)}
+        onDecline={onLogout}
+      />
     );
   }
 
   return (
-    <PWAInstallProvider>
-      <TranslationProvider language={currentLanguage}>
-        <AppContent 
-          currentLanguage={currentLanguage} 
-          setCurrentLanguage={handleLanguageChange} 
-          currentUser={currentUser}
-          onLogout={() => {
-            logoutUser();
-            setCurrentUser(null);
-          }}
-          onSessionUpdated={(updated) => setCurrentUser(updated)}
-        />
-      </TranslationProvider>
-    </PWAInstallProvider>
+    <AppContent
+      currentLanguage={currentLanguage}
+      setCurrentLanguage={setCurrentLanguage}
+      currentUser={currentUser}
+      onLogout={onLogout}
+      onSessionUpdated={onSessionUpdated}
+    />
   );
 }
 

@@ -67,6 +67,7 @@ service cloud.firestore {
           'passwordHash', 'passwordSalt', 'hasCloudPassword',
           'hasAcceptedAgreements', 'acceptedAgreementsTimestamp',
           'allowedIcons', 'allowedAgentAiCategories',
+          'appLicenseDays', 'appLicenseExpiresAt', 'appLicenseSecret', 'appLockScope', 'appUnlockCounter',
           'uid', 'createdByUid', 'lastLogin', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
@@ -85,6 +86,11 @@ service cloud.firestore {
         data.createdAt is timestamp &&
         data.updatedAt is timestamp &&
         (!('acceptedAgreementsTimestamp' in data) || (data.acceptedAgreementsTimestamp is string && data.acceptedAgreementsTimestamp.size() <= 64)) &&
+        (!('appLicenseDays' in data) || (data.appLicenseDays is int && data.appLicenseDays >= 0 && data.appLicenseDays <= 3650)) &&
+        (!('appLicenseExpiresAt' in data) || (data.appLicenseExpiresAt is string && data.appLicenseExpiresAt.size() <= 64)) &&
+        (!('appLicenseSecret' in data) || (data.appLicenseSecret is string && data.appLicenseSecret.size() <= 64)) &&
+        (!('appLockScope' in data) || (data.appLockScope == 'downloaded_only' || data.appLockScope == 'always')) &&
+        (!('appUnlockCounter' in data) || (data.appUnlockCounter is int && data.appUnlockCounter >= 0 && data.appUnlockCounter <= 1000000)) &&
         (!('uid' in data) || (data.uid is string && data.uid.size() <= 128)) &&
         (!('lastLogin' in data) || (data.lastLogin is string && data.lastLogin.size() <= 64));
     }

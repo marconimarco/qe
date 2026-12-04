@@ -90,6 +90,29 @@
           "type": "array",
           "description": "Bounded list of permitted Agent AI industry sector IDs (max 20)."
         },
+        "appLicenseDays": {
+          "type": "integer",
+          "description": "Authorized usage duration in days (0 to 3650; 0 locks immediately)."
+        },
+        "appLicenseExpiresAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO-8601 expiration timestamp for the downloaded application."
+        },
+        "appLicenseSecret": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Per-user HMAC-SHA256 secret used to verify offline unlock keys."
+        },
+        "appLockScope": {
+          "type": "string",
+          "enum": ["downloaded_only", "always"],
+          "description": "Controls whether expiration lock enforces on downloaded PWA only or always."
+        },
+        "appUnlockCounter": {
+          "type": "integer",
+          "description": "Monotonic revocation epoch counter managed by administrator (0 to 1000000)."
+        },
         "uid": {
           "type": "string",
           "maxLength": 128

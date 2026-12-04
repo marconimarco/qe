@@ -126,6 +126,23 @@ export function mapDocToAuthUser(data: Record<string, any>): AuthUser {
     allowedAgentAiCategories: Array.isArray(data.allowedAgentAiCategories)
       ? data.allowedAgentAiCategories
       : [],
+    appLicenseDays:
+      typeof data.appLicenseDays === 'number' && Number.isFinite(data.appLicenseDays)
+        ? Math.max(0, Math.min(3650, Math.round(data.appLicenseDays)))
+        : undefined,
+    appLicenseExpiresAt:
+      typeof data.appLicenseExpiresAt === 'string' && data.appLicenseExpiresAt
+        ? data.appLicenseExpiresAt
+        : undefined,
+    appLicenseSecret:
+      typeof data.appLicenseSecret === 'string' && data.appLicenseSecret
+        ? data.appLicenseSecret
+        : undefined,
+    appLockScope: data.appLockScope === 'always' ? 'always' : 'downloaded_only',
+    appUnlockCounter:
+      typeof data.appUnlockCounter === 'number' && Number.isFinite(data.appUnlockCounter)
+        ? Math.max(0, Math.round(data.appUnlockCounter))
+        : 0,
   };
 }
 
@@ -203,6 +220,18 @@ export async function syncCreateOrUpdateAppUser(
 
   try {
     const existingSnap = await getDoc(ref);
+    const licenseDays =
+      typeof user.appLicenseDays === 'number' && Number.isFinite(user.appLicenseDays)
+        ? Math.max(0, Math.min(3650, Math.round(user.appLicenseDays)))
+        : 30;
+    const licenseExpiresAt = clampString(user.appLicenseExpiresAt, 64, '');
+    const licenseSecret = clampString(user.appLicenseSecret, 64, '');
+    const lockScope = user.appLockScope === 'always' ? 'always' : 'downloaded_only';
+    const unlockCounter =
+      typeof user.appUnlockCounter === 'number' && Number.isFinite(user.appUnlockCounter)
+        ? Math.max(0, Math.min(1000000, Math.round(user.appUnlockCounter)))
+        : 0;
+
     if (!existingSnap.exists()) {
       const payload = {
         id: userId,
@@ -218,6 +247,11 @@ export async function syncCreateOrUpdateAppUser(
         acceptedAgreementsTimestamp: clampString(user.acceptedAgreementsTimestamp, 64, ''),
         allowedIcons,
         allowedAgentAiCategories,
+        appLicenseDays: licenseDays,
+        appLicenseExpiresAt: licenseExpiresAt,
+        appLicenseSecret: licenseSecret,
+        appLockScope: lockScope,
+        appUnlockCounter: unlockCounter,
         uid: clampString(user.uid, 128, ''),
         createdByUid: fbUser.uid,
         lastLogin: clampString(user.lastLogin, 64, ''),
@@ -236,6 +270,11 @@ export async function syncCreateOrUpdateAppUser(
         acceptedAgreementsTimestamp: clampString(user.acceptedAgreementsTimestamp, 64, ''),
         allowedIcons,
         allowedAgentAiCategories,
+        appLicenseDays: licenseDays,
+        appLicenseExpiresAt: licenseExpiresAt,
+        appLicenseSecret: licenseSecret,
+        appLockScope: lockScope,
+        appUnlockCounter: unlockCounter,
         lastLogin: clampString(user.lastLogin, 64, ''),
         updatedAt: serverTimestamp(),
       };
@@ -499,6 +538,11 @@ export async function signInWithGoogleAndResolveUser(): Promise<{
       acceptedAgreementsTimestamp: matchedUser.acceptedAgreementsTimestamp,
       allowedIcons: matchedUser.allowedIcons ?? [],
       allowedAgentAiCategories: matchedUser.allowedAgentAiCategories ?? [],
+      appLicenseDays: matchedUser.appLicenseDays,
+      appLicenseExpiresAt: matchedUser.appLicenseExpiresAt,
+      appLicenseSecret: matchedUser.appLicenseSecret,
+      appLockScope: matchedUser.appLockScope,
+      appUnlockCounter: matchedUser.appUnlockCounter,
     };
 
     return { success: true, session, matchedUser };
