@@ -2343,14 +2343,6 @@ ${ui.quantumFooterHint}`;
           >
             <ArrowLeft className="w-3.5 h-3.5" /> {ui.backHome}
           </button>
-          <div className="h-4 w-px bg-white/15" />
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-cyan-400" />
-            <span className="font-mono text-sm font-semibold tracking-wide text-white">{ui.headerTitle}</span>
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-cyan-950/80 text-cyan-400 border border-cyan-800/60 ml-2">
-              Gemini + Qiskit / HPC
-            </span>
-          </div>
         </div>
 
         <div className="flex items-center gap-2.5">
@@ -3086,14 +3078,14 @@ export function IstogrammaQuantisticoUniversale({ theta_radianti, settore }: { t
   }
 
   return (
-    <div className="bg-[#161616] border border-white/10 rounded-xl font-mono text-xs shadow-2xl flex flex-col mt-4 overflow-hidden">
+    <div className="bg-[#161616] border border-white/10 rounded-xl font-mono text-xs shadow-2xl flex flex-col justify-between flex-1 h-full overflow-hidden">
       <div className="text-[11px] font-bold text-slate-200 uppercase tracking-wider flex items-center justify-between border-b border-white/5 bg-[#1e1e1e] px-4 py-3">
         <div className="flex items-center gap-2">
           <Activity className="w-4 h-4 text-[#33b1ff]" /> {ui.histTitle}
         </div>
       </div>
       
-      <div className="p-5 flex flex-col h-[280px]">
+      <div className="p-5 flex-1 flex flex-col justify-center min-h-[280px]">
         <div className="flex-1 flex items-end justify-center gap-16 pb-2 border-b border-white/20 relative">
           
           <div className="absolute inset-0 flex flex-col justify-between opacity-10 pointer-events-none">

@@ -369,34 +369,31 @@ export function EndInterviewResultsView({
               {/* Grafici: Bloch, Istogramma & IBM Quantum Composer */}
               {isQuantumScenario ? (
                 <div className="flex flex-col gap-6 border-t border-white/10 pt-8">
-                  <div className="flex flex-col gap-3">
-                    <div className="flex items-center justify-between">
-                      <h3 className="font-mono text-sm font-bold text-amber-300 flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full bg-amber-400"></span>
-                        {ui.modalBlochTitle}
-                      </h3>
-                      <span className="text-[10px] font-mono bg-amber-950/70 text-amber-300 px-2 py-0.5 rounded border border-amber-500/40">
-                        plot_bloch_multivector | Statevector 3D
-                      </span>
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-6 gap-y-3 items-stretch">
+                    <h3 className="lg:col-start-1 lg:row-start-1 font-mono text-sm font-bold text-amber-300 flex items-center gap-2 self-end">
+                      <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>
+                      <span>{ui.modalBlochTitle}</span>
+                    </h3>
+
+                    <div className="lg:col-start-1 lg:row-start-2 p-5 bg-slate-900/60 border border-amber-500/20 rounded-xl shadow-inner w-full flex flex-col items-center justify-between h-full">
+                      <div className="flex-1 flex items-center justify-center w-full">
+                        <BlochSphere theta={thetaDeg} phi={phiDeg} targetAlgoritmo={targetAlgoritmo} />
+                      </div>
+                      <div className="mt-3 text-center font-mono text-[11px] text-slate-300 bg-slate-950/80 px-3 py-1.5 rounded-lg border border-white/5 w-full">
+                        <span>{ui.modalCoordsLabel} </span>
+                        <span className="text-amber-400 font-bold">Theta = {thetaRad.toFixed(4)} rad ({thetaDeg.toFixed(1)}°)</span>
+                        <span className="text-slate-400 mx-2">|</span>
+                        <span className="text-cyan-400 font-bold">Phi = {phiRad.toFixed(4)} rad ({phiDeg.toFixed(1)}°)</span>
+                      </div>
                     </div>
 
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-center">
-                      <div className="flex flex-col items-center justify-center gap-3">
-                        <div className="p-4 bg-slate-900/60 border border-amber-500/20 rounded-xl shadow-inner w-full flex flex-col items-center">
-                          <BlochSphere theta={thetaDeg} phi={phiDeg} targetAlgoritmo={targetAlgoritmo} />
-                          <div className="mt-3 text-center font-mono text-[11px] text-slate-300 bg-slate-950/80 px-3 py-1.5 rounded-lg border border-white/5 w-full">
-                            <span>{ui.modalCoordsLabel} </span>
-                            <span className="text-amber-400 font-bold">Theta = {thetaRad.toFixed(4)} rad ({thetaDeg.toFixed(1)}°)</span>
-                            <span className="text-slate-400 mx-2">|</span>
-                            <span className="text-cyan-400 font-bold">Phi = {phiRad.toFixed(4)} rad ({phiDeg.toFixed(1)}°)</span>
-                          </div>
-                        </div>
-                      </div>
+                    <h3 className="lg:col-start-2 lg:row-start-1 font-mono text-sm font-bold text-slate-200 flex items-center gap-2 self-end mt-4 lg:mt-0">
+                      <span className="w-2 h-2 rounded-full bg-cyan-400 shrink-0"></span>
+                      <span>{ui.modalProbTitle}</span>
+                    </h3>
 
-                      <div className="flex flex-col gap-3">
-                        <h4 className="font-mono text-xs font-bold text-slate-300">{ui.modalProbTitle}</h4>
-                        <IstogrammaQuantisticoUniversale theta_radianti={thetaRad} settore={sector} />
-                      </div>
+                    <div className="lg:col-start-2 lg:row-start-2 flex flex-col h-full">
+                      <IstogrammaQuantisticoUniversale theta_radianti={thetaRad} settore={sector} />
                     </div>
                   </div>
 
