@@ -694,9 +694,9 @@ matrice_simm = matrice_connessioni.copy(); np.fill_diagonal(matrice_simm, 1.0)
 eigvals, eigvecs = np.linalg.eigh(matrice_simm); eigvals = np.maximum(eigvals, 1e-5)
 matrice_rischio_rete = eigvecs @ np.diag(eigvals) @ eigvecs.T
 risk_free_rate = 0.02 * T_ANNI
-def calcola_sharpe_sistemico_negativo(pesi):
-    r_p = np.sum(rendimenti_attesi * pesi)
-    var_rete = np.dot(pesi.T, np.dot(matrice_rischio_rete, pesi))
+def calcola_sharpe_sistemico_negativo(w):
+    r_p = np.sum(rendimenti_attesi * w)
+    var_rete = np.dot(w.T, np.dot(matrice_rischio_rete, w))
     vol_rete = np.sqrt(max(1e-8, var_rete)) * SQRT_T_ANNI
     return -(r_p - risk_free_rate) / vol_rete
 pesi_iniziali = np.ones(num_assets) / num_assets
@@ -997,8 +997,8 @@ segnali = ${JSON.stringify(segnali, null, 2)}
 # Calcolo FFT
 def analizza_fft(valori):
     fft = np.fft.fft(valori)
-    frequenze = np.fft.fftfreq(len(valori))
-        return fft, frequenze
+    frequenze = np.fft.fftfreq(len(valori), d=1.0)
+    return fft, frequenze
 print("=" * 70)
 print("RISULTATI FFT - ANALISI SPETTRALE")
 print("=" * 70)
@@ -3017,34 +3017,26 @@ function generaBiometricCodice(csv1: string): string {
     matching: r.peso > 0.7 ? 1 : 0,
   }));
   return `#!/usr/bin/env python3
-
-=====================================================================
-
-
-MOTORE BIOMETRIC - RICONOSCIMENTO FACCIALE
-
-
-=====================================================================
-
+# =====================================================================
+# MOTORE BIOMETRIC - RICONOSCIMENTO FACCIALE
+# =====================================================================
 import numpy as np
 utenti = ${JSON.stringify(utenti, null, 2)}
-
-Matching (semplificato)
-
+# Matching (semplificato)
 def matching(utenti):
-risultati = []
-for u in utenti:
-# Matching: media feature > 0.5 = accesso consentito
-media = np.mean(u['feature'])
-accesso = media > 0.5
-risultati.append((u['id'], accesso))
-return risultati
+    risultati = []
+    for u in utenti:
+        # Matching: media feature > 0.5 = accesso consentito
+        media = np.mean(u['feature'])
+        accesso = media > 0.5
+        risultati.append((u['id'], accesso))
+    return risultati
 print("=" * 70)
 print("RISULTATI BIOMETRIC - RICONOSCIMENTO FACCIALE")
 print("=" * 70)
 risultati = matching(utenti)
 for r in risultati:
-print(f"  • {r[0]:<20}: Accesso = {'CONSENTITO' if r[1] else 'NEGATO'}")
+    print(f"  • {r[0]:<20}: Accesso = {'CONSENTITO' if r[1] else 'NEGATO'}")
 print("=" * 70)`;
 }
 function generaRansomwareCodice(csv1: string): string {
@@ -3055,33 +3047,25 @@ function generaRansomwareCodice(csv1: string): string {
     sospetto: r.peso > 0.7 ? 1 : 0,
   }));
   return `#!/usr/bin/env python3
-
-=====================================================================
-
-
-MOTORE RANSOMWARE - RILEVAMENTO PROPAGAZIONE
-
-
-=====================================================================
-
+# =====================================================================
+# MOTORE RANSOMWARE - RILEVAMENTO PROPAGAZIONE
+# =====================================================================
 import numpy as np
 host = ${JSON.stringify(host, null, 2)}
-
-Rilevamento (semplificato)
-
+# Rilevamento (semplificato)
 def rileva(host):
-risultati = []
-for h in host:
-# Allerta se file_crittografati > 500
-allerta = h['file_crittografati'] > 500
-risultati.append((h['id'], allerta))
-return risultati
+    risultati = []
+    for h in host:
+        # Allerta se file_crittografati > 500
+        allerta = h['file_crittografati'] > 500
+        risultati.append((h['id'], allerta))
+    return risultati
 print("=" * 70)
 print("RISULTATI RANSOMWARE - RILEVAMENTO PROPAGAZIONE")
 print("=" * 70)
 risultati = rileva(host)
 for r in risultati:
-print(f"  • {r[0]:<20}: Allerta = {'SÌ' if r[1] else 'NO'}")
+    print(f"  • {r[0]:<20}: Allerta = {'SÌ' if r[1] else 'NO'}")
 print("=" * 70)`;
 }
 function generaBotnetCodice(csv1: string): string {
@@ -3092,33 +3076,25 @@ function generaBotnetCodice(csv1: string): string {
     anomalia: r.peso > 0.8 ? 1 : 0,
   }));
   return `#!/usr/bin/env python3
-
-=====================================================================
-
-
-MOTORE BOTNET - SMASCHERAMENTO DDOS COORDINATI
-
-
-=====================================================================
-
+# =====================================================================
+# MOTORE BOTNET - SMASCHERAMENTO DDOS COORDINATI
+# =====================================================================
 import numpy as np
 flussi = ${JSON.stringify(flussi, null, 2)}
-
-Analisi (semplificata)
-
+# Analisi (semplificata)
 def analizza(flussi):
-risultati = []
-for f in flussi:
-# Allerta se traffico > 8000
-allerta = f['traffico'] > 8000
-risultati.append((f['id'], allerta))
-return risultati
+    risultati = []
+    for f in flussi:
+        # Allerta se traffico > 8000
+        allerta = f['traffico'] > 8000
+        risultati.append((f['id'], allerta))
+    return risultati
 print("=" * 70)
 print("RISULTATI BOTNET - SMASCHERAMENTO DDOS")
 print("=" * 70)
 risultati = analizza(flussi)
 for r in risultati:
-print(f"  • {r[0]:<20}: Allerta = {'SÌ' if r[1] else 'NO'}")
+    print(f"  • {r[0]:<20}: Allerta = {'SÌ' if r[1] else 'NO'}")
 print("=" * 70)`;
 }
 function generaRadioterapiaCodice(
@@ -3142,15 +3118,9 @@ function generaRadioterapiaCodice(
       peso: rel.valore_peso,
     }));
   return `#!/usr/bin/env python3
-
-=====================================================================
-
-
-MOTORE RADIOTERAPIA - PIANI DI TRATTAMENTO IGRT
-
-
-=====================================================================
-
+# =====================================================================
+# MOTORE RADIOTERAPIA - PIANI DI TRATTAMENTO IGRT
+# =====================================================================
 import numpy as np
 from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
 from qiskit.primitives import StatevectorSampler
@@ -3162,9 +3132,9 @@ q = QuantumRegister(num_qubits, 'q'); c = ClassicalRegister(num_qubits, 'c')
 qc = QuantumCircuit(q, c)
 for i in range(num_qubits): qc.ry(thetas[i], q[i])
 for rel in relazioni:
-i, j, peso = rel['i'], rel['j'], rel['peso']
-if peso >= 0.60: qc.cx(q[i], q[j])
-elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
+    i, j, peso = rel['i'], rel['j'], rel['peso']
+    if peso >= 0.60: qc.cx(q[i], q[j])
+    elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
 qc.measure(q, c)
 sampler = StatevectorSampler()
 job = sampler.run([qc], shots=1024)
@@ -3235,29 +3205,21 @@ function generaTurniSaleOpCodice(csv1: string): string {
     urgenza: r.peso,
   }));
   return `#!/usr/bin/env python3
-
-=====================================================================
-
-
-MOTORE TURNI SALE OPERATORIE
-
-
-=====================================================================
-
+# =====================================================================
+# MOTORE TURNI SALE OPERATORIE
+# =====================================================================
 import numpy as np
 sale = ${JSON.stringify(sale, null, 2)}
-
-Schedulazione (semplificata)
-
+# Schedulazione (semplificata)
 def schedulazione(sale):
-ordinati = sorted(sale, key=lambda x: x['urgenza'], reverse=True)
-return [(s['id'], i) for i, s in enumerate(ordinati)]
+    ordinati = sorted(sale, key=lambda x: x['urgenza'], reverse=True)
+    return [(s['id'], i) for i, s in enumerate(ordinati)]
 print("=" * 70)
 print("RISULTATI TURNI SALE OPERATORIE")
 print("=" * 70)
 risultati = schedulazione(sale)
 for r in risultati:
-print(f"  • {r[0]:<20}: Priorità = {r[1]}")
+    print(f"  • {r[0]:<20}: Priorità = {r[1]}")
 print("=" * 70)`;
 }
 function generaFarmacogenomicaCodice(
@@ -3378,29 +3340,21 @@ function generaVacciniCodice(csv1: string): string {
     temperatura: -80,
   }));
   return `#!/usr/bin/env python3
-
-=====================================================================
-
-
-MOTORE VACCINI - CATENA DEL FREDDO
-
-
-=====================================================================
-
+# =====================================================================
+# MOTORE VACCINI - CATENA DEL FREDDO
+# =====================================================================
 import numpy as np
 lotti = ${JSON.stringify(lotti, null, 2)}
-
-Priorità (semplificata: scadenza più vicina = priorità più alta)
-
+# Priorità (semplificata: scadenza più vicina = priorità più alta)
 def priorita(lotti):
-ordinati = sorted(lotti, key=lambda x: x['scadenza_giorni'])
-return [(l['id'], i) for i, l in enumerate(ordinati)]
+    ordinati = sorted(lotti, key=lambda x: x['scadenza_giorni'])
+    return [(l['id'], i) for i, l in enumerate(ordinati)]
 print("=" * 70)
 print("RISULTATI VACCINI - CATENA DEL FREDDO")
 print("=" * 70)
 risultati = priorita(lotti)
 for r in risultati:
-print(f"  • {r[0]:<20}: Priorità = {r[1]}")
+    print(f"  • {r[0]:<20}: Priorità = {r[1]}")
 print("=" * 70)`;
 }
 function generaBiomarcatoriCodice(
@@ -3466,33 +3420,25 @@ function generaDiabeteCodice(csv1: string): string {
     insulina_basale: r.peso * 10,
   }));
   return `#!/usr/bin/env python3
-
-=====================================================================
-
-
-MOTORE DIABETE - MICROINFUSORI
-
-
-=====================================================================
-
+# =====================================================================
+# MOTORE DIABETE - MICROINFUSORI
+# =====================================================================
 import numpy as np
 pazienti = ${JSON.stringify(pazienti, null, 2)}
-
-Calibrazione (semplificata)
-
+# Calibrazione (semplificata)
 def calibra(pazienti):
-risultati = []
-for p in pazienti:
-# Dose: glicemia / 100 * insulina_basale
-dose = (p['glicemia'] / 100) * p['insulina_basale']
-risultati.append((p['id'], dose))
-return risultati
+    risultati = []
+    for p in pazienti:
+        # Dose: glicemia / 100 * insulina_basale
+        dose = (p['glicemia'] / 100) * p['insulina_basale']
+        risultati.append((p['id'], dose))
+    return risultati
 print("=" * 70)
 print("RISULTATI DIABETE - MICROINFUSORI")
 print("=" * 70)
 risultati = calibra(pazienti)
 for r in risultati:
-print(f"  • {r[0]:<20}: Dose = {r[1]:.2f} U/h")
+    print(f"  • {r[0]:<20}: Dose = {r[1]:.2f} U/h")
 print("=" * 70)`;
 }
 function generaMicrobiomaCodice(
@@ -3664,33 +3610,25 @@ function generaVentilazioneCodice(csv1: string): string {
     pressione: r.peso * 30,
   }));
   return `#!/usr/bin/env python3
-
-=====================================================================
-
-
-MOTORE VENTILAZIONE - TERAPIA INTENSIVA
-
-
-=====================================================================
-
+# =====================================================================
+# MOTORE VENTILAZIONE - TERAPIA INTENSIVA
+# =====================================================================
 import numpy as np
 pazienti = ${JSON.stringify(pazienti, null, 2)}
-
-Calibrazione (semplificata)
-
+# Calibrazione (semplificata)
 def calibra(pazienti):
-risultati = []
-for p in pazienti:
-# Parametro: volume / pressione
-param = p['volume'] / max(1, p['pressione'])
-risultati.append((p['id'], param))
-return risultati
+    risultati = []
+    for p in pazienti:
+        # Parametro: volume / pressione
+        param = p['volume'] / max(1, p['pressione'])
+        risultati.append((p['id'], param))
+    return risultati
 print("=" * 70)
 print("RISULTATI VENTILAZIONE - TERAPIA INTENSIVA")
 print("=" * 70)
 risultati = calibra(pazienti)
 for r in risultati:
-print(f"  • {r[0]:<20}: Parametro = {r[1]:.2f}")
+    print(f"  • {r[0]:<20}: Parametro = {r[1]:.2f}")
 print("=" * 70)`;
 }
 function generaAntibioticiCodice(
@@ -3756,29 +3694,21 @@ function generaTriageCodice(csv1: string): string {
     tempo_attesa: r.peso * 60,
   }));
   return `#!/usr/bin/env python3
-
-=====================================================================
-
-
-MOTORE TRIAGE - PRONTO SOCCORSO
-
-
-=====================================================================
-
+# =====================================================================
+# MOTORE TRIAGE - PRONTO SOCCORSO
+# =====================================================================
 import numpy as np
 pazienti = ${JSON.stringify(pazienti, null, 2)}
-
-Triage (semplificato: ordina per gravità)
-
+# Triage (semplificato: ordina per gravità)
 def triage(pazienti):
-ordinati = sorted(pazienti, key=lambda x: x['gravita'], reverse=True)
-return [(p['id'], i) for i, p in enumerate(ordinati)]
+    ordinati = sorted(pazienti, key=lambda x: x['gravita'], reverse=True)
+    return [(p['id'], i) for i, p in enumerate(ordinati)]
 print("=" * 70)
 print("RISULTATI TRIAGE - PRONTO SOCCORSO")
 print("=" * 70)
 risultati = triage(pazienti)
 for r in risultati:
-print(f"  • {r[0]:<20}: Codice = {r[1]}")
+    print(f"  • {r[0]:<20}: Codice = {r[1]}")
 print("=" * 70)`;
 }
 function generaScRNACodice(
