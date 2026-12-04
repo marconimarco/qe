@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, ExternalLink, Activity, Cpu, Play, CheckCircle2, Server, FileText, Download, Copy, Check } from 'lucide-react';
+import { X, ExternalLink, Activity, Cpu, Play, CheckCircle2, Server, FileText, Download, Copy, Check, Lightbulb, ListChecks } from 'lucide-react';
 import { CodeBlockWithCopy, IstogrammaQuantisticoUniversale, IbmQuantumComposerMockup } from './TestPage';
 import { useTranslation } from '../lib/TranslationContext';
 import { getAgentUi } from '../lib/agentAiTranslations';
@@ -545,6 +545,64 @@ export function EndInterviewResultsView({
                   )}
                 </div>
               </div>
+
+              {/* Guida Umana Quotidiana & Azioni Pratiche (Solo Calcolo Classico) */}
+              {!isQuantumScenario && classicalResult?.humanGuide && (
+                <div className="p-5 bg-gradient-to-br from-emerald-950/35 via-slate-900/90 to-cyan-950/25 border border-emerald-400/35 rounded-xl flex flex-col gap-4 shadow-lg">
+                  <div className="flex items-start gap-3 border-b border-white/10 pb-3">
+                    <div className="p-2 rounded-lg bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 shrink-0 mt-0.5">
+                      <Lightbulb className="w-5 h-5" />
+                    </div>
+                    <div className="flex flex-col gap-0.5">
+                      <h4 className="font-sans text-sm sm:text-base font-bold text-emerald-300">
+                        {classicalResult.humanGuide.sectionTitle}
+                      </h4>
+                      <p className="font-sans text-xs text-slate-300">
+                        {classicalResult.humanGuide.sectionSubtitle}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    <div className="p-3.5 rounded-lg bg-slate-950/75 border border-white/10 flex flex-col gap-1.5">
+                      <span className="font-sans text-xs font-bold text-cyan-300 uppercase tracking-wide">
+                        {classicalResult.humanGuide.whatAnalyzedLabel}
+                      </span>
+                      <p className="font-sans text-sm text-slate-100 leading-relaxed">
+                        {classicalResult.humanGuide.whatWasAnalyzed}
+                      </p>
+                    </div>
+
+                    <div className="p-3.5 rounded-lg bg-slate-950/75 border border-white/10 flex flex-col gap-1.5">
+                      <span className="font-sans text-xs font-bold text-amber-300 uppercase tracking-wide">
+                        {classicalResult.humanGuide.meaningLabel}
+                      </span>
+                      <p className="font-sans text-sm text-slate-100 leading-relaxed">
+                        {classicalResult.humanGuide.whatItMeans}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-lg bg-emerald-950/30 border border-emerald-500/25 flex flex-col gap-2.5">
+                    <div className="flex items-center gap-2">
+                      <ListChecks className="w-4 h-4 text-emerald-300 shrink-0" />
+                      <span className="font-sans text-xs font-bold text-emerald-300 uppercase tracking-wide">
+                        {classicalResult.humanGuide.actionsLabel}
+                      </span>
+                    </div>
+                    <ol className="flex flex-col gap-2">
+                      {classicalResult.humanGuide.suggestedActions.map((act, idx) => (
+                        <li key={idx} className="flex items-start gap-2.5 font-sans text-sm text-slate-100 leading-relaxed">
+                          <span className="w-5 h-5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
+                            {idx + 1}
+                          </span>
+                          <span>{act}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                </div>
+              )}
 
               {!isInline && onClose && (
                 <div className="flex justify-center mt-2">

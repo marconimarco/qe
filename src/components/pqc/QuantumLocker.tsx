@@ -1,49 +1,61 @@
 import React, { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { 
-  Lock, 
-  Upload, 
-  Download, 
-  Key, 
-  ShieldCheck, 
-  AlertTriangle, 
-  FileText, 
-  Copy, 
-  Check, 
-  RefreshCcw, 
-  Zap, 
+import {
+  Lock,
+  Upload,
+  Download,
+  Key,
+  ShieldCheck,
+  AlertTriangle,
+  FileText,
+  Copy,
+  Check,
+  RefreshCcw,
   ArrowRight,
   Unlock,
   CheckCircle2,
-  Sparkles
+  Sparkles,
+  Eye,
+  EyeOff,
+  KeyRound,
 } from 'lucide-react';
-import axios from 'axios';
 import { useTranslation } from '../../lib/TranslationContext';
 import {
   clientEncryptVault,
   clientDecryptVault,
-  isBackendUnavailableError,
 } from '../../lib/pqc/clientPqcFallback';
+import {
+  evaluatePasswordStrength,
+  isPasswordProtectedVaultPayload,
+} from '../../lib/pqc/passwordKdf';
+import { getPqcKdfPack } from '../../lib/pqc/pqcKdfTranslations';
+import { getPwaUi } from '../../lib/pwa/pwaTranslations';
 
 export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolean) => void }) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
+  const kdfUi = getPqcKdfPack(language);
   const [activeMode, setActiveMode] = useState<'encrypt' | 'decrypt'>('encrypt');
-  
+
   // Encryption state
   const [inputText, setInputText] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [encryptPassword, setEncryptPassword] = useState('');
+  const [showEncryptPassword, setShowEncryptPassword] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [result, setResult] = useState<{
     encryptedPayload: string;
     encapsulatedKey: string;
     unlockKey: string;
     algorithm: string;
+    hasPasswordKdf?: boolean;
   } | null>(null);
 
   // Decryption state
   const [decryptPayload, setDecryptPayload] = useState('');
   const [decryptEncKey, setDecryptEncKey] = useState('');
   const [decryptSecretKey, setDecryptSecretKey] = useState('');
+  const [decryptPassword, setDecryptPassword] = useState('');
+  const [showDecryptPassword, setShowDecryptPassword] = useState(false);
   const [decryptedResult, setDecryptedResult] = useState<string | null>(null);
   const [isDecrypting, setIsDecrypting] = useState(false);
   const [decryptError, setDecryptError] = useState<string | null>(null);
@@ -57,14 +69,34 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
   const fileInputRef = useRef<HTMLInputElement>(null);
   const decryptFileInputRef = useRef<HTMLInputElement>(null);
 
+  const pwStrength = evaluatePasswordStrength(encryptPassword);
+  const payloadRequiresPassword = isPasswordProtectedVaultPayload(decryptPayload);
+
+  const strengthColor =
+    pwStrength === 'very_strong'
+      ? 'text-emerald-400'
+      : pwStrength === 'strong'
+      ? 'text-cyan-400'
+      : pwStrength === 'medium'
+      ? 'text-amber-300'
+      : 'text-red-400';
+
+  const strengthLabelText =
+    pwStrength === 'very_strong'
+      ? kdfUi.strengthVeryStrong
+      : pwStrength === 'strong'
+      ? kdfUi.strengthStrong
+      : pwStrength === 'medium'
+      ? kdfUi.strengthMedium
+      : kdfUi.strengthWeak;
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files?.[0]) {
       const file = e.target.files[0];
-      
+
       if (activeMode === 'encrypt') {
         setSelectedFile(file);
       } else {
-        // If in decrypt mode and file is .vault or text, try to read it
         const reader = new FileReader();
         reader.onload = (ev) => {
           const content = (ev.target?.result as string) || '';
@@ -84,11 +116,14 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
     if (activeMode === 'encrypt') {
       setInputText('');
       setSelectedFile(null);
+      setEncryptPassword('');
       setResult(null);
+      setDecryptError(null);
     } else {
       setDecryptPayload('');
       setDecryptEncKey('');
       setDecryptSecretKey('');
+      setDecryptPassword('');
       setDecryptedResult(null);
       setDecryptError(null);
     }
@@ -107,55 +142,41 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
     setDecryptError(null);
 
     try {
-      let response;
-      if (selectedFile) {
-        const formData = new FormData();
-        formData.append('file', selectedFile);
-        response = await axios.post('/api/pqc/encrypt', formData, { timeout: 5000 });
-      } else {
-        response = await axios.post('/api/pqc/encrypt', {
-          text: inputText
-        }, { timeout: 5000 });
-      }
-
-      if (response.data && response.data.encryptedPayload) {
-        setResult(response.data);
-      } else {
-        // Static host fallback (e.g. GitHub Pages returning index.html)
-        const bytes = selectedFile
-          ? new Uint8Array(await selectedFile.arrayBuffer())
-          : new TextEncoder().encode(inputText);
-        const localRes = await clientEncryptVault(bytes);
-        setResult(localRes);
-      }
+      // 100% Zero-Knowledge & Offline: files, plaintext, and passwords are read into browser RAM
+      // and encrypted locally with FIPS 203 ML-KEM-768 (+ PBKDF2-SHA512 if password set) + AES-256-GCM.
+      const bytes = selectedFile
+        ? new Uint8Array(await selectedFile.arrayBuffer())
+        : new TextEncoder().encode(inputText);
+      const localRes = await clientEncryptVault(bytes, encryptPassword || undefined);
+      setResult(localRes);
     } catch (error: any) {
-      if (isBackendUnavailableError(error)) {
-        try {
-          const bytes = selectedFile
-            ? new Uint8Array(await selectedFile.arrayBuffer())
-            : new TextEncoder().encode(inputText);
-          const localRes = await clientEncryptVault(bytes);
-          setResult(localRes);
-          return;
-        } catch (fallbackErr: any) {
-          console.error('Client PQC encryption fallback failed:', fallbackErr);
-        }
-      }
       console.error('Encryption failed:', error);
-      const errorMsg = error.response?.data?.error || error.message || t('locker_error_server') || 'Encryption error';
+      const errorMsg = error?.message || t('locker_error_server') || 'Encryption error';
       setDecryptError(`Error: ${errorMsg}`);
     } finally {
       setIsProcessing(false);
     }
   };
 
-  const executeDecryption = async (payload: string, encKey: string, secKey: string) => {
+  const executeDecryption = async (
+    payload: string,
+    encKey: string,
+    secKey: string,
+    pw?: string
+  ) => {
     const cleanPayload = (payload || '').trim();
     const cleanEnc = (encKey || '').trim();
     const cleanSec = (secKey || '').trim();
+    const effectivePw = pw !== undefined ? pw : decryptPassword;
 
     if (!cleanPayload || !cleanEnc || !cleanSec) {
       setDecryptError(t('locker_err_all_fields'));
+      return;
+    }
+
+    const needsPassword = isPasswordProtectedVaultPayload(cleanPayload);
+    if (needsPassword && !effectivePw) {
+      setDecryptError(kdfUi.lockerPasswordMissingErr);
       return;
     }
 
@@ -164,39 +185,17 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
     setDecryptError(null);
 
     try {
-      const response = await axios.post('/api/pqc/decrypt', {
+      // 100% Zero-Knowledge & Offline: private unlockKey, password, and payload never leave browser RAM.
+      const localPlaintext = await clientDecryptVault({
         encryptedPayload: cleanPayload,
         encapsulatedKey: cleanEnc,
-        unlockKey: cleanSec
-      }, { timeout: 5000 });
-
-      if (response.data && response.data.decryptedContent !== undefined) {
-        setDecryptedResult(response.data.decryptedContent);
-      } else {
-        const localPlaintext = await clientDecryptVault({
-          encryptedPayload: cleanPayload,
-          encapsulatedKey: cleanEnc,
-          unlockKey: cleanSec,
-        });
-        setDecryptedResult(localPlaintext);
-      }
+        unlockKey: cleanSec,
+        password: effectivePw || undefined,
+      });
+      setDecryptedResult(localPlaintext);
     } catch (error: any) {
-      if (isBackendUnavailableError(error)) {
-        try {
-          const localPlaintext = await clientDecryptVault({
-            encryptedPayload: cleanPayload,
-            encapsulatedKey: cleanEnc,
-            unlockKey: cleanSec,
-          });
-          setDecryptedResult(localPlaintext);
-          return;
-        } catch (fallbackErr: any) {
-          setDecryptError(fallbackErr?.message || t('locker_error_decryption') || 'Decryption failed');
-          return;
-        }
-      }
       console.error('Decryption failed:', error);
-      const errorMsg = error.response?.data?.error || error.message || t('locker_error_decryption') || 'Decryption failed';
+      const errorMsg = error?.message || t('locker_error_decryption') || 'Decryption failed';
       setDecryptError(errorMsg);
     } finally {
       setIsDecrypting(false);
@@ -204,25 +203,30 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
   };
 
   const handleDecrypt = () => {
-    executeDecryption(decryptPayload, decryptEncKey, decryptSecretKey);
+    executeDecryption(decryptPayload, decryptEncKey, decryptSecretKey, decryptPassword);
   };
 
-  // One-click helper: transfers newly encrypted data to decryptor and deciphers it immediately
   const handleInstantDecrypt = () => {
     if (!result) return;
     setDecryptPayload(result.encryptedPayload);
     setDecryptEncKey(result.encapsulatedKey);
     setDecryptSecretKey(result.unlockKey);
+    setDecryptPassword(encryptPassword);
     setActiveMode('decrypt');
-    executeDecryption(result.encryptedPayload, result.encapsulatedKey, result.unlockKey);
+    executeDecryption(
+      result.encryptedPayload,
+      result.encapsulatedKey,
+      result.unlockKey,
+      encryptPassword
+    );
   };
 
-  // Load last encrypted data into decryptor inputs
   const handleLoadLastEncrypted = () => {
     if (!result) return;
     setDecryptPayload(result.encryptedPayload);
     setDecryptEncKey(result.encapsulatedKey);
     setDecryptSecretKey(result.unlockKey);
+    if (encryptPassword) setDecryptPassword(encryptPassword);
     setDecryptError(null);
   };
 
@@ -262,8 +266,8 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
       <div className="flex flex-col lg:flex-row items-center justify-between gap-6">
         <div className="flex items-center gap-4 sm:gap-6">
           <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-xl sm:rounded-2xl bg-quantum-primary/10 border border-quantum-primary/30 flex items-center justify-center relative overflow-hidden shadow-[0_0_25px_rgba(0,242,255,0.15)]">
-             <div className="absolute inset-0 bg-quantum-primary/10 animate-pulse" />
-             <Lock className="w-6 h-6 sm:w-8 sm:h-8 text-quantum-primary relative" />
+            <div className="absolute inset-0 bg-quantum-primary/10 animate-pulse" />
+            <Lock className="w-6 h-6 sm:w-8 sm:h-8 text-quantum-primary relative" />
           </div>
           <div>
             <h2 className="text-2xl sm:text-3xl font-display font-black text-white uppercase tracking-tight leading-none flex items-center gap-3">
@@ -272,7 +276,7 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
             <div className="flex items-center gap-2 mt-1.5">
               <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
               <p className="text-[10px] sm:text-xs text-gray-400 font-mono uppercase tracking-widest font-bold">
-                NIST FIPS 203 (ML-KEM-768) + AES-256-GCM
+                NIST FIPS 203 (ML-KEM-768) + {encryptPassword ? 'PBKDF2-SHA512 + ' : ''}AES-256-GCM
               </p>
             </div>
           </div>
@@ -280,24 +284,24 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
 
         {/* Mode Selector */}
         <div className="flex items-center gap-2 p-1.5 bg-black/60 rounded-2xl border border-white/10 shadow-xl backdrop-blur-md w-full sm:w-auto">
-          <button 
+          <button
             id="pqc-encrypt-mode-btn"
             onClick={() => handleModeSwitch('encrypt')}
-            className={`flex-1 sm:flex-none px-5 sm:px-7 py-3 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center gap-2 ${
-              activeMode === 'encrypt' 
-                ? 'bg-quantum-primary text-black shadow-[0_0_20px_rgba(0,242,255,0.4)] scale-100 font-black' 
+            className={`flex-1 sm:flex-none px-5 sm:px-7 py-3 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer ${
+              activeMode === 'encrypt'
+                ? 'bg-quantum-primary text-black shadow-[0_0_20px_rgba(0,242,255,0.4)] scale-100 font-black'
                 : 'text-gray-400 hover:text-white'
             }`}
           >
             <Lock className="w-3.5 h-3.5" />
             {t('locker_encrypt_tab') || 'ENCRYPT VAULT'}
           </button>
-          <button 
+          <button
             id="pqc-decrypt-mode-btn"
             onClick={() => handleModeSwitch('decrypt')}
-            className={`flex-1 sm:flex-none px-5 sm:px-7 py-3 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center gap-2 ${
-              activeMode === 'decrypt' 
-                ? 'bg-quantum-primary text-black shadow-[0_0_20px_rgba(0,242,255,0.4)] scale-100 font-black' 
+            className={`flex-1 sm:flex-none px-5 sm:px-7 py-3 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer ${
+              activeMode === 'decrypt'
+                ? 'bg-quantum-primary text-black shadow-[0_0_20px_rgba(0,242,255,0.4)] scale-100 font-black'
                 : 'text-gray-400 hover:text-white'
             }`}
           >
@@ -305,10 +309,10 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
             {t('locker_decrypt_tab') || 'DECRYPT GATE'}
           </button>
           <div className="hidden sm:block w-[1px] h-7 bg-white/10 mx-1" />
-          <button 
+          <button
             id="pqc-reset-btn"
             onClick={clearAll}
-            className="p-3 text-gray-400 hover:text-amber-400 transition-colors bg-white/5 rounded-xl border border-white/10 hover:border-amber-400/40"
+            className="p-3 text-gray-400 hover:text-amber-400 transition-colors bg-white/5 rounded-xl border border-white/10 hover:border-amber-400/40 cursor-pointer"
             title={t('locker_reset_all') || 'Reset All'}
           >
             <RefreshCcw className="w-4 h-4" />
@@ -318,7 +322,6 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
 
       {/* Main Grid: Inputs on the Left, Results on the Right */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-stretch">
-        
         {/* ================= LEFT COLUMN: INPUT CONTROLS ================= */}
         <div className="quantum-card bg-black/70 backdrop-blur-2xl p-6 sm:p-8 border-white/10 flex flex-col justify-between shadow-2xl rounded-3xl">
           {activeMode === 'encrypt' ? (
@@ -334,19 +337,24 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
                   </span>
                 </div>
 
-                <div className="space-y-6">
+                <div className="space-y-5">
                   {/* Textarea for original message */}
                   <div className="space-y-2">
                     <label className="text-[11px] font-mono text-gray-400 uppercase tracking-widest font-bold flex items-center justify-between">
                       <span>{t('locker_original_text')}</span>
-                      <span className="text-[10px] text-gray-500 font-normal">{inputText.length} {t('locker_chars')}</span>
+                      <span className="text-[10px] text-gray-500 font-normal">
+                        {inputText.length} {t('locker_chars')}
+                      </span>
                     </label>
-                    <textarea 
+                    <textarea
                       id="pqc-encrypt-input-text"
                       value={inputText}
                       onChange={(e) => setInputText(e.target.value)}
-                      placeholder={t('locker_original_text_placeholder') || 'Write here confidential text, keys or data to encrypt with ML-KEM-768...'}
-                      className="w-full h-36 bg-black/60 border border-white/10 rounded-2xl p-4 text-sm text-gray-100 placeholder:text-gray-600 focus:ring-2 focus:ring-quantum-primary/40 focus:border-quantum-primary/40 transition-all resize-none shadow-inner font-sans leading-relaxed outline-none"
+                      placeholder={
+                        t('locker_original_text_placeholder') ||
+                        'Write here confidential text, keys or data to encrypt with ML-KEM-768...'
+                      }
+                      className="w-full h-32 bg-black/60 border border-white/10 rounded-2xl p-4 text-sm text-gray-100 placeholder:text-gray-600 focus:ring-2 focus:ring-quantum-primary/40 focus:border-quantum-primary/40 transition-all resize-none shadow-inner font-sans leading-relaxed outline-none"
                     />
                   </div>
 
@@ -355,30 +363,32 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
                     <label className="text-[11px] font-mono text-gray-400 uppercase tracking-widest font-bold block mb-2">
                       {t('locker_or_upload_file') || 'Or select a file'}
                     </label>
-                    <div 
+                    <div
                       id="pqc-file-upload-box"
                       onClick={() => fileInputRef.current?.click()}
-                      className={`border-2 border-dashed rounded-2xl p-6 flex flex-col items-center justify-center transition-all cursor-pointer group ${
-                        selectedFile 
-                          ? 'border-quantum-primary/50 bg-quantum-primary/10' 
+                      className={`border-2 border-dashed rounded-2xl p-5 flex flex-col items-center justify-center transition-all cursor-pointer group ${
+                        selectedFile
+                          ? 'border-quantum-primary/50 bg-quantum-primary/10'
                           : 'border-white/10 hover:border-quantum-primary/40 hover:bg-white/5'
                       }`}
                     >
-                      <input 
-                        type="file" 
-                        ref={fileInputRef} 
+                      <input
+                        type="file"
+                        ref={fileInputRef}
                         onChange={handleFileChange}
-                        className="hidden" 
+                        className="hidden"
                       />
-                      <Upload className={`w-7 h-7 mb-2 transition-transform group-hover:-translate-y-1 ${
-                        selectedFile ? 'text-quantum-primary' : 'text-gray-500'
-                      }`} />
+                      <Upload
+                        className={`w-6 h-6 mb-1.5 transition-transform group-hover:-translate-y-1 ${
+                          selectedFile ? 'text-quantum-primary' : 'text-gray-500'
+                        }`}
+                      />
                       <p className="text-xs font-mono text-gray-300 font-bold uppercase tracking-wider text-center">
-                        {selectedFile ? selectedFile.name : (t('locker_browse_files') || 'Browse File')}
+                        {selectedFile ? selectedFile.name : t('locker_browse_files') || 'Browse File'}
                       </p>
                       {selectedFile ? (
-                        <button 
-                          type="button" 
+                        <button
+                          type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             setSelectedFile(null);
@@ -395,10 +405,54 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
                       )}
                     </div>
                   </div>
+
+                  {/* Hybrid Password Key Derivation Input */}
+                  <div className="p-4 rounded-2xl bg-emerald-950/20 border border-emerald-500/25 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[11px] font-mono text-emerald-300 uppercase tracking-wider font-bold flex items-center gap-1.5">
+                        <KeyRound className="w-3.5 h-3.5" />
+                        {kdfUi.lockerPasswordLabel}
+                      </label>
+                      <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-[9px] font-mono font-bold text-emerald-300">
+                        {kdfUi.lockerPasswordOptionalBadge}
+                      </span>
+                    </div>
+
+                    <div className="relative flex items-center">
+                      <input
+                        id="pqc-encrypt-password-input"
+                        type={showEncryptPassword ? 'text' : 'password'}
+                        value={encryptPassword}
+                        onChange={(e) => setEncryptPassword(e.target.value)}
+                        placeholder={kdfUi.lockerPasswordPlaceholder}
+                        className="w-full bg-black/60 border border-white/15 rounded-xl pl-3.5 pr-20 py-2.5 text-xs text-white font-mono placeholder:text-gray-600 focus:ring-2 focus:ring-emerald-400/40 focus:border-emerald-400/40 outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowEncryptPassword((v) => !v)}
+                        className="absolute right-2.5 text-[10px] font-mono text-gray-400 hover:text-white flex items-center gap-1 cursor-pointer"
+                      >
+                        {showEncryptPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        <span>{showEncryptPassword ? kdfUi.hidePassword : kdfUi.showPassword}</span>
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono">
+                      <span className="text-gray-400">{kdfUi.kdfBadge}</span>
+                      {encryptPassword && (
+                        <span className={`font-bold ${strengthColor}`}>
+                          {kdfUi.strengthLabel}: {strengthLabelText}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-gray-400 font-sans leading-relaxed">
+                      {kdfUi.lockerPasswordHint}
+                    </p>
+                  </div>
                 </div>
               </div>
 
-              {/* Action Button */}
+              {/* Action Button + Prominent Zero-Recovery Security Notice */}
               <div className="pt-6 mt-6 border-t border-white/5 space-y-3">
                 {decryptError && (
                   <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-xl text-xs font-mono text-red-300 flex items-center gap-2">
@@ -406,24 +460,37 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
                     <span>{decryptError}</span>
                   </div>
                 )}
-                <button 
-                  id="pqc-lock-vault-btn"
-                  onClick={handleEncrypt}
-                  disabled={isProcessing || (!inputText.trim() && !selectedFile)}
-                  className="w-full py-4 bg-quantum-primary hover:bg-cyan-300 text-black font-black uppercase tracking-widest text-xs rounded-2xl hover:scale-[1.01] active:scale-[0.99] transition-all shadow-[0_10px_30px_rgba(0,242,255,0.3)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center justify-center gap-3 cursor-pointer"
-                >
-                  {isProcessing ? (
-                    <>
-                      <RefreshCcw className="w-4 h-4 animate-spin" />
-                      <span>{t('locker_processing_lattice')}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Lock className="w-4 h-4 fill-current" />
-                      <span>{t('locker_lock_vault_btn')}</span>
-                    </>
-                  )}
-                </button>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-stretch">
+                  <button
+                    id="pqc-lock-vault-btn"
+                    onClick={handleEncrypt}
+                    disabled={isProcessing || (!inputText.trim() && !selectedFile)}
+                    className="w-full py-4 px-4 bg-quantum-primary hover:bg-cyan-300 text-black font-black uppercase tracking-widest text-xs rounded-2xl hover:scale-[1.01] active:scale-[0.99] transition-all shadow-[0_10px_30px_rgba(0,242,255,0.3)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center justify-center gap-3 cursor-pointer"
+                  >
+                    {isProcessing ? (
+                      <>
+                        <RefreshCcw className="w-4 h-4 animate-spin" />
+                        <span>{t('locker_processing_lattice')}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="w-4 h-4 fill-current" />
+                        <span>{t('locker_lock_vault_btn')}</span>
+                      </>
+                    )}
+                  </button>
+
+                  <div
+                    id="pqc-locker-security-notice"
+                    role="note"
+                    className="rounded-2xl border border-amber-400/35 bg-amber-950/25 p-3.5 flex items-start gap-2.5 text-left"
+                  >
+                    <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+                    <p className="text-xs font-sans text-amber-100 leading-relaxed">
+                      {getPwaUi(language).lockerSecurityNoteBody}
+                    </p>
+                  </div>
+                </div>
               </div>
             </>
           ) : (
@@ -439,7 +506,7 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
                     <button
                       id="pqc-load-last-btn"
                       onClick={handleLoadLastEncrypted}
-                      className="px-3 py-1.5 bg-quantum-primary/10 hover:bg-quantum-primary/20 border border-quantum-primary/30 rounded-xl text-quantum-primary text-[10px] font-mono font-bold transition-all flex items-center gap-1.5"
+                      className="px-3 py-1.5 bg-quantum-primary/10 hover:bg-quantum-primary/20 border border-quantum-primary/30 rounded-xl text-quantum-primary text-[10px] font-mono font-bold transition-all flex items-center gap-1.5 cursor-pointer"
                       title={t('locker_auto_fill_title')}
                     >
                       <Sparkles className="w-3 h-3" />
@@ -458,24 +525,27 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
                       <button
                         type="button"
                         onClick={() => decryptFileInputRef.current?.click()}
-                        className="text-[10px] text-cyan-400 hover:text-cyan-300 font-mono flex items-center gap-1"
+                        className="text-[10px] text-cyan-400 hover:text-cyan-300 font-mono flex items-center gap-1 cursor-pointer"
                       >
                         <FileText className="w-3 h-3" />
                         {t('locker_load_vault')}
                       </button>
-                      <input 
-                        type="file" 
-                        ref={decryptFileInputRef} 
+                      <input
+                        type="file"
+                        ref={decryptFileInputRef}
                         onChange={handleFileChange}
-                        className="hidden" 
+                        className="hidden"
                         accept=".vault,.txt"
                       />
                     </div>
-                    <textarea 
+                    <textarea
                       id="pqc-decrypt-payload-input"
                       value={decryptPayload}
                       onChange={(e) => setDecryptPayload(e.target.value)}
-                      placeholder={t('locker_payload_placeholder') || 'Paste here the Base64 encrypted payload (or load a .vault file)...'}
+                      placeholder={
+                        t('locker_payload_placeholder') ||
+                        'Paste here the Base64 encrypted payload (or load a .vault file)...'
+                      }
                       className="w-full h-24 bg-black/60 border border-white/10 rounded-xl p-3 text-xs font-mono text-gray-200 placeholder:text-gray-600 focus:ring-2 focus:ring-quantum-primary/40 outline-none transition-all resize-none shadow-inner"
                     />
                   </div>
@@ -485,12 +555,14 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
                     <label className="text-[10px] font-mono text-gray-400 uppercase tracking-widest font-bold">
                       2. {t('locker_enc_key_label') || 'ML-KEM Encapsulated Key (Ciphertext HEX)'}
                     </label>
-                    <input 
+                    <input
                       id="pqc-decrypt-enc-key-input"
                       type="text"
                       value={decryptEncKey}
                       onChange={(e) => setDecryptEncKey(e.target.value)}
-                      placeholder={t('locker_enc_key_placeholder') || 'Paste the encapsulated key (HEX string)...'}
+                      placeholder={
+                        t('locker_enc_key_placeholder') || 'Paste the encapsulated key (HEX string)...'
+                      }
                       className="w-full bg-black/60 border border-white/10 rounded-xl px-4 py-2.5 text-xs text-quantum-primary font-mono placeholder:text-gray-600 focus:ring-2 focus:ring-quantum-primary/40 outline-none transition-all shadow-inner"
                     />
                   </div>
@@ -500,23 +572,62 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
                     <label className="text-[10px] font-mono text-gray-400 uppercase tracking-widest font-bold">
                       3. {t('locker_unlock_key_label') || 'Unlock Key / Private Key (HEX)'}
                     </label>
-                    <input 
+                    <input
                       id="pqc-decrypt-secret-key-input"
                       type="text"
                       value={decryptSecretKey}
                       onChange={(e) => setDecryptSecretKey(e.target.value)}
-                      placeholder={t('locker_unlock_key_placeholder') || 'Paste the private unlock key (HEX)...'}
+                      placeholder={
+                        t('locker_unlock_key_placeholder') || 'Paste the private unlock key (HEX)...'
+                      }
                       className="w-full bg-black/60 border border-white/10 rounded-xl px-4 py-2.5 text-xs text-amber-300 font-mono placeholder:text-gray-600 focus:ring-2 focus:ring-quantum-primary/40 outline-none transition-all shadow-inner"
                     />
+                  </div>
+
+                  {/* Field 4: Hybrid Unlock Password */}
+                  <div
+                    className={`space-y-1.5 p-3 rounded-xl border transition-all ${
+                      payloadRequiresPassword
+                        ? 'bg-emerald-950/25 border-emerald-400/45'
+                        : 'bg-black/40 border-white/10'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[10px] font-mono text-emerald-300 uppercase tracking-widest font-bold flex items-center gap-1.5">
+                        <KeyRound className="w-3.5 h-3.5" />
+                        {kdfUi.lockerDecryptPasswordLabel}
+                      </label>
+                      {payloadRequiresPassword && (
+                        <span className="px-2 py-0.5 bg-emerald-500/20 border border-emerald-400/40 rounded text-[9px] font-mono font-bold text-emerald-300">
+                          {kdfUi.lockerDecryptPasswordRequired}
+                        </span>
+                      )}
+                    </div>
+                    <div className="relative flex items-center">
+                      <input
+                        id="pqc-decrypt-password-input"
+                        type={showDecryptPassword ? 'text' : 'password'}
+                        value={decryptPassword}
+                        onChange={(e) => setDecryptPassword(e.target.value)}
+                        placeholder={kdfUi.lockerDecryptPasswordPlaceholder}
+                        className="w-full bg-black/60 border border-white/10 rounded-xl pl-3.5 pr-20 py-2.5 text-xs text-white font-mono placeholder:text-gray-600 focus:ring-2 focus:ring-emerald-400/40 outline-none transition-all shadow-inner"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowDecryptPassword((v) => !v)}
+                        className="absolute right-2.5 text-[10px] font-mono text-gray-400 hover:text-white flex items-center gap-1 cursor-pointer"
+                      >
+                        {showDecryptPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        <span>{showDecryptPassword ? kdfUi.hidePassword : kdfUi.showPassword}</span>
+                      </button>
+                    </div>
                   </div>
 
                   {/* Decrypt Error Message */}
                   {decryptError && (
                     <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-xl flex items-start gap-2.5 animate-in fade-in duration-300">
                       <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-                      <p className="text-[11px] font-mono text-red-300 leading-tight">
-                        {decryptError}
-                      </p>
+                      <p className="text-[11px] font-mono text-red-300 leading-tight">{decryptError}</p>
                     </div>
                   )}
                 </div>
@@ -524,10 +635,16 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
 
               {/* Decrypt Action Button */}
               <div className="pt-6 mt-6 border-t border-white/5">
-                <button 
+                <button
                   id="pqc-unlock-vault-btn"
                   onClick={handleDecrypt}
-                  disabled={isDecrypting || !decryptPayload.trim() || !decryptEncKey.trim() || !decryptSecretKey.trim()}
+                  disabled={
+                    isDecrypting ||
+                    !decryptPayload.trim() ||
+                    !decryptEncKey.trim() ||
+                    !decryptSecretKey.trim() ||
+                    (payloadRequiresPassword && !decryptPassword)
+                  }
                   className="w-full py-4 bg-quantum-primary hover:bg-cyan-300 text-black font-black uppercase tracking-widest text-xs rounded-2xl hover:scale-[1.01] active:scale-[0.99] transition-all shadow-[0_10px_30px_rgba(0,242,255,0.3)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center justify-center gap-3 cursor-pointer"
                 >
                   {isDecrypting ? (
@@ -552,8 +669,7 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
           <AnimatePresence mode="wait">
             {activeMode === 'encrypt' ? (
               !result ? (
-                /* Empty Encrypt Placeholder */
-                <motion.div 
+                <motion.div
                   key="empty-encrypt"
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
@@ -567,19 +683,19 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
                     {t('locker_awaiting_signal') || 'Awaiting input to encrypt'}
                   </h4>
                   <p className="text-[11px] text-gray-500 mt-2 max-w-[280px] leading-relaxed font-sans">
-                    {t('locker_awaiting_signal_desc') || 'Enter a message or file on the left and click "Lock Vault" to start post-quantum encryption.'}
+                    {t('locker_awaiting_signal_desc') ||
+                      'Enter a message or file on the left and click "Lock Vault" to start post-quantum encryption.'}
                   </p>
                 </motion.div>
               ) : (
-                /* Encryption Result Card */
-                <motion.div 
+                <motion.div
                   key="results-encrypt"
                   initial={{ opacity: 0, y: 15 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="quantum-card bg-gradient-to-br from-black/80 to-quantum-surface/40 space-y-6 p-6 sm:p-8 border-quantum-primary/30 rounded-3xl shadow-2xl"
+                  className="quantum-card bg-gradient-to-br from-black/80 to-quantum-surface/40 space-y-5 p-6 sm:p-8 border-quantum-primary/30 rounded-3xl shadow-2xl"
                 >
                   {/* Status Banner */}
-                  <div className="flex items-center justify-between pb-4 border-b border-white/10">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-white/10">
                     <div className="flex items-center gap-2.5">
                       <CheckCircle2 className="w-5 h-5 text-emerald-400" />
                       <h3 className="text-white font-display font-black uppercase tracking-wider text-xs sm:text-sm">
@@ -587,7 +703,7 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
                       </h3>
                     </div>
                     <span className="px-3 py-1 bg-emerald-500/15 text-emerald-400 text-[10px] font-mono font-bold rounded-lg border border-emerald-500/30">
-                      {t('locker_secure_mlkem_badge')}
+                      {result.hasPasswordKdf ? kdfUi.lockerHybridTag : t('locker_secure_mlkem_badge')}
                     </span>
                   </div>
 
@@ -600,9 +716,7 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
                       </span>
                       <span className="text-[10px] text-gray-400 font-mono">{t('locker_one_click')}</span>
                     </div>
-                    <p className="text-xs text-gray-300 font-sans">
-                      {t('locker_test_phrase')}
-                    </p>
+                    <p className="text-xs text-gray-300 font-sans">{t('locker_test_phrase')}</p>
                     <button
                       id="pqc-instant-decrypt-btn"
                       onClick={handleInstantDecrypt}
@@ -628,14 +742,14 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
                       {result.encryptedPayload}
                     </div>
                     <div className="pt-2 flex gap-2">
-                      <button 
+                      <button
                         onClick={() => copyText(result.encryptedPayload, 'payload')}
                         className="flex-1 py-2.5 bg-white/5 hover:bg-white/10 border border-white/10 text-white text-[11px] font-bold rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
                       >
                         {copiedPayload ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                         {copiedPayload ? t('locker_payload_copied') : t('locker_copy_payload')}
                       </button>
-                      <button 
+                      <button
                         onClick={downloadEncrypted}
                         className="px-4 py-2.5 bg-white/5 hover:bg-white/10 border border-white/10 text-quantum-primary text-[11px] font-bold rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
                         title={t('locker_download_vault')}
@@ -652,7 +766,7 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
                       <span className="text-[10px] font-mono text-gray-400 uppercase tracking-wider font-bold">
                         {t('locker_enc_key_hex')}
                       </span>
-                      <button 
+                      <button
                         onClick={() => copyText(result.encapsulatedKey, 'encKey')}
                         className="text-[10px] text-quantum-primary hover:underline font-mono flex items-center gap-1 cursor-pointer"
                       >
@@ -672,7 +786,7 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
                         <Key className="w-3.5 h-3.5" />
                         {t('locker_unlock_sec_hex')}
                       </span>
-                      <button 
+                      <button
                         onClick={() => copyText(result.unlockKey, 'unlockKey')}
                         className="text-[10px] text-amber-300 hover:underline font-mono flex items-center gap-1 cursor-pointer"
                       >
@@ -683,103 +797,96 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
                     <div className="text-[10px] font-mono text-amber-200/90 break-all max-h-16 overflow-y-auto pr-2">
                       {result.unlockKey}
                     </div>
-                    <p className="text-[9px] text-amber-400/80 font-mono pt-1">
-                      {t('locker_warn_keep')}
+                    <p className="text-[9px] text-amber-400/80 font-mono pt-1">{t('locker_warn_keep')}</p>
+                  </div>
+                </motion.div>
+              )
+            ) : !decryptedResult ? (
+              <motion.div
+                key="empty-decrypt"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="h-full flex flex-col items-center justify-center border-2 border-dashed border-white/10 rounded-3xl bg-black/30 p-10 text-center"
+              >
+                <div className="w-16 h-16 rounded-2xl bg-quantum-primary/10 flex items-center justify-center mb-5 border border-quantum-primary/20 shadow-inner">
+                  <Key className="w-8 h-8 text-quantum-primary/50" />
+                </div>
+                <h4 className="text-gray-300 font-mono text-xs uppercase tracking-widest font-black">
+                  {t('locker_params_required') || 'Awaiting Decryption'}
+                </h4>
+                <p className="text-[11px] text-gray-500 mt-2 max-w-[280px] leading-relaxed font-sans">
+                  {t('locker_params_required_desc') ||
+                    'Enter the encrypted payload, encapsulated key, and unlock key on the left, then click "Unlock Vault".'}
+                </p>
+              </motion.div>
+            ) : (
+              <motion.div
+                key="results-decrypt"
+                initial={{ opacity: 0, scale: 0.98 }}
+                animate={{ opacity: 1, scale: 1 }}
+                className="quantum-card bg-gradient-to-br from-emerald-950/40 via-black/80 to-black/90 border-emerald-500/30 p-6 sm:p-8 space-y-6 rounded-3xl shadow-2xl"
+              >
+                <div className="flex items-center justify-between pb-4 border-b border-white/10">
+                  <div className="flex items-center gap-2.5">
+                    <ShieldCheck className="w-5 h-5 text-emerald-400" />
+                    <h3 className="text-white font-display font-black uppercase tracking-wider text-xs sm:text-sm">
+                      {t('locker_decrypted_data') || 'Decrypted Plaintext Result'}
+                    </h3>
+                  </div>
+                  <span className="px-3 py-1 bg-emerald-500/20 text-emerald-300 text-[10px] font-mono font-bold rounded-lg border border-emerald-500/40">
+                    {t('locker_integrity_100')}
+                  </span>
+                </div>
+
+                {/* Decrypted Content Box */}
+                <div className="space-y-2">
+                  <label className="text-[10px] font-mono text-gray-400 uppercase tracking-wider font-bold">
+                    {t('locker_orig_content')}
+                  </label>
+                  <div className="p-6 bg-black/80 border border-emerald-500/30 rounded-2xl min-h-48 max-h-80 overflow-y-auto shadow-inner">
+                    <p className="text-sm sm:text-base text-emerald-200 leading-relaxed break-words whitespace-pre-wrap font-sans font-medium">
+                      {decryptedResult}
                     </p>
                   </div>
-                </motion.div>
-              )
-            ) : (
-              /* ================= DECRYPTION RESULTS ================= */
-              !decryptedResult ? (
-                /* Empty Decrypt Placeholder */
-                <motion.div 
-                  key="empty-decrypt"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="h-full flex flex-col items-center justify-center border-2 border-dashed border-white/10 rounded-3xl bg-black/30 p-10 text-center"
-                >
-                  <div className="w-16 h-16 rounded-2xl bg-quantum-primary/10 flex items-center justify-center mb-5 border border-quantum-primary/20 shadow-inner">
-                    <Key className="w-8 h-8 text-quantum-primary/50" />
-                  </div>
-                  <h4 className="text-gray-300 font-mono text-xs uppercase tracking-widest font-black">
-                    {t('locker_params_required') || 'Awaiting Decryption'}
-                  </h4>
-                  <p className="text-[11px] text-gray-500 mt-2 max-w-[280px] leading-relaxed font-sans">
-                    {t('locker_params_required_desc') || 'Enter the encrypted payload, encapsulated key, and unlock key on the left, then click "Unlock Vault".'}
-                  </p>
-                </motion.div>
-              ) : (
-                /* Decryption Successful Card */
-                <motion.div 
-                  key="results-decrypt"
-                  initial={{ opacity: 0, scale: 0.98 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  className="quantum-card bg-gradient-to-br from-emerald-950/40 via-black/80 to-black/90 border-emerald-500/30 p-6 sm:p-8 space-y-6 rounded-3xl shadow-2xl"
-                >
-                  <div className="flex items-center justify-between pb-4 border-b border-white/10">
-                    <div className="flex items-center gap-2.5">
-                      <ShieldCheck className="w-5 h-5 text-emerald-400" />
-                      <h3 className="text-white font-display font-black uppercase tracking-wider text-xs sm:text-sm">
-                        {t('locker_decrypted_data') || 'Decrypted Plaintext Result'}
-                      </h3>
-                    </div>
-                    <span className="px-3 py-1 bg-emerald-500/20 text-emerald-300 text-[10px] font-mono font-bold rounded-lg border border-emerald-500/40">
-                      {t('locker_integrity_100')}
-                    </span>
-                  </div>
+                </div>
 
-                  {/* Decrypted Content Box */}
-                  <div className="space-y-2">
-                    <label className="text-[10px] font-mono text-gray-400 uppercase tracking-wider font-bold">
-                      {t('locker_orig_content')}
-                    </label>
-                    <div className="p-6 bg-black/80 border border-emerald-500/30 rounded-2xl min-h-48 max-h-80 overflow-y-auto shadow-inner">
-                      <p className="text-sm sm:text-base text-emerald-200 leading-relaxed break-words whitespace-pre-wrap font-sans font-medium">
-                        {decryptedResult}
-                      </p>
-                    </div>
-                  </div>
+                {/* Action Buttons */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                  <button
+                    onClick={() => copyText(decryptedResult, 'decrypted')}
+                    className="py-3.5 bg-white/10 hover:bg-white/15 text-white border border-white/10 text-xs font-bold uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    {copiedDecrypted ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+                    {copiedDecrypted ? t('locker_copied_short') : t('locker_copy_plaintext')}
+                  </button>
+                  <button
+                    onClick={() => {
+                      const blob = new Blob([decryptedResult], { type: 'text/plain;charset=utf-8' });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = 'decrypted_message.txt';
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    }}
+                    className="py-3.5 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 text-xs font-bold uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Download className="w-4 h-4" />
+                    {t('locker_download_txt')}
+                  </button>
+                </div>
 
-                  {/* Action Buttons */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                    <button 
-                      onClick={() => copyText(decryptedResult, 'decrypted')}
-                      className="py-3.5 bg-white/10 hover:bg-white/15 text-white border border-white/10 text-xs font-bold uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      {copiedDecrypted ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-                      {copiedDecrypted ? t('locker_copied_short') : t('locker_copy_plaintext')}
-                    </button>
-                    <button 
-                      onClick={() => {
-                        const blob = new Blob([decryptedResult], { type: 'text/plain;charset=utf-8' });
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement('a');
-                        a.href = url;
-                        a.download = 'decrypted_message.txt';
-                        a.click();
-                        URL.revokeObjectURL(url);
-                      }}
-                      className="py-3.5 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 text-xs font-bold uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <Download className="w-4 h-4" />
-                      {t('locker_download_txt')}
-                    </button>
-                  </div>
-
-                  {/* Footer status */}
-                  <div className="flex items-center justify-center gap-4 text-[10px] font-mono text-gray-400 pt-2">
-                    <span>{t('locker_mlkem_decapsulated')}</span>
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                    <span>{t('locker_ram_scrubber')}</span>
-                  </div>
-                </motion.div>
-              )
+                {/* Footer status */}
+                <div className="flex items-center justify-center gap-4 text-[10px] font-mono text-gray-400 pt-2">
+                  <span>{t('locker_mlkem_decapsulated')}</span>
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                  <span>{t('locker_ram_scrubber')}</span>
+                </div>
+              </motion.div>
             )}
           </AnimatePresence>
         </div>
-
       </div>
     </div>
   );

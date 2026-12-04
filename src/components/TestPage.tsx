@@ -973,6 +973,16 @@ export default function TestPage({
           bundleClassicalResult.rows.forEach(r => {
             lines.push(`    * ${r.label}: ${r.metricValue}`);
           });
+          if (bundleClassicalResult.humanGuide) {
+            lines.push('');
+            lines.push(`[1C] ${bundleClassicalResult.humanGuide.sectionTitle}`);
+            lines.push(`  - ${bundleClassicalResult.humanGuide.whatAnalyzedLabel}: ${bundleClassicalResult.humanGuide.whatWasAnalyzed}`);
+            lines.push(`  - ${bundleClassicalResult.humanGuide.meaningLabel}: ${bundleClassicalResult.humanGuide.whatItMeans}`);
+            lines.push(`  - ${bundleClassicalResult.humanGuide.actionsLabel}:`);
+            bundleClassicalResult.humanGuide.suggestedActions.forEach((act, idx) => {
+              lines.push(`    ${idx + 1}. ${act}`);
+            });
+          }
         }
         lines.push('');
         lines.push(`[2] ${ui.modalHpcSummaryTitle}`);

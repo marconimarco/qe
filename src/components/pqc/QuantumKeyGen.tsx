@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Key,
@@ -14,23 +14,41 @@ import {
   ShieldCheck,
   Zap,
   Download,
-  AlertTriangle
+  AlertTriangle,
+  KeyRound,
+  Eye,
+  EyeOff,
+  Upload,
+  Unlock,
 } from 'lucide-react';
-import axios from 'axios';
 import { useTranslation } from '../../lib/TranslationContext';
 import { prepareClientEntropyContribution, EntropySourceType, EntropyReport } from '../../lib/pqc/qrng';
 import { zeroizeBuffer } from '../../lib/pqc/zeroTraceMemory';
-import { clientGenerateMlKem768Keypair, isBackendUnavailableError } from '../../lib/pqc/clientPqcFallback';
+import { clientGenerateMlKem768Keypair } from '../../lib/pqc/clientPqcFallback';
+import {
+  decryptPrivateKeyBackup,
+  encryptPrivateKeyBackup,
+  evaluatePasswordStrength,
+  ProtectedPrivateKeyBackup,
+} from '../../lib/pqc/passwordKdf';
+import { getPqcKdfPack } from '../../lib/pqc/pqcKdfTranslations';
 
 export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolean) => void }) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
+  const kdfUi = getPqcKdfPack(language);
+
   const [isGenerating, setIsGenerating] = useState(false);
   const [entropySource, setEntropySource] = useState<EntropySourceType>('hybrid_nist');
+  const [keyPassword, setKeyPassword] = useState('');
+  const [showKeyPassword, setShowKeyPassword] = useState(false);
+  const [protectBackupJson, setProtectBackupJson] = useState(true);
+
   const [keys, setKeys] = useState<{
     publicKey: string;
     privateKey: string;
     algorithm: string;
     verifiedRoundTrip?: boolean;
+    passwordKdfMixed?: boolean;
     entropyTelemetry?: {
       source: string;
       anuLive?: boolean;
@@ -41,9 +59,38 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
       fipsCompliance?: string;
     };
   } | null>(null);
-  const [copiedType, setCopiedType] = useState<'pub' | 'priv' | null>(null);
+  const [copiedType, setCopiedType] = useState<'pub' | 'priv' | 'unlocked' | null>(null);
   const [liveEntropy, setLiveEntropy] = useState<EntropyReport | null>(null);
   const [statusMessage, setStatusMessage] = useState<{ type: 'error' | 'info'; text: string } | null>(null);
+
+  // Unlock JSON backup verifier state
+  const [loadedBackup, setLoadedBackup] = useState<ProtectedPrivateKeyBackup | null>(null);
+  const [loadedBackupName, setLoadedBackupName] = useState<string>('');
+  const [unlockPassword, setUnlockPassword] = useState('');
+  const [showUnlockPassword, setShowUnlockPassword] = useState(false);
+  const [unlockedPrivateKey, setUnlockedPrivateKey] = useState<string | null>(null);
+  const [isUnlockingJson, setIsUnlockingJson] = useState(false);
+  const [unlockError, setUnlockError] = useState<string | null>(null);
+  const jsonFileInputRef = useRef<HTMLInputElement>(null);
+
+  const pwStrength = evaluatePasswordStrength(keyPassword);
+  const strengthColor =
+    pwStrength === 'very_strong'
+      ? 'text-emerald-400'
+      : pwStrength === 'strong'
+      ? 'text-cyan-400'
+      : pwStrength === 'medium'
+      ? 'text-amber-300'
+      : 'text-red-400';
+
+  const strengthLabelText =
+    pwStrength === 'very_strong'
+      ? kdfUi.strengthVeryStrong
+      : pwStrength === 'strong'
+      ? kdfUi.strengthStrong
+      : pwStrength === 'medium'
+      ? kdfUi.strengthMedium
+      : kdfUi.strengthWeak;
 
   const generateKeys = async () => {
     setIsGenerating(true);
@@ -57,37 +104,17 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
       entropyBytes = entropy;
       setLiveEntropy(report);
 
-      // 2. Server-side NIST SP 800-90C HKDF-SHA512 conditioning + real FIPS 203 ML-KEM-768 keygen & self-test
-      const response = await axios.post('/api/pqc/keygen', {
+      // 2. 100% Zero-Knowledge & Offline-ready: always generate FIPS 203 ML-KEM-768 keys
+      // strictly in browser RAM so private keys and passwords never leave the device.
+      const localKeys = await clientGenerateMlKem768Keypair({
         entropySource,
         clientEntropyHex: report.clientEntropyHex,
-      }, { timeout: 5000 });
-
-      if (response.data && response.data.publicKey) {
-        setKeys(response.data);
-      } else {
-        // Static host fallback (e.g. GitHub Pages)
-        const localKeys = await clientGenerateMlKem768Keypair({
-          entropySource,
-          clientEntropyHex: report.clientEntropyHex,
-        });
-        setKeys(localKeys);
-      }
+        password: keyPassword || undefined,
+      });
+      setKeys(localKeys);
     } catch (error: any) {
-      if (isBackendUnavailableError(error)) {
-        try {
-          const localKeys = await clientGenerateMlKem768Keypair({
-            entropySource,
-          });
-          setKeys(localKeys);
-          return;
-        } catch (fallbackErr: any) {
-          setStatusMessage({ type: 'error', text: fallbackErr?.message || t('keygen_err_gen') });
-          return;
-        }
-      }
       console.error('Key generation failed', error);
-      const errorMsg = error.response?.data?.error || error.message || t('keygen_err_gen');
+      const errorMsg = error?.message || t('keygen_err_gen');
       setStatusMessage({ type: 'error', text: errorMsg });
     } finally {
       if (entropyBytes) {
@@ -97,28 +124,50 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
     }
   };
 
-  const copyToClipboard = (text: string, type: 'pub' | 'priv') => {
+  const copyToClipboard = (text: string, type: 'pub' | 'priv' | 'unlocked') => {
     navigator.clipboard.writeText(text);
     setCopiedType(type);
     setTimeout(() => setCopiedType(null), 2000);
   };
 
-  const downloadKeyPairJson = () => {
+  const downloadKeyPairJson = async () => {
     if (!keys) return;
-    const payload = {
-      algorithm: keys.algorithm,
-      standard: 'NIST FIPS 203 (ML-KEM-768)',
-      verifiedRoundTrip: keys.verifiedRoundTrip ?? true,
-      generatedAt: new Date().toISOString(),
-      entropyTelemetry: keys.entropyTelemetry,
-      publicKeyHex: keys.publicKey,
-      privateKeyHex: keys.privateKey,
-    };
+
+    const shouldProtect = Boolean(keyPassword && protectBackupJson);
+    let payload: Record<string, unknown>;
+    let filename = `ml_kem_768_keypair_${Date.now()}.json`;
+
+    if (shouldProtect) {
+      const wrapped = await encryptPrivateKeyBackup({
+        privateKeyHex: keys.privateKey,
+        publicKeyHex: keys.publicKey,
+        password: keyPassword,
+        algorithm: keys.algorithm,
+      });
+      payload = {
+        ...wrapped,
+        standard: 'NIST FIPS 203 (ML-KEM-768) + PBKDF2-SHA512',
+        verifiedRoundTrip: keys.verifiedRoundTrip ?? true,
+        entropyTelemetry: keys.entropyTelemetry,
+      };
+      filename = `ml_kem_768_protected_keypair_${Date.now()}.json`;
+    } else {
+      payload = {
+        algorithm: keys.algorithm,
+        standard: 'NIST FIPS 203 (ML-KEM-768)',
+        verifiedRoundTrip: keys.verifiedRoundTrip ?? true,
+        generatedAt: new Date().toISOString(),
+        entropyTelemetry: keys.entropyTelemetry,
+        publicKeyHex: keys.publicKey,
+        privateKeyHex: keys.privateKey,
+      };
+    }
+
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `ml_kem_768_keypair_${Date.now()}.json`;
+    a.download = filename;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -131,7 +180,55 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
       zeroizeBuffer(privBytes);
       setKeys(null);
       setLiveEntropy(null);
-      setStatusMessage({ type: 'info', text: t('keygen_purged_alert') });
+    }
+    if (unlockedPrivateKey) {
+      const unlockedBytes = new TextEncoder().encode(unlockedPrivateKey);
+      zeroizeBuffer(unlockedBytes);
+      setUnlockedPrivateKey(null);
+    }
+    setKeyPassword('');
+    setUnlockPassword('');
+    setStatusMessage({ type: 'info', text: t('keygen_purged_alert') });
+  };
+
+  const handleLoadBackupJson = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUnlockError(null);
+    setUnlockedPrivateKey(null);
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        const parsed = JSON.parse(String(ev.target?.result || ''));
+        if (parsed?.format !== 'MLKEM768-KDF-V1' || !parsed?.encryptedPrivateKeyB64) {
+          throw new Error('JSON non protetto (formato MLKEM768-KDF-V1 richiesto).');
+        }
+        setLoadedBackup(parsed as ProtectedPrivateKeyBackup);
+        setLoadedBackupName(file.name);
+      } catch (err: any) {
+        setLoadedBackup(null);
+        setLoadedBackupName('');
+        setUnlockError(err?.message || 'File JSON non valido.');
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const handleUnlockBackup = async () => {
+    if (!loadedBackup || !unlockPassword) return;
+    setIsUnlockingJson(true);
+    setUnlockError(null);
+    setUnlockedPrivateKey(null);
+    try {
+      const decryptedHex = await decryptPrivateKeyBackup({
+        backup: loadedBackup,
+        password: unlockPassword,
+      });
+      setUnlockedPrivateKey(decryptedHex);
+    } catch (err: any) {
+      setUnlockError(err?.message || 'Password errata.');
+    } finally {
+      setIsUnlockingJson(false);
     }
   };
 
@@ -186,6 +283,56 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
         </div>
       </div>
 
+      {/* Password Key Derivation Box */}
+      <div className="quantum-card bg-emerald-950/15 border border-emerald-500/25 p-5 rounded-2xl space-y-3 mx-4 sm:mx-0">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label className="text-xs font-mono font-bold text-emerald-300 uppercase tracking-wider flex items-center gap-2">
+            <KeyRound className="w-4 h-4" />
+            {kdfUi.keygenPasswordTitle}
+          </label>
+          <span className="text-[10px] font-mono text-emerald-300/90 bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 rounded">
+            {kdfUi.kdfBadge}
+          </span>
+        </div>
+
+        <div className="relative flex items-center">
+          <input
+            type={showKeyPassword ? 'text' : 'password'}
+            value={keyPassword}
+            onChange={(e) => setKeyPassword(e.target.value)}
+            placeholder={kdfUi.keygenPasswordPlaceholder}
+            className="w-full bg-black/60 border border-white/15 rounded-xl pl-4 pr-24 py-3 text-xs text-white font-mono placeholder:text-gray-600 focus:ring-2 focus:ring-emerald-400/40 outline-none"
+          />
+          <button
+            type="button"
+            onClick={() => setShowKeyPassword((v) => !v)}
+            className="absolute right-3 text-[10px] font-mono text-gray-400 hover:text-white flex items-center gap-1 cursor-pointer"
+          >
+            {showKeyPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+            <span>{showKeyPassword ? kdfUi.hidePassword : kdfUi.showPassword}</span>
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <label className="flex items-center gap-2 text-xs text-gray-200 font-sans cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={protectBackupJson}
+              onChange={(e) => setProtectBackupJson(e.target.checked)}
+              className="w-4 h-4 accent-emerald-400 rounded cursor-pointer"
+            />
+            <span>{kdfUi.keygenProtectBackupLabel}</span>
+          </label>
+          {keyPassword && (
+            <span className={`text-[11px] font-mono font-bold ${strengthColor}`}>
+              {kdfUi.strengthLabel}: {strengthLabelText}
+            </span>
+          )}
+        </div>
+
+        <p className="text-[11px] text-gray-400 font-sans leading-relaxed">{kdfUi.keygenPasswordDesc}</p>
+      </div>
+
       <div className="flex flex-col sm:flex-row items-center justify-center gap-3 px-4">
         <button
           onClick={generateKeys}
@@ -206,7 +353,7 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
               className="w-full sm:w-auto px-4 py-3 bg-white/5 hover:bg-white/10 border border-white/15 text-quantum-primary font-mono text-[9px] font-bold uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
-              Scarica JSON
+              {keyPassword && protectBackupJson ? kdfUi.keygenDownloadProtectedJson : 'Scarica JSON'}
             </button>
             <button
               onClick={handleManualPurge}
@@ -251,6 +398,11 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {keys?.passwordKdfMixed && (
+              <span className="flex items-center gap-1 text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded border border-emerald-400/30">
+                <KeyRound className="w-3 h-3" /> {kdfUi.hybridModeActive}
+              </span>
+            )}
             {keys?.entropyTelemetry?.bytesMixed && (
               <span className="text-gray-400">
                 Seed HKDF-SHA512: <strong className="text-white">{keys.entropyTelemetry.bytesMixed} B</strong>
@@ -354,7 +506,97 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
         )}
       </AnimatePresence>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-8">
+      {/* Protected JSON Key Unlocker */}
+      <div className="quantum-card bg-black/50 border border-white/10 p-5 rounded-2xl space-y-4">
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <h4 className="text-xs font-mono font-bold text-cyan-300 uppercase tracking-wider flex items-center gap-2">
+            <Unlock className="w-4 h-4" />
+            {kdfUi.keygenUnlockTestTitle}
+          </h4>
+          {loadedBackupName && (
+            <span className="text-[10px] font-mono text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-0.5 rounded">
+              {loadedBackupName}
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+          <div className="sm:col-span-4">
+            <input
+              ref={jsonFileInputRef}
+              type="file"
+              accept=".json"
+              onChange={handleLoadBackupJson}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => jsonFileInputRef.current?.click()}
+              className="w-full py-2.5 px-3 bg-white/5 hover:bg-white/10 border border-white/15 rounded-xl text-xs font-mono text-gray-200 flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5 text-quantum-primary" />
+              <span>{kdfUi.keygenUnlockUploadLabel}</span>
+            </button>
+          </div>
+
+          <div className="sm:col-span-5 relative flex items-center">
+            <input
+              type={showUnlockPassword ? 'text' : 'password'}
+              value={unlockPassword}
+              onChange={(e) => setUnlockPassword(e.target.value)}
+              placeholder={kdfUi.keygenUnlockPasswordPlaceholder}
+              className="w-full bg-black/60 border border-white/15 rounded-xl pl-3.5 pr-16 py-2.5 text-xs text-white font-mono placeholder:text-gray-600 outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => setShowUnlockPassword((v) => !v)}
+              className="absolute right-2.5 text-[10px] font-mono text-gray-400 hover:text-white cursor-pointer"
+            >
+              {showUnlockPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+            </button>
+          </div>
+
+          <div className="sm:col-span-3">
+            <button
+              type="button"
+              disabled={!loadedBackup || !unlockPassword || isUnlockingJson}
+              onClick={handleUnlockBackup}
+              className="w-full py-2.5 px-4 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-black font-black uppercase text-[11px] rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              {isUnlockingJson ? <RefreshCcw className="w-3.5 h-3.5 animate-spin" /> : <Unlock className="w-3.5 h-3.5" />}
+              <span>{kdfUi.keygenUnlockBtn}</span>
+            </button>
+          </div>
+        </div>
+
+        {unlockError && (
+          <div className="p-2.5 bg-red-500/10 border border-red-500/30 rounded-xl text-xs font-mono text-red-300 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{unlockError}</span>
+          </div>
+        )}
+
+        {unlockedPrivateKey && (
+          <div className="p-3 bg-emerald-950/30 border border-emerald-500/30 rounded-xl space-y-2">
+            <div className="flex items-center justify-between text-[11px] font-mono text-emerald-300">
+              <span>{kdfUi.keygenUnlockSuccess}</span>
+              <button
+                type="button"
+                onClick={() => copyToClipboard(unlockedPrivateKey, 'unlocked')}
+                className="flex items-center gap-1 text-emerald-200 hover:underline cursor-pointer"
+              >
+                {copiedType === 'unlocked' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{t('keygen_copy')}</span>
+              </button>
+            </div>
+            <div className="text-[10px] font-mono text-emerald-100/80 break-all max-h-20 overflow-y-auto">
+              {unlockedPrivateKey}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4">
         <div className="p-4 bg-white/5 border border-white/10 rounded-2xl flex items-start gap-4">
           <Fingerprint className="w-5 h-5 text-quantum-primary shrink-0" />
           <div>
@@ -375,9 +617,7 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
           <RefreshCcw className="w-5 h-5 text-quantum-primary shrink-0" />
           <div>
             <h4 className="text-[10px] font-bold text-white uppercase mb-1">{t('keygen_zt_scrub_title')}</h4>
-            <p className="text-[9px] text-gray-500 leading-relaxed font-mono uppercase">
-              {t('keygen_zt_scrub_desc')}
-            </p>
+            <p className="text-[9px] text-gray-500 leading-relaxed font-mono uppercase">{t('keygen_zt_scrub_desc')}</p>
           </div>
         </div>
       </div>

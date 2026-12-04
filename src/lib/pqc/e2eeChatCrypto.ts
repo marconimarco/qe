@@ -1,5 +1,6 @@
 import { ml_kem768 } from '@noble/post-quantum/ml-kem.js';
 import { zeroizeBuffer } from './zeroTraceMemory';
+import { deriveHybridAesGcmKey, derivePasswordKeyBytes } from './passwordKdf';
 
 export interface ClientMlKemKeyPair {
   publicKeyHex: string;
@@ -72,7 +73,22 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return buf;
 }
 
-async function deriveKeyWrapAesKey(sharedSecret: Uint8Array, kemCiphertext: Uint8Array): Promise<CryptoKey> {
+async function deriveKeyWrapAesKey(
+  sharedSecret: Uint8Array,
+  kemCiphertext: Uint8Array,
+  roomPassphraseKeyBytes?: Uint8Array | null
+): Promise<CryptoKey> {
+  if (roomPassphraseKeyBytes && roomPassphraseKeyBytes.length > 0) {
+    const salt = kemCiphertext.subarray(0, Math.min(32, kemCiphertext.length));
+    return deriveHybridAesGcmKey({
+      mlKemSecret: sharedSecret,
+      passwordSecret: roomPassphraseKeyBytes,
+      salt,
+      info: 'ML-KEM-768-CHAT-HYBRID-KDF-V1',
+      usages: ['encrypt', 'decrypt'],
+    });
+  }
+
   const combined = new Uint8Array(sharedSecret.length + kemCiphertext.length);
   combined.set(sharedSecret, 0);
   combined.set(kemCiphertext, sharedSecret.length);
@@ -92,22 +108,78 @@ async function deriveKeyWrapAesKey(sharedSecret: Uint8Array, kemCiphertext: Uint
 
 /**
  * Generates a real NIST FIPS 203 ML-KEM-768 keypair strictly inside browser RAM.
- * Secret key (2400 bytes) never leaves the client.
+ * If an optional passphrase is provided, mixes PBKDF2-SHA512 password derivation
+ * with hardware CSPRNG entropy via HKDF-SHA512 to seed the lattice keypair.
  */
-export function generateClientMlKemKeyPair(): ClientMlKemKeyPair {
-  const { publicKey, secretKey } = ml_kem768.keygen();
-  return {
-    publicKeyHex: bytesToHex(publicKey),
-    secretKeyBytes: secretKey,
-  };
+export async function generateClientMlKemKeyPair(
+  passphrase?: string
+): Promise<ClientMlKemKeyPair> {
+  if (!passphrase) {
+    const { publicKey, secretKey } = ml_kem768.keygen();
+    return {
+      publicKeyHex: bytesToHex(publicKey),
+      secretKeyBytes: secretKey,
+    };
+  }
+
+  const csprng = new Uint8Array(64);
+  const pwSalt = new Uint8Array(16);
+  const hkdfSalt = new Uint8Array(32);
+  window.crypto.getRandomValues(csprng);
+  window.crypto.getRandomValues(pwSalt);
+  window.crypto.getRandomValues(hkdfSalt);
+
+  const pwDerived = await derivePasswordKeyBytes({
+    password: passphrase,
+    salt: pwSalt,
+    outputBytes: 64,
+  });
+
+  const ikm = new Uint8Array(csprng.length + pwDerived.length);
+  ikm.set(csprng, 0);
+  ikm.set(pwDerived, csprng.length);
+
+  let seed64: Uint8Array | null = null;
+  try {
+    const ikmKey = await window.crypto.subtle.importKey(
+      'raw',
+      toArrayBuffer(ikm),
+      { name: 'HKDF' },
+      false,
+      ['deriveBits']
+    );
+    const derivedBits = await window.crypto.subtle.deriveBits(
+      {
+        name: 'HKDF',
+        hash: 'SHA-512',
+        salt: toArrayBuffer(hkdfSalt),
+        info: toArrayBuffer(new TextEncoder().encode('ML-KEM-768-CHAT-KEYPAIR-SEED-V1')),
+      },
+      ikmKey,
+      512
+    );
+    seed64 = new Uint8Array(derivedBits);
+    const { publicKey, secretKey } = ml_kem768.keygen(seed64);
+    return {
+      publicKeyHex: bytesToHex(publicKey),
+      secretKeyBytes: secretKey,
+    };
+  } finally {
+    zeroizeBuffer(csprng);
+    zeroizeBuffer(pwSalt);
+    zeroizeBuffer(hkdfSalt);
+    zeroizeBuffer(pwDerived);
+    zeroizeBuffer(ikm);
+    if (seed64) zeroizeBuffer(seed64);
+  }
 }
 
 /**
  * Encrypts a chat message end-to-end in the browser:
  * 1. Fresh random 256-bit message key + 96-bit IV encrypts plaintext via AES-256-GCM (authenticated AAD).
  * 2. For every participant's ML-KEM-768 public key in the room, encapsulates a unique shared secret
- *    and wraps the message key so ONLY holders of matching private keys can decrypt.
- * Zero plaintext ever leaves the browser.
+ *    (optionally mixed via HKDF-SHA512 with the room PBKDF2-SHA512 passphrase secret)
+ *    and wraps the message key so ONLY holders of matching private keys (and passphrase) can decrypt.
  */
 export async function encryptE2EERoomMessage(params: {
   plaintext: string;
@@ -115,12 +187,13 @@ export async function encryptE2EERoomMessage(params: {
   messageId: string;
   senderPeerId: string;
   peers: ChatPeerPublic[];
+  roomPassphraseKeyBytes?: Uint8Array | null;
 }): Promise<{
   iv: string;
   ciphertext: string;
   envelopes: Record<string, PeerKemEnvelope>;
 }> {
-  const { plaintext, roomId, messageId, senderPeerId, peers } = params;
+  const { plaintext, roomId, messageId, senderPeerId, peers, roomPassphraseKeyBytes } = params;
   if (!peers || peers.length === 0) {
     throw new Error('Nessun partecipante attivo nella stanza per l’incapsulamento PQC.');
   }
@@ -159,7 +232,7 @@ export async function encryptE2EERoomMessage(params: {
       const peerPkBytes = hexToBytes(peer.publicKey);
       const { cipherText: kemCt, sharedSecret } = ml_kem768.encapsulate(peerPkBytes);
       try {
-        const wrapKey = await deriveKeyWrapAesKey(sharedSecret, kemCt);
+        const wrapKey = await deriveKeyWrapAesKey(sharedSecret, kemCt, roomPassphraseKeyBytes);
         const wrapIv = new Uint8Array(12);
         window.crypto.getRandomValues(wrapIv);
 
@@ -192,17 +265,18 @@ export async function encryptE2EERoomMessage(params: {
 
 /**
  * Decapsulates the recipient's ML-KEM-768 envelope with their local secret key
- * and verifies/decrypts the AES-256-GCM ciphertext inside the browser.
+ * (plus optional hybrid room passphrase key) and verifies/decrypts the AES-256-GCM ciphertext.
  */
 export async function decryptE2EERoomMessage(params: {
   wireMessage: EncryptedWireMessage;
   myPeerId: string;
   mySecretKeyBytes: Uint8Array;
+  roomPassphraseKeyBytes?: Uint8Array | null;
 }): Promise<{
   plaintext: string;
   kemCiphertextHexPreview: string;
 }> {
-  const { wireMessage, myPeerId, mySecretKeyBytes } = params;
+  const { wireMessage, myPeerId, mySecretKeyBytes, roomPassphraseKeyBytes } = params;
   const envelope = wireMessage.envelopes?.[myPeerId];
   if (!envelope) {
     throw new Error('Nessun envelope ML-KEM-768 destinato a questa sessione (Forward Secrecy attiva).');
@@ -221,7 +295,7 @@ export async function decryptE2EERoomMessage(params: {
   let msgKeyBytes: Uint8Array | null = null;
 
   try {
-    const wrapKey = await deriveKeyWrapAesKey(sharedSecret, kemCtBytes);
+    const wrapKey = await deriveKeyWrapAesKey(sharedSecret, kemCtBytes, roomPassphraseKeyBytes);
     const unwrappedBuf = await window.crypto.subtle.decrypt(
       { name: 'AES-GCM', iv: toArrayBuffer(wrapIvBytes) },
       wrapKey,

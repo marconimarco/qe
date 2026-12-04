@@ -3,7 +3,6 @@ import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import { ml_kem768 } from "@noble/post-quantum/ml-kem.js";
-import kyber from "crystals-kyber";
 import crypto from "crypto";
 import multer from "multer";
 import { createServer } from "http";
@@ -36,11 +35,8 @@ const upload = multer({ storage: multer.memoryStorage() });
 // Initialize Gemini with safe fallback and error handling
 const knownInvalidKeys = new Set<string>();
 
-// Pre-filter known stale or non-activated container keys
-if (process.env.GEMINI_API_KEY && (
-  process.env.GEMINI_API_KEY.includes("AIzaSyCJXJrbrprXhxR0-FOaaRPtzS72wVRxlSU") ||
-  process.env.GEMINI_API_KEY === "MY_GEMINI_API_KEY"
-)) {
+// Pre-filter placeholder container key
+if (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim() === "MY_GEMINI_API_KEY") {
   knownInvalidKeys.add(process.env.GEMINI_API_KEY.trim());
 }
 
@@ -374,215 +370,15 @@ async function startServer() {
     });
   });
 
-  // Route 1: Real FIPS 203 ML-KEM-768 Key Generation with SP 800-90C HKDF-SHA512 & Self-Test
-  app.post("/api/pqc/keygen", async (req, res) => {
-    let seedBuf: Buffer | null = null;
-    let ikmBuf: Buffer | null = null;
-    let saltBuf: Buffer | null = null;
-    let serverEntropyBuf: Buffer | null = null;
-    let skBytes: Uint8Array | null = null;
-    let ssEnc: Uint8Array | null = null;
-    let ssDec: Uint8Array | null = null;
-
-    try {
-      const { entropySource, clientEntropyHex } = req.body || {};
-      const mode =
-        entropySource === "quantum_vacuum" || entropySource === "hardware_trng"
-          ? entropySource
-          : "hybrid_nist";
-
-      const useExternalAnu = mode !== "hardware_trng";
-      const entropyHarvest = await harvestPhysicalEntropy(64, useExternalAnu);
-      serverEntropyBuf = entropyHarvest.entropy;
-
-      const chunks: Buffer[] = [serverEntropyBuf];
-      if (typeof clientEntropyHex === "string" && /^[0-9a-fA-F]{32,256}$/.test(clientEntropyHex.trim())) {
-        chunks.push(Buffer.from(clientEntropyHex.trim(), "hex"));
-      }
-
-      ikmBuf = Buffer.concat(chunks);
-      saltBuf = crypto.randomBytes(32);
-
-      // NIST SP 800-90C HKDF-SHA512 conditioning into exact 64-byte FIPS 203 seed (d || z)
-      const derivedSeed = crypto.hkdfSync(
-        "sha512",
-        ikmBuf,
-        saltBuf,
-        Buffer.from("ML-KEM-768-FIPS203-KEYGEN-V1"),
-        64
-      );
-      seedBuf = Buffer.from(derivedSeed);
-
-      const { publicKey, secretKey } = ml_kem768.keygen(new Uint8Array(seedBuf));
-      skBytes = secretKey;
-
-      // Live cryptographic verification round-trip (encapsulate + decapsulate check)
-      const encap = ml_kem768.encapsulate(publicKey);
-      ssEnc = encap.sharedSecret;
-      ssDec = ml_kem768.decapsulate(encap.cipherText, secretKey);
-      const verifiedRoundTrip = crypto.timingSafeEqual(Buffer.from(ssEnc), Buffer.from(ssDec));
-
-      if (!verifiedRoundTrip) {
-        throw new Error("ML-KEM-768 round-trip self-test failed");
-      }
-
-      const pubHex = Buffer.from(publicKey).toString("hex");
-      const privHex = Buffer.from(secretKey).toString("hex");
-
-      res.json({
-        publicKey: pubHex,
-        privateKey: privHex,
-        algorithm: "ML-KEM-768 (NIST FIPS 203)",
-        verifiedRoundTrip,
-        entropyTelemetry: {
-          source: entropyHarvest.source,
-          anuLive: entropyHarvest.anuLive,
-          bytesMixed: ikmBuf.length,
-          conditioning: "NIST SP 800-90C HKDF-SHA512",
-          minEntropy: entropyHarvest.minEntropyScore,
-          zeroTraceMemoryWiped: true,
-          fipsCompliance: "NIST FIPS 203 & SP 800-88 Zeroization",
-        },
-      });
-    } catch (error) {
-      console.error(error);
-      res.status(500).json({ error: "Key generation failed" });
-    } finally {
-      if (seedBuf) serverZeroize(seedBuf);
-      if (ikmBuf) serverZeroize(ikmBuf);
-      if (saltBuf) serverZeroize(saltBuf);
-      if (serverEntropyBuf) serverZeroize(serverEntropyBuf);
-      if (skBytes) serverZeroize(skBytes);
-      if (ssEnc) serverZeroize(ssEnc);
-      if (ssDec) serverZeroize(ssDec);
-    }
-  });
-
-  // Route 2: Encryption (Locker) with Zero-Trace Buffer Zeroization
-  app.post("/api/pqc/encrypt", upload.any(), async (req: any, res) => {
-    let data: Buffer | null = null;
-    let ssBuffer: Buffer | null = null;
-    let skBuffer: Buffer | null = null;
-    let cipherKeyBuffer: Buffer | null = null;
-
-    try {
-      if (req.files && req.files.length > 0) {
-        data = (req.files as any[])[0].buffer;
-      } else if (req.body && req.body.text !== undefined) {
-        data = Buffer.from(String(req.body.text), "utf-8");
-      } else if (req.body && req.body.content !== undefined) {
-        data = Buffer.from(String(req.body.content), "utf-8");
-      } else if (typeof req.body === 'string' && req.body.length > 0) {
-        data = Buffer.from(req.body, "utf-8");
-      }
-
-      if (!data || data.length === 0) {
-        return res.status(400).json({ error: "Nessun testo o file fornito per la cifratura" });
-      }
-
-      const [pk, sk] = kyber.KeyGen768();
-      skBuffer = Buffer.from(sk);
-
-      // Encapsulate to get a shared secret
-      const [c, ss] = kyber.Encrypt768(pk);
-      ssBuffer = Buffer.from(ss);
-      cipherKeyBuffer = Buffer.from(ss);
-
-      // Symm encryption (AES-256-GCM) with on-chip TRNG IV
-      const iv = crypto.randomBytes(12);
-      const cipher = crypto.createCipheriv("aes-256-gcm", cipherKeyBuffer, iv);
-      const encryptedData = Buffer.concat([cipher.update(data), cipher.final()]);
-      const authTag = cipher.getAuthTag();
-
-      res.json({
-        encryptedPayload: Buffer.concat([iv, authTag, encryptedData]).toString("base64"),
-        encapsulatedKey: Buffer.from(c).toString("hex"),
-        unlockKey: skBuffer.toString("hex"),
-        algorithm: "ML-KEM-768 + AES-256-GCM",
-        zeroTraceMemory: {
-          ephemeralSecretWiped: true,
-          sharedSecretWiped: true,
-          compliance: "FIPS 140-3 Zeroization Active"
-        }
-      });
-    } catch (error: any) {
-      console.error('>>> PQC ENCRYPTION ERROR:', error);
-      res.status(500).json({ error: "Errore durante la cifratura quantistica: " + (error?.message || "Errore interno") });
-    } finally {
-      // Active zero-trace memory wipe of all volatile key material
-      if (ssBuffer) serverZeroize(ssBuffer);
-      if (cipherKeyBuffer) serverZeroize(cipherKeyBuffer);
-      if (skBuffer) serverZeroize(skBuffer);
-    }
-  });
-
-  // Route 3: Decryption (Locker) with Zero-Trace Buffer Zeroization
-  app.post("/api/pqc/decrypt", (req, res) => {
-    let skBuffer: Buffer | null = null;
-    let ssTokenBuffer: Buffer | null = null;
-    let decryptedBuffer: Buffer | null = null;
-
-    try {
-      const { encryptedPayload, encapsulatedKey, unlockKey } = req.body || {};
-      if (!encryptedPayload || !encapsulatedKey || !unlockKey) {
-        return res.status(400).json({ error: "Campi obbligatori mancanti: payload cifrato, chiave incapsulata o chiave di sblocco." });
-      }
-
-      console.log('>>> SYSTEM: DECRYPTION REQUEST RECEIVED (ZERO-TRACE ARMED)');
-
-      // Canonicalize inputs (remove any extra whitespace or newlines from clipboard copies)
-      const cleanEncPayload = String(encryptedPayload).replace(/[\r\n\s]+/g, '');
-      const cleanEncKey = String(encapsulatedKey).replace(/[\r\n\s]+/g, '');
-      const cleanUnlockKey = String(unlockKey).replace(/[\r\n\s]+/g, '');
-
-      if (cleanEncKey.length === 0 || cleanUnlockKey.length === 0 || cleanEncPayload.length === 0) {
-        return res.status(400).json({ error: "Formato dei dati o delle chiavi non valido (vuoto)." });
-      }
-
-      skBuffer = Buffer.from(cleanUnlockKey, "hex");
-      const c = Buffer.from(cleanEncKey, "hex");
-      
-      // Decapsulate to get the shared secret
-      console.log('>>> SYSTEM: RUNNING ML-KEM-768 DECAPSULATION...');
-      const ssToken = kyber.Decrypt768(new Uint8Array(c), new Uint8Array(skBuffer));
-      ssTokenBuffer = Buffer.from(ssToken);
-      
-      const combined = Buffer.from(cleanEncPayload, "base64");
-      
-      if (combined.length < 28) {
-        return res.status(400).json({ error: "Payload cifrato non valido o corrotto (lunghezza inferiore a IV + AuthTag)." });
-      }
-
-      const iv = combined.subarray(0, 12);
-      const authTag = combined.subarray(12, 28);
-      const encryptedData = combined.subarray(28);
-
-      console.log('>>> SYSTEM: INITIALIZING AES-256-GCM DECIPHER...');
-      const decipher = crypto.createDecipheriv("aes-256-gcm", ssTokenBuffer, iv);
-      decipher.setAuthTag(authTag);
-      
-      decryptedBuffer = Buffer.concat([decipher.update(encryptedData), decipher.final()]);
-      const decryptedString = decryptedBuffer.toString("utf-8");
-
-      console.log('>>> SYSTEM: DECRYPTION SUCCESSFUL - WIPING RAM BUFFERS (ZERO-TRACE)');
-      res.json({ 
-        decryptedContent: decryptedString,
-        zeroTraceMemory: {
-          secretKeyZeroized: true,
-          sharedTokenZeroized: true,
-          auditVerified: true
-        }
-      });
-    } catch (error: any) {
-      console.error('>>> SYSTEM ERROR (DECRYPTION):', error.message);
-      res.status(500).json({ error: "Errore di decifratura. Verifica che le chiavi e il payload corrispondano esattamente e non siano stati alterati." });
-    } finally {
-      // Immediate deterministic zeroization
-      if (skBuffer) serverZeroize(skBuffer);
-      if (ssTokenBuffer) serverZeroize(ssTokenBuffer);
-      if (decryptedBuffer) serverZeroize(decryptedBuffer);
-    }
-  });
+  // Legacy server-side PQC keygen/encrypt/decrypt routes are disabled to enforce strict Zero-Knowledge browser-only cryptography.
+  const rejectServerPqc = (_req: express.Request, res: express.Response) => {
+    res.status(410).json({
+      error: "Zero-Knowledge Policy: PQC key generation, encryption, and decryption run exclusively in browser RAM.",
+    });
+  };
+  app.post("/api/pqc/keygen", rejectServerPqc);
+  app.post("/api/pqc/encrypt", rejectServerPqc);
+  app.post("/api/pqc/decrypt", rejectServerPqc);
 
   // --- SOCKET.IO REAL-TIME E2EE RELAY (ZERO PLAINTEXT HANDLING) ---
   io.on("connection", (socket) => {
@@ -706,17 +502,17 @@ async function startServer() {
           realHardware: true,
         });
 
-        const [pk, sk] = kyber.KeyGen768();
-        skBuffer = Buffer.from(sk);
-        const [c, ss] = kyber.Encrypt768(pk);
-        ssBuffer = Buffer.from(ss);
+        const { publicKey, secretKey } = ml_kem768.keygen();
+        skBuffer = Buffer.from(secretKey);
+        const encap = ml_kem768.encapsulate(publicKey);
+        ssBuffer = Buffer.from(encap.sharedSecret);
         const iv = crypto.randomBytes(12);
         const cipher = crypto.createCipheriv("aes-256-gcm", ssBuffer, iv);
         const encryptedData = Buffer.concat([cipher.update(Buffer.from(rawResultsText)), cipher.final()]);
         const authTag = cipher.getAuthTag();
 
         const encryptedResultPayload = Buffer.concat([iv, authTag, encryptedData]).toString("base64");
-        const resEncapsulatedKey = Buffer.from(c).toString("hex");
+        const resEncapsulatedKey = Buffer.from(encap.cipherText).toString("hex");
         const resUnlockKey = skBuffer.toString("hex");
 
         return {
@@ -729,7 +525,7 @@ async function startServer() {
             encryptedPayload: encryptedResultPayload,
             encapsulatedKey: resEncapsulatedKey,
             unlockKey: resUnlockKey,
-            algorithm: "ML-KEM-768 (Kyber) + AES-256-GCM",
+            algorithm: "ML-KEM-768 (FIPS 203) + AES-256-GCM",
           },
         };
       } finally {
@@ -1814,7 +1610,11 @@ async function startServer() {
 
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: { server: httpServer, path: "/__vite_hmr" },
+        watch: process.env.DISABLE_HMR === "true" ? { ignored: ["**/*"] } : undefined,
+      },
       appType: "spa",
     });
     app.use(vite.middlewares);

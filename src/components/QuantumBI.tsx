@@ -832,7 +832,7 @@ measure q[${dynamic_N}] -> c[0];
 
     const outputMessaggio = document.getElementById("messaggio-sistema");
     if (outputMessaggio) {
-      outputMessaggio.innerHTML = "";
+      outputMessaggio.textContent = "";
     }
 
     const isExcelFile = /\.(xlsx|xls)$/i.test(file.name);
@@ -840,7 +840,7 @@ measure q[${dynamic_N}] -> c[0];
     if (!isExcelFile && !isCsvFile) {
       const errText = t('qbi_err_format');
       if (outputMessaggio) {
-        outputMessaggio.innerHTML = `<span>${errText}</span>`;
+        outputMessaggio.textContent = errText;
       }
       addMessage('bot', errText);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -850,7 +850,7 @@ measure q[${dynamic_N}] -> c[0];
     if (file.size > LIMITE_PESO_BYTES) {
       const errText = t('qbi_err_size');
       if (outputMessaggio) {
-        outputMessaggio.innerHTML = `<span>${errText}</span>`;
+        outputMessaggio.textContent = errText;
       }
       addMessage('bot', errText);
       if (fileInputRef.current) fileInputRef.current.value = '';

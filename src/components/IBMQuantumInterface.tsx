@@ -30,6 +30,7 @@ import {
   Layers
 } from 'lucide-react';
 import { useTranslation } from '../lib/TranslationContext';
+import { clientEncryptVault, clientDecryptVault } from '../lib/pqc/clientPqcFallback';
 
 interface Props {
   onBack: () => void;
@@ -331,28 +332,17 @@ measure q -> c;`);
 
     try {
       const keyToUse = customUnlockKey.trim() || pqcRxData.unlockKey;
-      
-      const res = await fetch('/api/pqc/decrypt', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          encryptedPayload: pqcRxData.encryptedPayload,
-          encapsulatedKey: pqcRxData.encapsulatedKey,
-          unlockKey: keyToUse
-        })
+
+      const decryptedContent = await clientDecryptVault({
+        encryptedPayload: pqcRxData.encryptedPayload,
+        encapsulatedKey: pqcRxData.encapsulatedKey,
+        unlockKey: keyToUse
       });
+      const parsedContent = JSON.parse(decryptedContent);
 
-      if (!res.ok) {
-        const errJson = await res.json();
-        throw new Error(errJson.error || t('ibm_log_decipher_err'));
-      }
-
-      const data = await res.json();
-      const parsedContent = JSON.parse(data.decryptedContent);
-      
       setPqcDecryptedResults(parsedContent);
       setFinalResults(parsedContent.measurementCounts);
-      
+
       addLog(t('ibm_log_decipher_ok'), "success");
       addLog(`${t('ibm_log_decipher_verified')} ${parsedContent.jobId}`, "success");
     } catch (err: any) {
@@ -532,27 +522,19 @@ measure q -> c;`);
     }
     setJobStatus('SUBMITTING');
 
-    // Step 1: PQC Encryption local audit envelope if enabled
+    // Step 1: PQC Encryption local audit envelope if enabled (100% browser RAM)
     if (usePqc) {
       addLog(t('ibm_log_pqc_start'), 'system');
       try {
-        const encRes = await fetch('/api/pqc/encrypt', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: circuitCode })
+        const encData = await clientEncryptVault(new TextEncoder().encode(circuitCode));
+        setPqcTxData({
+          encryptedPayload: encData.encryptedPayload,
+          encapsulatedKey: encData.encapsulatedKey,
+          unlockKey: encData.unlockKey,
+          algorithm: encData.algorithm || "ML-KEM-768 + AES-256-GCM"
         });
-
-        if (encRes.ok) {
-          const encData = await encRes.json();
-          setPqcTxData({
-            encryptedPayload: encData.encryptedPayload,
-            encapsulatedKey: encData.encapsulatedKey,
-            unlockKey: encData.unlockKey,
-            algorithm: encData.algorithm || "ML-KEM-768 (Kyber) + AES-256-GCM"
-          });
-          addLog(t('ibm_log_pqc_ok'), 'success');
-          addLog(`${t('ibm_log_pqc_encap')} ${encData.encapsulatedKey.substring(0, 32)}...`, 'info');
-        }
+        addLog(t('ibm_log_pqc_ok'), 'success');
+        addLog(`${t('ibm_log_pqc_encap')} ${encData.encapsulatedKey.substring(0, 32)}...`, 'info');
       } catch {
         addLog(t('ibm_log_pqc_warn'), 'warn');
       }

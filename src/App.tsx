@@ -14,8 +14,11 @@ import TrialDisclaimerModal from './components/TrialDisclaimerModal';
 import TestPage from './components/TestPage';
 import { SectorId, SECTORS, LanguageCode } from './types';
 import { TranslationProvider, useTranslation } from './lib/TranslationContext';
-import { Layers, ShieldCheck, User, LogOut, Users, Crown, AlertTriangle } from 'lucide-react';
+import { Layers, ShieldCheck, User, LogOut, Users, Crown, AlertTriangle, WifiOff } from 'lucide-react';
 import { getCurrentSession, logoutUser, CurrentUserSession, isIconAllowedForUser, logUserAccess, initFirebaseAuthSync } from './services/authService';
+import { PWAInstallProvider, usePWAInstall } from './lib/pwa/PWAInstallContext';
+import { PWAInstallButton } from './components/pwa/PWAInstallButton';
+import { getPwaUi } from './lib/pwa/pwaTranslations';
 
 export default function App() {
   const [currentLanguage, setCurrentLanguage] = useState<LanguageCode>(() => {
@@ -84,57 +87,65 @@ export default function App() {
 
   if (!currentUser) {
     return (
-      <TranslationProvider language={currentLanguage}>
-        <LoginScreen onLoginSuccess={(user) => setCurrentUser(user)} />
-      </TranslationProvider>
+      <PWAInstallProvider>
+        <TranslationProvider language={currentLanguage}>
+          <LoginScreen onLoginSuccess={(user) => setCurrentUser(user)} />
+        </TranslationProvider>
+      </PWAInstallProvider>
     );
   }
 
   // Pop-up 1 of 2 (non-admin only): Mandatory blocking Trial / Beta Version Notice on first access
   if (currentUser.role !== 'admin' && !hasAcceptedTrial) {
     return (
-      <TranslationProvider language={currentLanguage}>
-        <TrialDisclaimerModal
-          isFirstLoginFlow={true}
-          onAccept={handleAcceptTrial}
-          onDecline={() => {
-            logoutUser();
-            setCurrentUser(null);
-          }}
-        />
-      </TranslationProvider>
+      <PWAInstallProvider>
+        <TranslationProvider language={currentLanguage}>
+          <TrialDisclaimerModal
+            isFirstLoginFlow={true}
+            onAccept={handleAcceptTrial}
+            onDecline={() => {
+              logoutUser();
+              setCurrentUser(null);
+            }}
+          />
+        </TranslationProvider>
+      </PWAInstallProvider>
     );
   }
 
   // Pop-up 2 of 2 (non-admin only): Mandatory legal documentation (Disclaimer, NDA, EULA, Privacy Policy) on first access
   if (currentUser.role !== 'admin' && !currentUser.hasAcceptedAgreements) {
     return (
-      <TranslationProvider language={currentLanguage}>
-        <FirstLoginAgreementModal
-          currentUser={currentUser}
-          onAccepted={(updated) => setCurrentUser(updated)}
-          onDecline={() => {
-            logoutUser();
-            setCurrentUser(null);
-          }}
-        />
-      </TranslationProvider>
+      <PWAInstallProvider>
+        <TranslationProvider language={currentLanguage}>
+          <FirstLoginAgreementModal
+            currentUser={currentUser}
+            onAccepted={(updated) => setCurrentUser(updated)}
+            onDecline={() => {
+              logoutUser();
+              setCurrentUser(null);
+            }}
+          />
+        </TranslationProvider>
+      </PWAInstallProvider>
     );
   }
 
   return (
-    <TranslationProvider language={currentLanguage}>
-      <AppContent 
-        currentLanguage={currentLanguage} 
-        setCurrentLanguage={handleLanguageChange} 
-        currentUser={currentUser}
-        onLogout={() => {
-          logoutUser();
-          setCurrentUser(null);
-        }}
-        onSessionUpdated={(updated) => setCurrentUser(updated)}
-      />
-    </TranslationProvider>
+    <PWAInstallProvider>
+      <TranslationProvider language={currentLanguage}>
+        <AppContent 
+          currentLanguage={currentLanguage} 
+          setCurrentLanguage={handleLanguageChange} 
+          currentUser={currentUser}
+          onLogout={() => {
+            logoutUser();
+            setCurrentUser(null);
+          }}
+          onSessionUpdated={(updated) => setCurrentUser(updated)}
+        />
+      </TranslationProvider>
+    </PWAInstallProvider>
   );
 }
 
@@ -152,6 +163,8 @@ function AppContent({
   onSessionUpdated: (user: CurrentUserSession) => void;
 }) {
   const { t } = useTranslation();
+  const { isOnline } = usePWAInstall();
+  const pwaUi = getPwaUi(currentLanguage);
   
   // State management
   const [selectedSectorId, setSelectedSectorId] = useState<SectorId | null>(null);
@@ -292,7 +305,7 @@ function AppContent({
 
   const isHomePage = !selectedSector && !isIbmInterfaceOpen && !isTestPageOpen;
   const isMitigationPage = selectedSector?.id === 'mitigation';
-  const isViewportLockedPage = isHomePage || isTestPageOpen || isIbmInterfaceOpen || isMitigationPage;
+  const isViewportLockedPage = (isHomePage && !isSubMenuVisible) || isTestPageOpen || isIbmInterfaceOpen || isMitigationPage;
 
   return (
     <div 
@@ -447,6 +460,9 @@ function AppContent({
             </span>
           </div>
 
+          {/* Compact PWA Install Button in Header (auto-hidden when standalone/installed) */}
+          {isHomePage && <PWAInstallButton variant="header" />}
+
           {/* Language Selector (Always visible and synced across all pages) */}
           <LanguageSelector 
             currentLanguage={currentLanguage} 
@@ -590,6 +606,17 @@ function AppContent({
           />
         )}
       </main>
+
+      {/* Non-intrusive offline mode notice when connection is disconnected */}
+      {!isOnline && (
+        <div
+          id="pwa-offline-banner"
+          className="fixed bottom-14 left-4 z-40 flex items-center gap-2 rounded-xl border border-amber-400/40 bg-amber-950/90 px-3 py-2 text-xs font-sans font-medium text-amber-200 shadow-lg backdrop-blur-md"
+        >
+          <WifiOff className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+          <span>{pwaUi.offlineBadgeLabel}</span>
+        </div>
+      )}
 
       {/* Footer / Status bar bar */}
       <footer className="fixed bottom-0 left-0 right-0 p-2.5 sm:p-4 flex justify-between items-center bg-quantum-bg/90 backdrop-blur-md border-t border-white/10 z-20 select-none">

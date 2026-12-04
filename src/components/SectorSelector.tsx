@@ -24,6 +24,8 @@ import {
 import { SECTORS, SectorId, Sector } from '../types';
 import { useTranslation } from '../lib/TranslationContext';
 import { CurrentUserSession, isIconAllowedForUser } from '../services/authService';
+import { PWAInstallButton } from './pwa/PWAInstallButton';
+import { getPwaUi } from '../lib/pwa/pwaTranslations';
 
 const ICON_MAP: Record<string, LucideIcon> = {
   Landmark,
@@ -150,24 +152,34 @@ export default function SectorSelector({
         }
       ];
 
+  const pwaUi = getPwaUi(language);
+
   return (
-    <div className="flex flex-col items-center justify-center h-full flex-1 w-full px-2 sm:px-4 py-1 sm:py-2 relative overflow-hidden select-none">
+    <div
+      className={`flex flex-col items-center w-full px-3 sm:px-6 relative select-none ${
+        isSubActive
+          ? 'justify-start py-6 sm:py-8 overflow-y-auto'
+          : 'justify-center h-full flex-1 py-1 sm:py-2 overflow-hidden'
+      }`}
+    >
       {/* Background radial glow */}
       <div className="absolute inset-x-0 top-0 h-full bg-[radial-gradient(circle_at_center,rgba(0,242,255,0.05)_0%,transparent_70%)] pointer-events-none" />
 
       {isSubActive && (
-        <div className="absolute top-3 left-3 sm:top-5 sm:left-5 z-30">
-          <button 
+        <div className="w-full max-w-6xl flex items-center justify-between gap-3 z-20 mb-4 sm:mb-6">
+          <button
             onClick={handleBackToMain}
-            className={`flex items-center gap-2 px-3 py-1.5 sm:px-4 sm:py-2 bg-black/60 border border-white/15 rounded-full text-gray-400 transition-all group backdrop-blur-xl shadow-lg cursor-pointer ${
-              activeSubMenu === 'pqc_group' 
-                ? 'hover:text-emerald-400 hover:border-emerald-500/50' 
+            className={`flex items-center gap-2 px-3 py-1.5 sm:px-4 sm:py-2 bg-black/60 border border-white/15 rounded-full text-gray-300 transition-all group backdrop-blur-xl shadow-lg cursor-pointer whitespace-nowrap shrink-0 ${
+              activeSubMenu === 'pqc_group'
+                ? 'hover:text-emerald-400 hover:border-emerald-500/50'
                 : 'hover:text-quantum-primary hover:border-quantum-primary/50'
             }`}
           >
             <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4 group-hover:-translate-x-1 transition-transform" />
-            <span className="font-mono text-[9px] sm:text-xs tracking-widest uppercase font-bold">{t('dash_back_home')}</span>
+            <span className="font-mono text-[10px] sm:text-xs tracking-widest uppercase font-bold">{t('dash_back_home')}</span>
           </button>
+
+          {activeSubMenu === 'pqc_group' && <PWAInstallButton variant="pqc-primary" />}
         </div>
       )}
 
@@ -196,21 +208,18 @@ export default function SectorSelector({
         </motion.div>
       )}
 
-      {/* Centered layout for the orbital hub or active lists */}
-      <div className="flex items-center justify-center w-full max-w-7xl px-2 sm:px-4 z-10 my-0.5 sm:my-1 overflow-visible shrink-0">
-        
-        {/* Container with responsive smartphone sizing */}
-        <div className="relative w-[90vw] h-[90vw] max-w-[320px] max-h-[320px] sm:w-[62vmin] sm:h-[62vmin] sm:max-w-[460px] sm:max-h-[460px] flex items-center justify-center shrink-0">
-        {/* Satellite Buttons / Button List for sub-menu */}
-        <AnimatePresence mode="wait">
-          {!isSubActive ? (
-            <motion.div
-              key="circular-layout"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="absolute inset-0 flex items-center justify-center overflow-visible"
-            >
+      {/* Centered layout for circular home hub OR structured PQC hub */}
+      {!isSubActive ? (
+        <div className="flex items-center justify-center w-full max-w-7xl px-2 sm:px-4 z-10 my-0.5 sm:my-1 overflow-visible shrink-0">
+          <div className="relative w-[90vw] h-[90vw] max-w-[320px] max-h-[320px] sm:w-[62vmin] sm:h-[62vmin] sm:max-w-[460px] sm:max-h-[460px] flex items-center justify-center shrink-0">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key="circular-layout"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="absolute inset-0 flex items-center justify-center overflow-visible"
+              >
               {/* Solar System Orbiting Frame */}
               <motion.div
                 className="absolute inset-0 flex items-center justify-center pointer-events-none"
@@ -340,98 +349,134 @@ export default function SectorSelector({
               <div className="absolute inset-0 border border-white/5 rounded-full pointer-events-none scale-[0.84] opacity-30" />
               <div className="absolute inset-0 border border-white/5 rounded-full pointer-events-none scale-[1.0] opacity-10" />
             </motion.div>
-          ) : (
-            <motion.div
-              key="button-list"
-              initial={{ opacity: 0, scale: 0.9, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.9, y: -20 }}
-              className="absolute inset-0 flex flex-col items-center justify-center gap-3 sm:gap-6 p-2 sm:p-4 md:p-8"
+          </AnimatePresence>
+        </div>
+      </div>
+      ) : (
+        <motion.div
+          key="pqc-sub-hub"
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="w-full max-w-6xl mx-auto z-10 pb-24 flex flex-col gap-6"
+        >
+          {/* Three-point Zero-Knowledge Security Guarantee Banner (PQC Cryptography Hub) */}
+          {activeSubMenu === 'pqc_group' && (
+            <section
+              id="pqc-zero-knowledge-banner"
+              aria-label={pwaUi.bannerHeading}
+              className="w-full rounded-2xl border border-emerald-400/25 bg-black/55 backdrop-blur-xl p-5 sm:p-6 shadow-xl"
             >
-              {displayedSectors.map((sector, index) => {
-                const Icon = ICON_MAP[sector.icon] || Cpu;
-                const isPqcSub = activeSubMenu === 'pqc_group';
-                const isSubAllowed = isIconAllowedForUser(currentUser, sector.id);
-                return (
-                  <motion.button
-                    key={sector.id}
-                    onClick={() => handleSelect(sector.id)}
-                    initial={{ opacity: 0, x: -30 }}
-                    animate={{ opacity: isSubAllowed ? 1 : 0.65, x: 0 }}
-                    transition={{ delay: index * 0.1, type: "spring", stiffness: 100 }}
-                    whileHover={{ scale: 1.05 }}
-                    whileTap={{ scale: 0.95 }}
-                    className="w-full max-w-lg group relative"
-                  >
-                    <div className={`absolute inset-0 bg-gradient-to-r ${
-                      !isSubAllowed 
-                        ? 'from-red-500/0 via-red-500/10' 
-                        : isPqcSub 
-                        ? 'from-emerald-500/0 via-emerald-500/10' 
-                        : 'from-quantum-primary/0 via-quantum-primary/10'
-                    } to-transparent opacity-0 group-hover:opacity-100 transition-opacity rounded-xl sm:rounded-2xl`} />
-                    <div className={`relative p-3 sm:p-5 md:p-6 bg-black/60 border rounded-xl sm:rounded-2xl flex items-center gap-3 sm:gap-5 md:gap-6 transition-all backdrop-blur-xl overflow-hidden ${
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-white/10">
+                <div className="flex items-center gap-2.5">
+                  <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0" />
+                  <h2 className="text-sm sm:text-base font-display font-bold text-white tracking-wide">
+                    {pwaUi.bannerHeading}
+                  </h2>
+                </div>
+                <span className="text-xs font-mono text-emerald-300/90">
+                  FIPS 203 ML-KEM-768 · AES-256-GCM · PBKDF2-SHA512
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <div className="space-y-1.5">
+                  <h3 className="text-sm font-sans font-bold text-emerald-300">
+                    • {pwaUi.point1Title}
+                  </h3>
+                  <p className="text-xs sm:text-sm font-sans text-gray-200 leading-relaxed">
+                    {pwaUi.point1Body}
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <h3 className="text-sm font-sans font-bold text-cyan-300">
+                    • {pwaUi.point2Title}
+                  </h3>
+                  <p className="text-xs sm:text-sm font-sans text-gray-200 leading-relaxed">
+                    {pwaUi.point2Body}
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <h3 className="text-sm font-sans font-bold text-emerald-300">
+                    • {pwaUi.point3Title}
+                  </h3>
+                  <p className="text-xs sm:text-sm font-sans text-gray-200 leading-relaxed">
+                    {pwaUi.point3Body}
+                  </p>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* Sub-menu Service Cards (PQC Crypto-Locker, PQC Key Generator, PQC Chat) */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5 w-full">
+            {displayedSectors.map((sector, index) => {
+              const Icon = ICON_MAP[sector.icon] || Cpu;
+              const isPqcSub = activeSubMenu === 'pqc_group';
+              const isSubAllowed = isIconAllowedForUser(currentUser, sector.id);
+              return (
+                <motion.button
+                  key={sector.id}
+                  onClick={() => handleSelect(sector.id)}
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: isSubAllowed ? 1 : 0.65, y: 0 }}
+                  transition={{ delay: index * 0.08, duration: 0.25 }}
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.99 }}
+                  className="w-full h-full group relative text-left cursor-pointer"
+                >
+                  <div
+                    className={`relative h-full p-5 sm:p-6 bg-black/60 border rounded-2xl flex items-start gap-4 transition-all backdrop-blur-xl overflow-hidden ${
                       !isSubAllowed
-                        ? 'border-red-500/40 bg-red-950/15 group-hover:border-red-400 group-hover:shadow-[0_0_30px_rgba(239,68,68,0.25)]'
-                        : isPqcSub 
-                        ? 'border-white/10 group-hover:border-emerald-500 group-hover:shadow-[0_0_40px_rgba(16,185,129,0.3)]' 
-                        : 'border-white/10 group-hover:border-quantum-primary group-hover:shadow-[0_0_40px_rgba(0,242,255,0.2)]'
-                    }`}>
-                      {!isSubAllowed && (
-                        <div 
-                          className="absolute top-3 right-3 p-1 bg-red-600/90 border border-red-400 rounded-full shadow-[0_0_8px_rgba(239,68,68,0.8)] z-30 animate-pulse"
-                          title={t('s_restricted_badge')}
-                        >
-                          <Lock className="w-3 h-3 text-white" />
-                        </div>
-                      )}
-                      <div className={`absolute inset-0 bg-gradient-to-br ${
-                        !isSubAllowed ? 'from-red-500/5' : isPqcSub ? 'from-emerald-500/5' : 'from-quantum-primary/5'
-                      } to-transparent opacity-0 group-hover:opacity-100 transition-opacity`} />
-                      <div className={`w-10 h-10 sm:w-14 sm:h-14 md:w-20 md:h-20 rounded-lg sm:rounded-2xl bg-black/40 border flex items-center justify-center transition-all shadow-inner relative z-10 ${
+                        ? 'border-red-500/40 bg-red-950/15 group-hover:border-red-400'
+                        : isPqcSub
+                        ? 'border-white/15 group-hover:border-emerald-400 group-hover:shadow-[0_0_30px_rgba(16,185,129,0.2)]'
+                        : 'border-white/15 group-hover:border-quantum-primary group-hover:shadow-[0_0_30px_rgba(0,242,255,0.18)]'
+                    }`}
+                  >
+                    {!isSubAllowed && (
+                      <div
+                        className="absolute top-3 right-3 p-1 bg-red-600/90 border border-red-400 rounded-full z-30"
+                        title={t('s_restricted_badge')}
+                      >
+                        <Lock className="w-3 h-3 text-white" />
+                      </div>
+                    )}
+                    <div
+                      className={`w-12 h-12 sm:w-14 sm:h-14 shrink-0 rounded-xl bg-black/50 border flex items-center justify-center transition-all ${
                         !isSubAllowed
                           ? 'border-red-500/40 bg-red-950/30'
-                          : isPqcSub 
-                          ? 'border-white/10 group-hover:border-emerald-500 group-hover:bg-emerald-500/10' 
-                          : 'border-white/10 group-hover:border-quantum-primary group-hover:bg-quantum-primary/10'
-                      }`}>
-                        <Icon className={`w-5 h-5 sm:w-7 sm:h-7 md:w-10 md:h-10 group-hover:scale-110 group-hover:rotate-6 transition-transform ${
+                          : isPqcSub
+                          ? 'border-emerald-500/30 group-hover:border-emerald-400 group-hover:bg-emerald-500/10'
+                          : 'border-white/15 group-hover:border-quantum-primary group-hover:bg-quantum-primary/10'
+                      }`}
+                    >
+                      <Icon
+                        className={`w-6 h-6 sm:w-7 sm:h-7 transition-transform group-hover:scale-110 ${
                           !isSubAllowed ? 'text-red-400' : isPqcSub ? 'text-emerald-400' : 'text-quantum-primary'
-                        }`} />
-                      </div>
-                      <div className="flex-1 text-left min-w-0 relative z-10">
-                        <h3 className={`text-[10px] sm:text-xs md:text-sm font-black text-white uppercase tracking-wider sm:tracking-widest mb-0.5 sm:mb-1 transition-colors ${
-                          !isSubAllowed ? 'group-hover:text-red-300' : isPqcSub ? 'group-hover:text-emerald-400' : 'group-hover:text-quantum-primary'
-                        }`}>
-                          {t(`s_${sector.id}_name`)}
-                        </h3>
-                        <p className="text-[8px] sm:text-[9px] md:text-[10px] text-gray-500 font-mono tracking-wider line-clamp-1 sm:line-clamp-2 leading-relaxed">
-                          {t(`s_${sector.id}_desc`)}
-                        </p>
-                      </div>
-                      <div className="opacity-0 group-hover:opacity-100 transition-opacity pr-1 sm:pr-2 md:pr-4 relative z-10 hidden sm:block">
-                        <div className={`w-7 h-7 sm:w-8 sm:h-8 md:w-10 md:h-10 rounded-full border flex items-center justify-center bg-black/45 ${
-                          !isSubAllowed
-                            ? 'border-red-500/50 bg-red-500/5 shadow-[0_0_15px_rgba(239,68,68,0.2)]'
-                            : isPqcSub 
-                            ? 'border-emerald-500/50 bg-emerald-500/5 shadow-[0_0_15px_rgba(16,185,129,0.2)]' 
-                            : 'border-quantum-primary/50 bg-quantum-primary/5 shadow-[0_0_15px_rgba(0,242,255,0.2)]'
-                        }`}>
-                          <ArrowLeft className={`w-3 h-3 sm:w-4 sm:h-4 md:w-5 md:h-5 rotate-180 ${
-                            !isSubAllowed ? 'text-red-400' : isPqcSub ? 'text-emerald-400' : 'text-quantum-primary'
-                          }`} />
-                        </div>
-                      </div>
+                        }`}
+                      />
                     </div>
-                  </motion.button>
-                );
-              })}
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-
-      </div>
+                    <div className="flex-1 min-w-0">
+                      <h3
+                        className={`text-sm sm:text-base font-display font-bold text-white uppercase tracking-wider mb-1.5 transition-colors ${
+                          !isSubAllowed ? 'group-hover:text-red-300' : isPqcSub ? 'group-hover:text-emerald-300' : 'group-hover:text-quantum-primary'
+                        }`}
+                      >
+                        {t(`s_${sector.id}_name`)}
+                      </h3>
+                      <p className="text-xs font-sans text-gray-300 leading-relaxed">
+                        {t(`s_${sector.id}_desc`)}
+                      </p>
+                    </div>
+                  </div>
+                </motion.button>
+              );
+            })}
+          </div>
+        </motion.div>
+      )}
     </div>
   );
 }

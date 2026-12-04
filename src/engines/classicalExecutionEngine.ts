@@ -1,5 +1,6 @@
 import { parseCsv1Deterministic, parseCsv2MatrixDeterministic, parseHorizonDays } from './codeGenerators';
 import { getClassicalLocalePack } from '../lib/classicalExecutionTranslations';
+import { getClassicalHumanPack } from '../lib/classicalHumanGuideTranslations';
 
 export interface ClassicalRowResult {
   id: string;
@@ -9,12 +10,24 @@ export interface ClassicalRowResult {
   status: 'optimal' | 'attention' | 'neutral';
 }
 
+export interface ClassicalHumanGuide {
+  sectionTitle: string;
+  sectionSubtitle: string;
+  whatAnalyzedLabel: string;
+  meaningLabel: string;
+  actionsLabel: string;
+  whatWasAnalyzed: string;
+  whatItMeans: string;
+  suggestedActions: string[];
+}
+
 export interface ClassicalExecutionResult {
   engineName: string;
   plainExplanation: string;
   kpis: { label: string; value: string }[];
   rows: ClassicalRowResult[];
   totalProcessed: number;
+  humanGuide: ClassicalHumanGuide;
 }
 
 function normCdf(x: number): number {
@@ -67,6 +80,17 @@ export function executeClassicalCalculation(params: {
   const codeUpper = (modelCode || '').toUpperCase();
   const isPrudente = isPrudenteStrategy(strategy);
   const loc = getClassicalLocalePack(language);
+  const hum = getClassicalHumanPack(language);
+  const mkGuide = (whatWasAnalyzed: string, whatItMeans: string, suggestedActions: string[]): ClassicalHumanGuide => ({
+    sectionTitle: hum.sectionTitle,
+    sectionSubtitle: hum.sectionSubtitle,
+    whatAnalyzedLabel: hum.whatAnalyzedLabel,
+    meaningLabel: hum.meaningLabel,
+    actionsLabel: hum.actionsLabel,
+    whatWasAnalyzed,
+    whatItMeans,
+    suggestedActions,
+  });
   const horizon = parseHorizonDays(periodo);
   const horizonDays = horizon.days;
   const T = Math.max(1 / 365, horizon.years);
@@ -126,6 +150,8 @@ export function executeClassicalCalculation(params: {
       };
     });
     const avgT = rows.reduce((acc, row) => acc + parseFloat(row.metricValue.split('→')[1]), 0) / rows.length;
+    const hotRows = rows.filter((r) => r.status === 'attention');
+    const hottestLabel = [...rows].sort((a, b) => parseFloat(b.metricValue.split('→')[1]) - parseFloat(a.metricValue.split('→')[1]))[0]?.label || rows[0].label;
     return {
       engineName: 'CFD (RK4 Thermal Solver)',
       plainExplanation: loc.expCfd(totalProcessed, horizonDays, stepCount, avgT.toFixed(1)),
@@ -136,6 +162,11 @@ export function executeClassicalCalculation(params: {
       ],
       rows,
       totalProcessed,
+      humanGuide: mkGuide(
+        hum.cfdWhat(totalProcessed, horizonDays),
+        hum.cfdMean(avgT.toFixed(1), hotRows.length),
+        hum.cfdAct(hotRows.length, horizonDays, hottestLabel)
+      ),
     };
   }
 
@@ -162,6 +193,7 @@ export function executeClassicalCalculation(params: {
         status: call >= put ? 'optimal' : 'neutral',
       };
     });
+    const topOptRow = [...rows].sort((a, b) => parseFloat(b.metricValue.replace('Call ', '')) - parseFloat(a.metricValue.replace('Call ', '')))[0]?.label || rows[0].label;
     return {
       engineName: 'Black-Scholes Analytic Pricing',
       plainExplanation: loc.expBlackScholes(
@@ -178,6 +210,11 @@ export function executeClassicalCalculation(params: {
       ],
       rows,
       totalProcessed,
+      humanGuide: mkGuide(
+        hum.optWhat(totalProcessed, horizonDays),
+        hum.optMean((sumCall / totalProcessed).toFixed(2), (sumPut / totalProcessed).toFixed(2)),
+        hum.optAct(topOptRow, horizonDays)
+      ),
     };
   }
 
@@ -199,9 +236,11 @@ export function executeClassicalCalculation(params: {
       };
     });
     const positiveTrends = rows.filter((r) => r.status === 'optimal').length;
+    const negTrends = totalProcessed - positiveTrends;
+    const focusTrendItem = (negTrends > 0 ? rows.find((r) => r.status === 'attention') : rows[0])?.label || rows[0].label;
     return {
       engineName: 'LSTM Time-Series Forecast',
-      plainExplanation: loc.expLstm(totalProcessed, horizonDays, seqLen, positiveTrends, totalProcessed - positiveTrends),
+      plainExplanation: loc.expLstm(totalProcessed, horizonDays, seqLen, positiveTrends, negTrends),
       kpis: [
         { label: loc.seriesAnalyzed, value: `${totalProcessed}` },
         { label: loc.upwardTrend, value: `${positiveTrends}/${totalProcessed}` },
@@ -209,6 +248,11 @@ export function executeClassicalCalculation(params: {
       ],
       rows,
       totalProcessed,
+      humanGuide: mkGuide(
+        hum.trendWhat(totalProcessed, horizonDays),
+        hum.trendMean(positiveTrends, negTrends, totalProcessed),
+        hum.trendAct(negTrends, focusTrendItem)
+      ),
     };
   }
 
@@ -256,6 +300,11 @@ export function executeClassicalCalculation(params: {
       ],
       rows,
       totalProcessed,
+      humanGuide: mkGuide(
+        hum.matchWhat(buys.length, sells.length),
+        hum.matchMean(totalMatchedQty > 0 ? rows.length : 0, totalMatchedQty),
+        hum.matchAct(totalMatchedQty)
+      ),
     };
   }
 
@@ -295,6 +344,8 @@ export function executeClassicalCalculation(params: {
       };
     });
     const avgCap = sumCap / totalProcessed;
+    const bestLabel = rows.find((r) => r.id === bestId)?.label || bestId;
+    const under1000 = rows.filter((r) => r.status === 'attention').length;
     return {
       engineName: `Parallel Strategy Backtester (${horizonDays} ${loc.daysShort})`,
       plainExplanation: loc.expBacktest(horizonDays, avgCap.toFixed(2), bestId, bestCap.toFixed(2)),
@@ -305,6 +356,11 @@ export function executeClassicalCalculation(params: {
       ],
       rows,
       totalProcessed,
+      humanGuide: mkGuide(
+        hum.histTestWhat(totalProcessed, horizonDays),
+        hum.histTestMean(bestLabel, bestCap.toFixed(2), avgCap.toFixed(2)),
+        hum.histTestAct(bestLabel, under1000)
+      ),
     };
   }
 
@@ -343,6 +399,7 @@ export function executeClassicalCalculation(params: {
         status: 'optimal',
       });
     }
+    const slowLegs = rows.filter((r) => r.status === 'attention').length;
     return {
       engineName: 'GIS Haversine Fleet Router',
       plainExplanation: loc.expGis(rows.length, totalMin.toFixed(1)),
@@ -353,6 +410,11 @@ export function executeClassicalCalculation(params: {
       ],
       rows,
       totalProcessed,
+      humanGuide: mkGuide(
+        hum.travelWhat(rows.length),
+        hum.travelMean(totalMin.toFixed(1), slowLegs),
+        hum.travelAct(slowLegs, rows[0].label)
+      ),
     };
   }
 
@@ -371,6 +433,8 @@ export function executeClassicalCalculation(params: {
       };
     });
     const avgTime = totalTime / totalProcessed;
+    const slowStations = rows.filter((r) => r.status === 'attention');
+    const slowestStation = [...risorse].sort((a, b) => b.peso - a.peso)[0];
     return {
       engineName: 'Discrete Event Simulation (DES)',
       plainExplanation: loc.expDes(totalProcessed, totalTime.toFixed(2), avgTime.toFixed(2)),
@@ -381,6 +445,11 @@ export function executeClassicalCalculation(params: {
       ],
       rows,
       totalProcessed,
+      humanGuide: mkGuide(
+        hum.queueWhat(totalProcessed),
+        hum.queueMean(totalTime.toFixed(2), avgTime.toFixed(2), slowStations.length),
+        hum.queueAct(slowStations.length, slowestStation.nome || slowestStation.id)
+      ),
     };
   }
 
@@ -415,6 +484,7 @@ export function executeClassicalCalculation(params: {
       };
     });
     const alerts = rows.filter((r) => r.status === 'attention').length;
+    const firstAlertLabel = rows.find((r) => r.status === 'attention')?.label || rows[0].label;
     return {
       engineName: 'Spectral FFT Vibration Analyzer',
       plainExplanation: loc.expFft(totalProcessed, alerts),
@@ -425,6 +495,11 @@ export function executeClassicalCalculation(params: {
       ],
       rows,
       totalProcessed,
+      humanGuide: mkGuide(
+        hum.vibWhat(totalProcessed),
+        hum.vibMean(alerts, totalProcessed),
+        hum.vibAct(alerts, firstAlertLabel)
+      ),
     };
   }
 
@@ -452,6 +527,11 @@ export function executeClassicalCalculation(params: {
       ],
       rows,
       totalProcessed,
+      humanGuide: mkGuide(
+        hum.orderWhat(totalProcessed),
+        hum.orderMean(sorted[0].nome || sorted[0].id, elapsed.toFixed(2)),
+        hum.orderAct(sorted[0].nome || sorted[0].id, elapsed.toFixed(2))
+      ),
     };
   }
 
@@ -484,6 +564,11 @@ export function executeClassicalCalculation(params: {
       ],
       rows,
       totalProcessed,
+      humanGuide: mkGuide(
+        hum.cutWhat(totalProcessed),
+        hum.cutMean(bars, waste.toFixed(1)),
+        hum.cutAct(bars)
+      ),
     };
   }
 
@@ -503,6 +588,8 @@ export function executeClassicalCalculation(params: {
         status: tc > meanCycle * 1.15 ? 'attention' : 'optimal',
       };
     });
+    const bottleneckObj = risorse.find((r) => r.peso === maxWeight) || risorse[0];
+    const bottleneckName = bottleneckObj.nome || bottleneckObj.id;
     return {
       engineName: 'Assembly Line Balancer',
       plainExplanation: loc.expAssembly(totalProcessed, totalCycle.toFixed(2), meanCycle.toFixed(2), bottleneck),
@@ -513,6 +600,11 @@ export function executeClassicalCalculation(params: {
       ],
       rows,
       totalProcessed,
+      humanGuide: mkGuide(
+        hum.lineWhat(totalProcessed),
+        hum.lineMean(bottleneckName, meanCycle.toFixed(2)),
+        hum.lineAct(bottleneckName)
+      ),
     };
   }
 
@@ -527,6 +619,7 @@ export function executeClassicalCalculation(params: {
       metricValue: `${(r.peso * 100).toFixed(1)}% → ${r.peso >= 0.7 ? loc.urgent : loc.planned}`,
       status: r.peso >= 0.7 ? 'attention' : 'optimal',
     }));
+    const topMaintName = sorted[0].nome || sorted[0].id;
     return {
       engineName: 'Predictive Maintenance Priority Planner',
       plainExplanation: loc.expMaint(totalProcessed, urgent, sorted[0].id, (sorted[0].peso * 100).toFixed(0)),
@@ -537,6 +630,11 @@ export function executeClassicalCalculation(params: {
       ],
       rows,
       totalProcessed,
+      humanGuide: mkGuide(
+        hum.maintWhat(totalProcessed),
+        hum.maintMean(urgent, topMaintName, (sorted[0].peso * 100).toFixed(0)),
+        hum.maintAct(urgent, topMaintName)
+      ),
     };
   }
 
@@ -573,6 +671,8 @@ export function executeClassicalCalculation(params: {
       metricValue: `(${points[idx].x.toFixed(1)}, ${points[idx].y.toFixed(1)})`,
       status: 'optimal',
     }));
+    const startName = points[order[0]].nome;
+    const readableRoute = order.map((idx) => points[idx].nome).join(' → ');
     return {
       engineName: codeUpper.includes('VRPTW') ? 'VRPTW Nearest-Neighbor Router' : 'Robot Toolpath Optimizer',
       plainExplanation: loc.expRouting(totalProcessed, totalDist.toFixed(1), routeStr),
@@ -583,6 +683,11 @@ export function executeClassicalCalculation(params: {
       ],
       rows,
       totalProcessed,
+      humanGuide: mkGuide(
+        hum.routeWhat(totalProcessed),
+        hum.routeMean(totalDist.toFixed(1), startName),
+        hum.routeAct(startName, readableRoute)
+      ),
     };
   }
 
@@ -618,6 +723,8 @@ export function executeClassicalCalculation(params: {
         status: mw > 0 ? 'optimal' : 'neutral',
       };
     });
+    const activePowerCount = rows.filter((r) => r.status === 'optimal').length;
+    const standbyPowerCount = rows.length - activePowerCount;
     return {
       engineName: 'Optimal Power Flow (Merit Order Dispatch)',
       plainExplanation: loc.expOpf(totalProcessed, horizonDays, totalProduced.toFixed(0), targetDemand),
@@ -628,6 +735,11 @@ export function executeClassicalCalculation(params: {
       ],
       rows,
       totalProcessed,
+      humanGuide: mkGuide(
+        hum.powerWhat(totalProcessed, horizonDays),
+        hum.powerMean(totalProduced.toFixed(0), targetDemand),
+        hum.powerAct(activePowerCount, standbyPowerCount)
+      ),
     };
   }
 
@@ -649,6 +761,7 @@ export function executeClassicalCalculation(params: {
       metricValue: `(${t.x.toFixed(0)} m, ${t.y.toFixed(0)} m)`,
       status: meanDist >= 250 || dists.length === 0 ? 'optimal' : 'attention',
     }));
+    const closeWarning = meanDist < 250 && dists.length > 0;
     return {
       engineName: 'Wind Farm Layout Optimizer',
       plainExplanation: loc.expWind(totalProcessed, horizonDays, meanDist.toFixed(1), estYieldMwh),
@@ -659,6 +772,11 @@ export function executeClassicalCalculation(params: {
       ],
       rows,
       totalProcessed,
+      humanGuide: mkGuide(
+        hum.windWhat(totalProcessed, horizonDays),
+        hum.windMean(meanDist.toFixed(1), closeWarning, estYieldMwh),
+        hum.windAct(closeWarning, estYieldMwh)
+      ),
     };
   }
 
@@ -677,6 +795,7 @@ export function executeClassicalCalculation(params: {
         status: 'optimal',
       };
     });
+    const firstChargeName = sorted[0].nome || sorted[0].id;
     return {
       engineName: 'V2G Smart Charging Scheduler',
       plainExplanation: loc.expV2g(totalProcessed, horizonDays, cycles, timeH.toFixed(2)),
@@ -687,6 +806,11 @@ export function executeClassicalCalculation(params: {
       ],
       rows,
       totalProcessed,
+      humanGuide: mkGuide(
+        hum.chargeWhat(totalProcessed, horizonDays),
+        hum.chargeMean(firstChargeName, timeH.toFixed(2)),
+        hum.chargeAct(firstChargeName, timeH.toFixed(2))
+      ),
     };
   }
 
@@ -704,6 +828,8 @@ export function executeClassicalCalculation(params: {
         status: r.peso >= 0.5 ? 'optimal' : 'neutral',
       };
     });
+    const topHydro = [...risorse].sort((a, b) => b.peso - a.peso)[0];
+    const topHydroName = topHydro.nome || topHydro.id;
     return {
       engineName: 'Hydro Pumped-Storage Optimizer',
       plainExplanation: loc.expHydro(totalProcessed, horizonDays, totalMwh.toFixed(1)),
@@ -714,6 +840,11 @@ export function executeClassicalCalculation(params: {
       ],
       rows,
       totalProcessed,
+      humanGuide: mkGuide(
+        hum.hydroWhat(totalProcessed, horizonDays),
+        hum.hydroMean(totalMwh.toFixed(1), topHydroName),
+        hum.hydroAct(topHydroName, horizonDays)
+      ),
     };
   }
 
@@ -732,16 +863,24 @@ export function executeClassicalCalculation(params: {
         status: cap >= 92 ? 'optimal' : 'attention',
       };
     });
+    const avgSoh = (sumCap / totalProcessed).toFixed(1);
+    const wornBatts = rows.filter((r) => r.status === 'attention');
+    const mostWornName = wornBatts[0]?.label || rows[0].label;
     return {
       engineName: 'Battery Degradation Simulator',
-      plainExplanation: loc.expBattery(totalProcessed, horizonDays, (sumCap / totalProcessed).toFixed(1)),
+      plainExplanation: loc.expBattery(totalProcessed, horizonDays, avgSoh),
       kpis: [
-        { label: loc.avgSoh, value: `${(sumCap / totalProcessed).toFixed(1)}%` },
+        { label: loc.avgSoh, value: `${avgSoh}%` },
         { label: loc.minSoh, value: `${Math.min(...risorse.map((r) => Math.max(0, 100 - Math.round(r.peso * 1000 * T) * 0.01))).toFixed(1)}%` },
         { label: loc.horizon, value: `${horizonDays} ${loc.daysShort}` },
       ],
       rows,
       totalProcessed,
+      humanGuide: mkGuide(
+        hum.battWhat(totalProcessed, horizonDays),
+        hum.battMean(avgSoh, wornBatts.length),
+        hum.battAct(wornBatts.length, mostWornName)
+      ),
     };
   }
 
@@ -767,16 +906,22 @@ export function executeClassicalCalculation(params: {
         status: 'optimal',
       };
     });
+    const lastFillPct = Math.min(100, (currentLoad / cap) * 100).toFixed(0);
     return {
       engineName: '3D Bin Packing Optimizer',
       plainExplanation: loc.expBinpack(horizonDays, totalProcessed, binCount),
       kpis: [
         { label: loc.containers, value: `${binCount}` },
-        { label: loc.lastFill, value: `${Math.min(100, (currentLoad / cap) * 100).toFixed(0)}%` },
+        { label: loc.lastFill, value: `${lastFillPct}%` },
         { label: loc.horizon, value: `${horizonDays} ${loc.daysShort}` },
       ],
       rows,
       totalProcessed,
+      humanGuide: mkGuide(
+        hum.packWhat(totalProcessed, horizonDays),
+        hum.packMean(binCount, lastFillPct),
+        hum.packAct(binCount, sorted[0].nome || sorted[0].id)
+      ),
     };
   }
 
@@ -809,6 +954,8 @@ export function executeClassicalCalculation(params: {
         status: I / pop > 0.02 ? 'attention' : 'optimal',
       };
     });
+    const alertAreas = rows.filter((r) => r.status === 'attention');
+    const topAreaName = alertAreas[0]?.label || rows[0].label;
     return {
       engineName: `SIR Epidemiological Simulator (${simDays} ${loc.daysShort})`,
       plainExplanation: loc.expEpidemic(simDays, totalProcessed, Math.round(totalI), Math.round(totalR)),
@@ -819,6 +966,11 @@ export function executeClassicalCalculation(params: {
       ],
       rows,
       totalProcessed,
+      humanGuide: mkGuide(
+        hum.healthAreaWhat(totalProcessed, simDays),
+        hum.healthAreaMean(Math.round(totalI), Math.round(totalR), alertAreas.length),
+        hum.healthAreaAct(alertAreas.length, topAreaName)
+      ),
     };
   }
 
@@ -848,6 +1000,8 @@ export function executeClassicalCalculation(params: {
         : `${(item.centrality * 100).toFixed(1)}%`,
       status: item.centrality >= 0.45 ? 'attention' : 'optimal',
     }));
+    const topHubName = scores[0].r.nome || scores[0].r.id;
+    const connectedCritCount = rows.filter((r) => r.status === 'attention').length;
     return {
       engineName: codeUpper.includes('GNN') ? 'Graph Neural Network (Message Passing)' : 'Graph Centrality Analyzer',
       plainExplanation: loc.expGraph(totalProcessed, scores[0].r.id, (scores[0].centrality * 100).toFixed(1)),
@@ -858,6 +1012,11 @@ export function executeClassicalCalculation(params: {
       ],
       rows,
       totalProcessed,
+      humanGuide: mkGuide(
+        hum.netWhat(totalProcessed),
+        hum.netMean(topHubName, (scores[0].centrality * 100).toFixed(1), connectedCritCount),
+        hum.netAct(topHubName)
+      ),
     };
   }
 
@@ -877,6 +1036,7 @@ export function executeClassicalCalculation(params: {
       };
     });
     const activeCount = rows.filter((r) => r.status === 'optimal').length;
+    const firstActiveName = (rows.find((r) => r.status === 'optimal') || rows[0]).label;
     return {
       engineName: 'Reinforcement Learning (Q-Table Policy)',
       plainExplanation: loc.expRl(totalProcessed, horizonDays, gamma.toFixed(2), activeCount),
@@ -887,6 +1047,11 @@ export function executeClassicalCalculation(params: {
       ],
       rows,
       totalProcessed,
+      humanGuide: mkGuide(
+        hum.choiceWhat(totalProcessed, horizonDays),
+        hum.choiceMean(activeCount, totalProcessed - activeCount),
+        hum.choiceAct(firstActiveName, totalProcessed - activeCount, horizonDays)
+      ),
     };
   }
 
@@ -930,6 +1095,7 @@ export function executeClassicalCalculation(params: {
       };
     });
     const hits = rows.filter((r) => r.status === 'optimal').length;
+    const topPassLabel = (rows.find((r) => r.status === 'optimal') || rows[0]).label;
     return {
       engineName: modelCode || 'Classical ML Inference',
       plainExplanation: loc.expMl(totalProcessed, horizonDays, strategy, (threshold * 100).toFixed(1), hits),
@@ -940,6 +1106,11 @@ export function executeClassicalCalculation(params: {
       ],
       rows,
       totalProcessed,
+      humanGuide: mkGuide(
+        hum.filterWhat(totalProcessed, horizonDays),
+        hum.filterMean(hits, totalProcessed, (threshold * 100).toFixed(1)),
+        hum.filterAct(topPassLabel, hits, totalProcessed)
+      ),
     };
   }
 
@@ -1003,6 +1174,10 @@ export function executeClassicalCalculation(params: {
     status: item.alloc >= 1 / (n * 1.5) ? 'optimal' : 'neutral',
   }));
 
+  const styleLabel = isPrudente ? hum.cautiousStyle : hum.growthStyle;
+  const topName = topAsset.r.nome || topAsset.r.id;
+  const secondName = indexed.length > 1 ? (indexed[1].r.nome || indexed[1].r.id) : null;
+
   return {
     engineName: `SLSQP / Markowitz (${sectorName || scenarioName} · ${horizonDays} ${loc.daysShort})`,
     plainExplanation: loc.expDefault(
@@ -1022,6 +1197,17 @@ export function executeClassicalCalculation(params: {
     ],
     rows,
     totalProcessed: n,
+    humanGuide: mkGuide(
+      hum.allocWhat(n, horizonDays, styleLabel),
+      hum.allocMean(
+        topName,
+        (topAsset.alloc * 100).toFixed(1),
+        (expectedReturn * 100).toFixed(1),
+        (volatility * 100).toFixed(1),
+        styleLabel
+      ),
+      hum.allocAct(topName, (topAsset.alloc * 100).toFixed(1), secondName, horizonDays, isPrudente)
+    ),
   };
 }
 

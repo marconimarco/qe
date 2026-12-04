@@ -19,7 +19,10 @@ import {
   Loader2,
   RefreshCcw,
   Users,
-  AlertTriangle
+  AlertTriangle,
+  KeyRound,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import axios from 'axios';
 import { io, Socket } from 'socket.io-client';
@@ -29,7 +32,7 @@ import {
   encryptE2EERoomMessage,
   decryptE2EERoomMessage,
   ChatPeerPublic,
-  EncryptedWireMessage
+  EncryptedWireMessage,
 } from '../../lib/pqc/e2eeChatCrypto';
 import { zeroizeBuffer } from '../../lib/pqc/zeroTraceMemory';
 import { isBackendUnavailableError } from '../../lib/pqc/clientPqcFallback';
@@ -42,6 +45,11 @@ import {
   sendFirestoreEncryptedMessage,
   subscribeFirestorePqcRoom,
 } from '../../lib/pqc/firestoreChatRelay';
+import {
+  deriveChatRoomPassphraseKey,
+  evaluatePasswordStrength,
+} from '../../lib/pqc/passwordKdf';
+import { getPqcKdfPack } from '../../lib/pqc/pqcKdfTranslations';
 
 interface UiChatMessage {
   id: string;
@@ -57,9 +65,17 @@ interface UiChatMessage {
 }
 
 export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean) => void }) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
+  const kdfUi = getPqcKdfPack(language);
+
   const [view, setView] = useState<'lobby' | 'chat'>('lobby');
   const [displayName, setDisplayName] = useState('');
+  const [roomPassphrase, setRoomPassphrase] = useState('');
+  const [showPassphrase, setShowPassphrase] = useState(false);
+  const [isHybridPassphraseActive, setIsHybridPassphraseActive] = useState(false);
+  const [inRoomPassphraseInput, setInRoomPassphraseInput] = useState('');
+  const [showInRoomKeyBar, setShowInRoomKeyBar] = useState(false);
+
   const [roomId, setRoomId] = useState<string | null>(null);
   const [inviteCode, setInviteCode] = useState<string | null>(null);
   const [myPeerId, setMyPeerId] = useState<string | null>(null);
@@ -82,11 +98,32 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
   const firestoreUnsubRef = useRef<(() => void) | null>(null);
   const transportModeRef = useRef<'socket' | 'firestore'>('socket');
   const mySecretKeyRef = useRef<Uint8Array | null>(null);
+  const roomPassphraseKeyRef = useRef<Uint8Array | null>(null);
   const myPeerIdRef = useRef<string | null>(null);
   const roomIdRef = useRef<string | null>(null);
   const peerTokenRef = useRef<string | null>(null);
   const seenMessageIdsRef = useRef<Set<string>>(new Set());
+  const wireMessagesRef = useRef<Map<string, EncryptedWireMessage>>(new Map());
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  const pwStrength = evaluatePasswordStrength(roomPassphrase);
+  const strengthColor =
+    pwStrength === 'very_strong'
+      ? 'text-emerald-400'
+      : pwStrength === 'strong'
+      ? 'text-cyan-400'
+      : pwStrength === 'medium'
+      ? 'text-amber-300'
+      : 'text-red-400';
+
+  const strengthLabelText =
+    pwStrength === 'very_strong'
+      ? kdfUi.strengthVeryStrong
+      : pwStrength === 'strong'
+      ? kdfUi.strengthStrong
+      : pwStrength === 'medium'
+      ? kdfUi.strengthMedium
+      : kdfUi.strengthWeak;
 
   useEffect(() => {
     transportModeRef.current = transportMode;
@@ -103,54 +140,66 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
       zeroizeBuffer(mySecretKeyRef.current);
       mySecretKeyRef.current = null;
     }
+    if (roomPassphraseKeyRef.current) {
+      zeroizeBuffer(roomPassphraseKeyRef.current);
+      roomPassphraseKeyRef.current = null;
+    }
+    setIsHybridPassphraseActive(false);
     seenMessageIdsRef.current.clear();
+    wireMessagesRef.current.clear();
   }, []);
 
-  const decryptIncomingWireMessage = useCallback(async (wireMsg: EncryptedWireMessage): Promise<UiChatMessage> => {
-    const activePeerId = myPeerIdRef.current;
-    const skBytes = mySecretKeyRef.current;
-    if (!activePeerId || !skBytes) {
-      return {
-        id: wireMsg.id,
-        senderId: wireMsg.senderPeerId,
-        senderName: wireMsg.senderName,
-        content: '[Chiave privata locale non disponibile]',
-        isEncrypted: true,
-        decryptError: 'Chiave privata assente',
-        timestamp: wireMsg.timestamp,
-      };
-    }
+  const decryptIncomingWireMessage = useCallback(
+    async (wireMsg: EncryptedWireMessage): Promise<UiChatMessage> => {
+      const activePeerId = myPeerIdRef.current;
+      const skBytes = mySecretKeyRef.current;
+      if (!activePeerId || !skBytes) {
+        return {
+          id: wireMsg.id,
+          senderId: wireMsg.senderPeerId,
+          senderName: wireMsg.senderName,
+          content: '[Chiave privata locale non disponibile]',
+          isEncrypted: true,
+          decryptError: 'Chiave privata assente',
+          timestamp: wireMsg.timestamp,
+        };
+      }
 
-    try {
-      const { plaintext, kemCiphertextHexPreview } = await decryptE2EERoomMessage({
-        wireMessage: wireMsg,
-        myPeerId: activePeerId,
-        mySecretKeyBytes: skBytes,
-      });
-      return {
-        id: wireMsg.id,
-        senderId: wireMsg.senderPeerId,
-        senderName: wireMsg.senderName,
-        content: plaintext,
-        kemCipherPreview: kemCiphertextHexPreview,
-        isEncrypted: true,
-        timestamp: wireMsg.timestamp,
-      };
-    } catch (err: any) {
-      return {
-        id: wireMsg.id,
-        senderId: wireMsg.senderPeerId,
-        senderName: wireMsg.senderName,
-        content:
-          '[Messaggio cifrato prima del tuo ingresso: Forward Secrecy attiva, chiave non incapsulata per questo dispositivo]',
-        isEncrypted: true,
-        decryptError: err?.message || 'Decapsulamento ML-KEM fallito',
-        timestamp: wireMsg.timestamp,
-      };
-    }
-  }, []);
+      try {
+        const { plaintext, kemCiphertextHexPreview } = await decryptE2EERoomMessage({
+          wireMessage: wireMsg,
+          myPeerId: activePeerId,
+          mySecretKeyBytes: skBytes,
+          roomPassphraseKeyBytes: roomPassphraseKeyRef.current,
+        });
+        return {
+          id: wireMsg.id,
+          senderId: wireMsg.senderPeerId,
+          senderName: wireMsg.senderName,
+          content: plaintext,
+          kemCipherPreview: kemCiphertextHexPreview,
+          isEncrypted: true,
+          timestamp: wireMsg.timestamp,
+        };
+      } catch (err: any) {
+        const hasEnvelope = Boolean(wireMsg.envelopes?.[activePeerId]);
+        return {
+          id: wireMsg.id,
+          senderId: wireMsg.senderPeerId,
+          senderName: wireMsg.senderName,
+          content: hasEnvelope
+            ? `[${kdfUi.chatPassphraseMissingErr}]`
+            : '[Messaggio cifrato prima del tuo ingresso: Forward Secrecy attiva, chiave non incapsulata per questo dispositivo]',
+          isEncrypted: true,
+          decryptError: err?.message || 'Decapsulamento ML-KEM fallito',
+          timestamp: wireMsg.timestamp,
+        };
+      }
+    },
+    [kdfUi.chatPassphraseMissingErr]
+  );
 
-  // Real-time Socket.IO connection with E2EE authentication & auto-rejoin (bounded attempts so static hosts fall back cleanly)
+  // Real-time Socket.IO connection
   useEffect(() => {
     const sock = io({ reconnectionAttempts: 2, timeout: 3000 });
     socketRef.current = sock;
@@ -186,6 +235,7 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
     sock.on('new-message', async (wireMsg: EncryptedWireMessage) => {
       if (!wireMsg?.id || seenMessageIdsRef.current.has(wireMsg.id)) return;
       seenMessageIdsRef.current.add(wireMsg.id);
+      wireMessagesRef.current.set(wireMsg.id, wireMsg);
       const uiMsg = await decryptIncomingWireMessage(wireMsg);
       setMessages((prev) => (prev.some((m) => m.id === uiMsg.id) ? prev : [...prev, uiMsg]));
     });
@@ -225,6 +275,7 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
         onMessage: async (wireMsg) => {
           if (!wireMsg?.id || seenMessageIdsRef.current.has(wireMsg.id)) return;
           seenMessageIdsRef.current.add(wireMsg.id);
+          wireMessagesRef.current.set(wireMsg.id, wireMsg);
           const uiMsg = await decryptIncomingWireMessage(wireMsg);
           setMessages((prev) => (prev.some((m) => m.id === uiMsg.id) ? prev : [...prev, uiMsg]));
         },
@@ -236,14 +287,64 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
     [decryptIncomingWireMessage]
   );
 
+  const activatePassphraseForRoom = async (targetRoomId: string, pass: string) => {
+    if (roomPassphraseKeyRef.current) {
+      zeroizeBuffer(roomPassphraseKeyRef.current);
+      roomPassphraseKeyRef.current = null;
+    }
+    const cleanPass = pass.trim();
+    if (!cleanPass) {
+      setIsHybridPassphraseActive(false);
+      return;
+    }
+    roomPassphraseKeyRef.current = await deriveChatRoomPassphraseKey({
+      roomId: targetRoomId,
+      passphrase: cleanPass,
+    });
+    setIsHybridPassphraseActive(true);
+  };
+
+  const reDecryptCachedHistory = async () => {
+    if (wireMessagesRef.current.size === 0) return;
+    const updated: UiChatMessage[] = [];
+    for (const msg of messages) {
+      const wire = wireMessagesRef.current.get(msg.id);
+      if (wire) {
+        updated.push(await decryptIncomingWireMessage(wire));
+      } else {
+        updated.push(msg);
+      }
+    }
+    setMessages(updated);
+  };
+
+  const handleApplyInRoomPassphrase = async () => {
+    if (!roomId) return;
+    await activatePassphraseForRoom(roomId, inRoomPassphraseInput);
+    await reDecryptCachedHistory();
+    setInRoomPassphraseInput('');
+    setShowInRoomKeyBar(false);
+  };
+
+  const handleClearInRoomPassphrase = async () => {
+    if (!roomId) return;
+    await activatePassphraseForRoom(roomId, '');
+    await reDecryptCachedHistory();
+    setShowInRoomKeyBar(false);
+  };
+
   const createRoom = async () => {
     setLobbyError(null);
     setRoomError(null);
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setLobbyError('Connessione internet assente: la Chat P2P PQC richiede la rete per collegare i partecipanti.');
+      return;
+    }
     setIsCreating(true);
     try {
       scrubLocalSessionKeys();
-      // Generate real FIPS 203 ML-KEM-768 keypair purely in browser RAM
-      const kp = generateClientMlKemKeyPair();
+      // Generate real FIPS 203 ML-KEM-768 keypair purely in browser RAM (mixed with passphrase KDF if provided)
+      const kp = await generateClientMlKemKeyPair(roomPassphrase.trim() || undefined);
       mySecretKeyRef.current = kp.secretKeyBytes;
 
       let useFirestoreFallback = false;
@@ -279,6 +380,8 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
           peers: initialPeers,
         } = serverData;
 
+        await activatePassphraseForRoom(newRoomId, roomPassphrase);
+
         setTransportMode('socket');
         transportModeRef.current = 'socket';
         myPeerIdRef.current = newPeerId;
@@ -305,17 +408,18 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
             senderName: 'SYSTEM',
             systemKind: 'created',
             roomCode: newInviteCode,
-            content: `Sessione E2EE creata (ID #${newRoomId}). Codice invito: ${newInviteCode}. Condividi il codice con un altro utente/scheda per chattare con ML-KEM-768 reale.`,
+            content: `Sessione E2EE creata (ID #${newRoomId}). Codice invito: ${newInviteCode}.${
+              roomPassphrase.trim() ? ' Doppia protezione Ibrida ML-KEM-768 + Password PBKDF2-SHA512 attiva.' : ''
+            }`,
             isEncrypted: false,
           },
         ]);
         return;
       }
 
-      // Firestore Real-Time E2EE Relay Fallback (GitHub Pages / Static)
       if (!isFirestoreChatAvailable()) {
         throw new Error(
-          'Server Node non disponibile: per creare una stanza E2EE su GitHub Pages via Cloud Firestore, effettua prima l\'accesso con Google dalla schermata di login.'
+          "Server Node non disponibile: per creare una stanza E2EE su GitHub Pages via Cloud Firestore, effettua prima l'accesso con Google dalla schermata di login."
         );
       }
 
@@ -323,6 +427,8 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
         publicKeyHex: kp.publicKeyHex,
         displayName: displayName.trim() || undefined,
       });
+
+      await activatePassphraseForRoom(fsRoom.roomId, roomPassphrase);
 
       setTransportMode('firestore');
       transportModeRef.current = 'firestore';
@@ -349,7 +455,9 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
           senderName: 'SYSTEM',
           systemKind: 'created',
           roomCode: fsRoom.inviteCode,
-          content: `Sessione E2EE Cloud Firestore creata (ID #${fsRoom.roomId}). Codice invito: ${fsRoom.inviteCode}. Condividi il codice per chattare con ML-KEM-768 reale anche su GitHub Pages.`,
+          content: `Sessione E2EE Cloud Firestore creata (ID #${fsRoom.roomId}). Codice invito: ${fsRoom.inviteCode}.${
+            roomPassphrase.trim() ? ' Doppia protezione Ibrida ML-KEM-768 + Password PBKDF2-SHA512 attiva.' : ''
+          }`,
           isEncrypted: false,
         },
       ]);
@@ -366,11 +474,15 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
     if (!cleanCode) return;
     setLobbyError(null);
     setRoomError(null);
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setLobbyError('Connessione internet assente: la Chat P2P PQC richiede la rete per entrare in una stanza.');
+      return;
+    }
     setIsJoining(true);
 
     try {
       scrubLocalSessionKeys();
-      const kp = generateClientMlKemKeyPair();
+      const kp = await generateClientMlKemKeyPair(roomPassphrase.trim() || undefined);
       mySecretKeyRef.current = kp.secretKeyBytes;
 
       let useFirestoreFallback = false;
@@ -408,6 +520,8 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
           encryptedHistory,
         } = serverData;
 
+        await activatePassphraseForRoom(joinedRoomId, roomPassphrase);
+
         setTransportMode('socket');
         transportModeRef.current = 'socket';
         myPeerIdRef.current = newPeerId;
@@ -442,6 +556,7 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
         if (Array.isArray(encryptedHistory)) {
           for (const wireMsg of encryptedHistory as EncryptedWireMessage[]) {
             seenMessageIdsRef.current.add(wireMsg.id);
+            wireMessagesRef.current.set(wireMsg.id, wireMsg);
             historyUi.push(await decryptIncomingWireMessage(wireMsg));
           }
         }
@@ -450,10 +565,9 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
         return;
       }
 
-      // Firestore Real-Time E2EE Relay Fallback (GitHub Pages / Static)
       if (!isFirestoreChatAvailable()) {
         throw new Error(
-          'Server Node non disponibile: per entrare in una stanza E2EE su GitHub Pages via Cloud Firestore, effettua prima l\'accesso con Google.'
+          "Server Node non disponibile: per entrare in una stanza E2EE su GitHub Pages via Cloud Firestore, effettua prima l'accesso con Google."
         );
       }
 
@@ -462,6 +576,8 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
         publicKeyHex: kp.publicKeyHex,
         displayName: displayName.trim() || undefined,
       });
+
+      await activatePassphraseForRoom(fsJoined.roomId, roomPassphrase);
 
       setTransportMode('firestore');
       transportModeRef.current = 'firestore';
@@ -493,6 +609,7 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
 
       for (const wireMsg of fsJoined.encryptedHistory) {
         seenMessageIdsRef.current.add(wireMsg.id);
+        wireMessagesRef.current.set(wireMsg.id, wireMsg);
         historyUi.push(await decryptIncomingWireMessage(wireMsg));
       }
 
@@ -552,6 +669,7 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
     setPeers([]);
     setMessages([]);
     setRoomError(null);
+    setShowInRoomKeyBar(false);
   };
 
   const handleSend = async () => {
@@ -574,6 +692,7 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
         messageId,
         senderPeerId: myPeerId,
         peers: targetPeers,
+        roomPassphraseKeyBytes: roomPassphraseKeyRef.current,
       });
 
       if (transportMode === 'firestore') {
@@ -588,7 +707,6 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
           envelopes,
         });
       } else {
-        // Emit ONLY ciphertext + per-peer ML-KEM-768 envelopes (ZERO plaintext on wire)
         socketRef.current?.emit('send-message', {
           roomId,
           id: messageId,
@@ -615,7 +733,7 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
 
   if (view === 'lobby') {
     return (
-      <div className="max-w-2xl mx-auto space-y-8 py-8 animate-in fade-in slide-in-from-bottom-6 duration-700">
+      <div className="max-w-2xl mx-auto space-y-6 py-8 animate-in fade-in slide-in-from-bottom-6 duration-700">
         <div className="text-center space-y-4">
           <div className="relative inline-flex mb-1">
             <div className="absolute inset-0 bg-quantum-primary/20 blur-2xl rounded-full" />
@@ -628,7 +746,7 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
               Quantum <span className="text-quantum-primary drop-shadow-[0_0_10px_rgba(0,242,255,0.5)]">{t('chat_title')}</span>
             </h2>
             <p className="text-[10px] sm:text-[11px] text-gray-400 font-mono uppercase tracking-[0.25em] max-w-lg mx-auto leading-relaxed">
-              E2EE Reale • NIST FIPS 203 ML-KEM-768 + WebCrypto AES-256-GCM
+              E2EE Reale • NIST FIPS 203 ML-KEM-768 + PBKDF2-SHA512 + AES-256-GCM
             </p>
           </div>
         </div>
@@ -646,6 +764,46 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
             placeholder="Es. Alice_Lab"
             className="w-full bg-white/[0.03] border border-white/10 rounded-xl px-4 py-3 text-xs text-white font-mono focus:ring-2 focus:ring-quantum-primary/50 outline-none"
           />
+        </div>
+
+        {/* Hybrid Room Passphrase Card */}
+        <div className="quantum-card bg-emerald-950/15 border border-emerald-500/25 p-5 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="text-[10px] sm:text-[11px] font-mono text-emerald-300 uppercase tracking-wider font-bold flex items-center gap-1.5">
+              <KeyRound className="w-3.5 h-3.5" />
+              {kdfUi.chatPassphraseLabel}
+            </label>
+            <span className="px-2 py-0.5 bg-emerald-500/15 border border-emerald-500/30 rounded text-[9px] font-mono text-emerald-300">
+              {kdfUi.kdfBadge}
+            </span>
+          </div>
+
+          <div className="relative flex items-center">
+            <input
+              type={showPassphrase ? 'text' : 'password'}
+              value={roomPassphrase}
+              onChange={(e) => setRoomPassphrase(e.target.value)}
+              placeholder={kdfUi.chatPassphrasePlaceholder}
+              className="w-full bg-black/50 border border-white/15 rounded-xl pl-4 pr-20 py-3 text-xs text-white font-mono placeholder:text-gray-600 focus:ring-2 focus:ring-emerald-400/40 outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassphrase((v) => !v)}
+              className="absolute right-3 text-[10px] font-mono text-gray-400 hover:text-white flex items-center gap-1 cursor-pointer"
+            >
+              {showPassphrase ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              <span>{showPassphrase ? kdfUi.hidePassword : kdfUi.showPassword}</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] text-gray-400 font-sans leading-relaxed">{kdfUi.chatPassphraseHint}</p>
+            {roomPassphrase && (
+              <span className={`text-[10px] font-mono font-bold ${strengthColor}`}>
+                {kdfUi.strengthLabel}: {strengthLabelText}
+              </span>
+            )}
+          </div>
         </div>
 
         {lobbyError && (
@@ -738,13 +896,25 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
               </div>
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-white font-display font-black uppercase tracking-[0.15em] text-[11px] sm:text-[13px]">
                   {t('chat_secure_session')}
                 </h3>
                 <span className="px-1.5 py-0.5 bg-quantum-primary/15 text-quantum-primary text-[9px] font-mono font-bold rounded-md border border-quantum-primary/20 tracking-widest">
                   #{roomId}
                 </span>
+                <button
+                  type="button"
+                  onClick={() => setShowInRoomKeyBar((v) => !v)}
+                  className={`px-2 py-0.5 rounded-md border text-[9px] font-mono font-bold flex items-center gap-1 cursor-pointer transition-all ${
+                    isHybridPassphraseActive
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'
+                      : 'bg-white/5 text-gray-400 border-white/15 hover:text-white'
+                  }`}
+                >
+                  <KeyRound className="w-2.5 h-2.5" />
+                  <span>{isHybridPassphraseActive ? kdfUi.chatRoomHybridBadge : kdfUi.chatRoomStdBadge}</span>
+                </button>
               </div>
               <div className="flex flex-wrap items-center gap-2 mt-1">
                 <span className="inline-flex items-center gap-1 text-[9px] font-mono text-emerald-400 uppercase font-bold">
@@ -759,7 +929,7 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
           </div>
         </div>
 
-        {/* Real Invite Code Sharing Bar (no fake email simulator) */}
+        {/* Invite Code Sharing Bar */}
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           {inviteCode && (
             <div className="flex items-center gap-3 px-4 py-2 bg-emerald-500/10 border border-emerald-500/25 rounded-xl">
@@ -786,6 +956,38 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
           )}
         </div>
       </div>
+
+      {/* Collapsible In-Room Hybrid Passphrase Configurator */}
+      {showInRoomKeyBar && (
+        <div className="mx-4 sm:mx-6 mt-3 p-3.5 bg-emerald-950/30 border border-emerald-500/35 rounded-xl flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 z-20">
+          <input
+            type="password"
+            value={inRoomPassphraseInput}
+            onChange={(e) => setInRoomPassphraseInput(e.target.value)}
+            placeholder={kdfUi.chatPassphrasePlaceholder}
+            className="flex-1 bg-black/60 border border-white/15 rounded-lg px-3 py-2 text-xs font-mono text-white placeholder:text-gray-500 outline-none"
+          />
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={!inRoomPassphraseInput.trim()}
+              onClick={handleApplyInRoomPassphrase}
+              className="px-3 py-2 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-black text-[10px] font-black uppercase rounded-lg cursor-pointer"
+            >
+              {kdfUi.chatPassphraseSetBtn}
+            </button>
+            {isHybridPassphraseActive && (
+              <button
+                type="button"
+                onClick={handleClearInRoomPassphrase}
+                className="px-3 py-2 bg-red-500/20 hover:bg-red-500/30 text-red-300 border border-red-500/30 text-[10px] font-bold uppercase rounded-lg cursor-pointer"
+              >
+                {kdfUi.chatPassphraseClearBtn}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {roomError && (
         <div className="mx-6 mt-3 p-3 bg-red-500/10 border border-red-500/30 rounded-xl flex items-center gap-2 text-xs font-mono text-red-300">
@@ -833,7 +1035,7 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
                     <div className="mb-3 p-2.5 bg-black/60 border border-white/10 rounded-xl flex items-center gap-3">
                       <div className="flex-1 min-w-0">
                         <span className="text-[8px] font-mono text-quantum-primary uppercase tracking-widest font-bold block">
-                          ML-KEM-768 CIPHERTEXT HEADER
+                          ML-KEM-768 {isHybridPassphraseActive ? '+ PBKDF2-SHA512 ' : ''}CIPHERTEXT HEADER
                         </span>
                         <span className="text-[9px] font-mono text-quantum-primary/60 break-all">
                           0x{msg.kemCipherPreview}...
@@ -852,7 +1054,7 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
                       <div className="flex items-center gap-2">
                         <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
                         <span className="text-[8px] font-mono text-emerald-400 uppercase font-bold tracking-widest">
-                          Decifrato E2EE in locale (FIPS 203)
+                          Decifrato E2EE in locale ({isHybridPassphraseActive ? 'FIPS 203 + KDF' : 'FIPS 203'})
                         </span>
                       </div>
                       <Lock className="w-3 h-3 text-quantum-primary/60" />
@@ -899,7 +1101,7 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
           </div>
           <div className="flex items-center gap-1.5">
             <Zap className="w-3.5 h-3.5 text-quantum-primary" />
-            <span>ML-KEM-768 Per-Peer Envelopes</span>
+            <span>ML-KEM-768 {isHybridPassphraseActive ? '+ PBKDF2-SHA512 ' : ''}Per-Peer Envelopes</span>
           </div>
         </div>
       </div>
