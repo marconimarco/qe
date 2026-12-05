@@ -4,6 +4,19 @@
 export const SOGLIA_CRITICA_RIGIDA = 0.60;
 export const MAX_QUANTUM_QUBITS = 127;
 
+// Generatore pseudo-casuale deterministico (seed-based)
+function seededRandom(seed: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  h = Math.imul(h ^ (h >>> 15), 2246822507);
+  h = Math.imul(h ^ (h >>> 13), 3266489909);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
 export interface ParsedHorizon {
   days: number;
   label: string;
@@ -120,6 +133,10 @@ function injectHorizonIntoPythonScript(
 interface ParsedRisorsa { id: string; nome: string; peso: number; }
 interface ParsedRelazione { id_controllo: number; id_target: number; valore_peso: number; nome_controllo: string; nome_target: string; }
 
+// Cache semplice per parseCsv1Deterministic (chiave: contenuto CSV)
+const _parseCsv1Cache = new Map<string, { risorse: ParsedRisorsa[], mappaQubit: Map<string, number> }>();
+const _PARSE_CSV1_CACHE_MAX = 16;
+
 export function cleanNumericValue(val: unknown): number | null {
   if (val === null || val === undefined) return null;
   if (typeof val === 'number') return isNaN(val) ? null : val;
@@ -180,6 +197,9 @@ function splitCsvLine(line: string, sep: string): string[] {
 }
 
 export function parseCsv1Deterministic(csv1: string): { risorse: ParsedRisorsa[], mappaQubit: Map<string, number> } {
+  const cacheKey = csv1 || '';
+  const cached = _parseCsv1Cache.get(cacheKey);
+  if (cached) return cached;
   const cleanCsv1 = stripBom(csv1);
   const SEP1 = detectSeparator(cleanCsv1);
   const rawLines = cleanCsv1.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0 && !l.startsWith('#'));
@@ -224,6 +244,8 @@ export function parseCsv1Deterministic(csv1: string): { risorse: ParsedRisorsa[]
     if (!id || repeatedHeaderIds.has(id.toLowerCase())) continue;
     const rawPeso = cleanNumericValue(parts[pesoColIndex]);
     if (rawPeso === null) throw new Error(`[FILE 1 - RIGA ${i + 1}] Peso non numerico o mancante per id="${id}".`);
+    if (rawPeso < 0) throw new Error(`[FILE 1 - RIGA ${i + 1}] Peso negativo (${rawPeso}) per id="${id}".`);
+    if (rawPeso > 100) throw new Error(`[FILE 1 - RIGA ${i + 1}] Peso fuori range (>100: ${rawPeso}) per id="${id}". I pesi devono essere compresi tra 0 e 100.`);
     const nome = (nomeColIndex < parts.length && parts[nomeColIndex]) ? parts[nomeColIndex] : id;
     let pesoNormalizzato = rawPeso > 1.0 && rawPeso <= 100.0 ? rawPeso / 100.0 : rawPeso;
     const pesoSafe = Math.max(0.0, Math.min(1.0, pesoNormalizzato));
@@ -232,7 +254,13 @@ export function parseCsv1Deterministic(csv1: string): { risorse: ParsedRisorsa[]
     mappaQubit.set(id.toLowerCase(), qIdx);
     risorse.push({ id, nome, peso: pesoSafe });
   }
-  return { risorse, mappaQubit };
+  const result = { risorse, mappaQubit };
+  if (_parseCsv1Cache.size >= _PARSE_CSV1_CACHE_MAX) {
+    const firstKey = _parseCsv1Cache.keys().next().value;
+    if (firstKey !== undefined) _parseCsv1Cache.delete(firstKey);
+  }
+  _parseCsv1Cache.set(cacheKey, result);
+  return result;
 }
 
 function parseCsv2Deterministic(csv2: string, mappaQubit: Map<string, number>): ParsedRelazione[] {
@@ -522,7 +550,10 @@ print("=" * 70)`;
 
 function generaComputerVisionCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const immagini = risorse.map((r) => ({ id: r.id, features: Array.from({ length: 10 }, () => Math.random()) }));
+  const immagini = risorse.map((r) => ({
+  id: r.id,
+  features: Array.from({ length: 10 }, (_, k) => Number(seededRandom(`${r.id}_cv_${k}`).toFixed(6))),
+}));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE COMPUTER VISION (CNN / YOLO) - RICONOSCIMENTO PATTERN
@@ -544,7 +575,15 @@ print("=" * 70)`;
 
 function generaXGBoostCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const dataset = risorse.map((r) => ({ id: r.id, features: [r.peso, Math.random(), Math.random()], target: r.peso > 0.7 ? 1 : 0 }));
+  const dataset = risorse.map((r) => ({
+    id: r.id,
+    features: [
+      r.peso,
+      Number(seededRandom(`${r.id}_xgb_0`).toFixed(6)),
+      Number(seededRandom(`${r.id}_xgb_1`).toFixed(6)),
+    ],
+    target: r.peso > 0.7 ? 1 : 0,
+  }));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE XGBOOST - GRADIENT BOOSTING
@@ -565,7 +604,14 @@ print("=" * 70)`;
 
 function generaGNNCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const nodi = risorse.map((r) => ({ id: r.id, feature: [r.peso, Math.random(), Math.random()] }));
+  const nodi = risorse.map((r) => ({
+    id: r.id,
+    feature: [
+      r.peso,
+      Number(seededRandom(`${r.id}_gnn_0`).toFixed(6)),
+      Number(seededRandom(`${r.id}_gnn_1`).toFixed(6)),
+    ],
+  }));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE GNN (GRAPH NEURAL NETWORK) - PROPAGAZIONE
@@ -987,7 +1033,7 @@ print("=" * 70)`;
 
 function generaFFTCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const segnali = risorse.map((r) => ({ id: r.id, valori: Array.from({ length: 100 }, (_, t) => Math.sin(t * 0.1) * r.peso + Math.random() * 0.1) }));
+  const segnali = risorse.map((r) => ({ id: r.id, valori: Array.from({ length: 100 }, (_, t) => Math.sin(t * 0.1) * r.peso + seededRandom(`${r.id}_fft_${t}`) * 0.1) }));
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE FFT - ANALISI SPETTRALE
@@ -1161,11 +1207,17 @@ centrali = ${JSON.stringify(centrali, null, 2)}
 def dispaccia(centrali, domanda=5000):
     # Costi
     c = [cent['costo'] for cent in centrali]
-    # Capacità
-    A_ub = [[-cent['capacita'] for cent in centrali]]
-    b_ub = [-domanda]
     # Bounds
     bounds = [(0, None) for _ in centrali]
+    # Tentativo 1: uguaglianza esatta (capacità totale * x = domanda)
+    A_eq = [[cent['capacita'] for cent in centrali]]
+    b_eq = [domanda]
+    res = linprog(c, A_eq=A_eq, b_eq=b_eq, bounds=bounds, method='highs')
+    if res.success:
+        return res.x
+    # Fallback: sovra-produzione ammessa (capacità totale * x >= domanda)
+    A_ub = [[-cent['capacita'] for cent in centrali]]
+    b_ub = [-domanda]
     res = linprog(c, A_ub=A_ub, b_ub=b_ub, bounds=bounds, method='highs')
     return res.x if res.success else None
 print("=" * 70)
@@ -2922,7 +2974,9 @@ function generaMalwareCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
   const binari = risorse.map((r) => ({
     id: r.id,
-    bytecode: Array.from({ length: 20 }, () => Math.random()),
+    bytecode: Array.from({ length: 20 }, (_, k) =>
+      Number(seededRandom(`${r.id}_mal_${k}`).toFixed(6))
+    ),
     sospetto: r.peso > 0.7 ? 1 : 0,
   }));
   return `#!/usr/bin/env python3
@@ -3013,7 +3067,9 @@ function generaBiometricCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
   const utenti = risorse.map((r) => ({
     id: r.id,
-    feature: Array.from({ length: 10 }, () => Math.random()),
+    feature: Array.from({ length: 10 }, (_, k) =>
+      Number(seededRandom(`${r.id}_bio_${k}`).toFixed(6))
+    ),
     matching: r.peso > 0.7 ? 1 : 0,
   }));
   return `#!/usr/bin/env python3
@@ -3039,6 +3095,7 @@ for r in risultati:
     print(f"  • {r[0]:<20}: Accesso = {'CONSENTITO' if r[1] else 'NEGATO'}")
 print("=" * 70)`;
 }
+
 function generaRansomwareCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
   const host = risorse.map((r) => ({
@@ -3163,15 +3220,9 @@ function generaGWASCodice(csv1: string, csv2: string, vincolo: string): string {
       peso: rel.valore_peso,
     }));
   return `#!/usr/bin/env python3
-
-=====================================================================
-
-
-MOTORE GWAS - DIAGNOSTICA PRECOCE CANCRO
-
-
-=====================================================================
-
+# =====================================================================
+# MOTORE GWAS - DIAGNOSTICA PRECOCE CANCRO
+# =====================================================================
 import numpy as np
 from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
 from qiskit.primitives import StatevectorSampler
@@ -3183,9 +3234,9 @@ q = QuantumRegister(num_qubits, 'q'); c = ClassicalRegister(num_qubits, 'c')
 qc = QuantumCircuit(q, c)
 for i in range(num_qubits): qc.ry(thetas[i], q[i])
 for rel in relazioni:
-i, j, peso = rel['i'], rel['j'], rel['peso']
-if peso >= 0.60: qc.cx(q[i], q[j])
-elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
+    i, j, peso = rel['i'], rel['j'], rel['peso']
+    if peso >= 0.60: qc.cx(q[i], q[j])
+    elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
 qc.measure(q, c)
 sampler = StatevectorSampler()
 job = sampler.run([qc], shots=1024)
@@ -3243,15 +3294,9 @@ function generaFarmacogenomicaCodice(
       peso: rel.valore_peso,
     }));
   return `#!/usr/bin/env python3
-
-=====================================================================
-
-
-MOTORE FARMACOGENOMICA - TERAPIE PERSONALIZZATE
-
-
-=====================================================================
-
+# =====================================================================
+# MOTORE FARMACOGENOMICA - TERAPIE PERSONALIZZATE
+# =====================================================================
 import numpy as np
 from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
 from qiskit.primitives import StatevectorSampler
@@ -3263,9 +3308,9 @@ q = QuantumRegister(num_qubits, 'q'); c = ClassicalRegister(num_qubits, 'c')
 qc = QuantumCircuit(q, c)
 for i in range(num_qubits): qc.ry(thetas[i], q[i])
 for rel in relazioni:
-i, j, peso = rel['i'], rel['j'], rel['peso']
-if peso >= 0.60: qc.cx(q[i], q[j])
-elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
+    i, j, peso = rel['i'], rel['j'], rel['peso']
+    if peso >= 0.60: qc.cx(q[i], q[j])
+    elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
 qc.measure(q, c)
 sampler = StatevectorSampler()
 job = sampler.run([qc], shots=1024)
@@ -3298,15 +3343,9 @@ function generaImagingRMNCodice(
       peso: rel.valore_peso,
     }));
   return `#!/usr/bin/env python3
-
-=====================================================================
-
-
-MOTORE IMAGING RMN - RICOSTRUZIONE COMPRESSA
-
-
-=====================================================================
-
+# =====================================================================
+# MOTORE IMAGING RMN - RICOSTRUZIONE COMPRESSA
+# =====================================================================
 import numpy as np
 from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
 from qiskit.primitives import StatevectorSampler
@@ -3318,9 +3357,9 @@ q = QuantumRegister(num_qubits, 'q'); c = ClassicalRegister(num_qubits, 'c')
 qc = QuantumCircuit(q, c)
 for i in range(num_qubits): qc.ry(thetas[i], q[i])
 for rel in relazioni:
-i, j, peso = rel['i'], rel['j'], rel['peso']
-if peso >= 0.60: qc.cx(q[i], q[j])
-elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
+    i, j, peso = rel['i'], rel['j'], rel['peso']
+    if peso >= 0.60: qc.cx(q[i], q[j])
+    elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
 qc.measure(q, c)
 sampler = StatevectorSampler()
 job = sampler.run([qc], shots=1024)
@@ -3378,15 +3417,9 @@ function generaBiomarcatoriCodice(
       peso: rel.valore_peso,
     }));
   return `#!/usr/bin/env python3
-
-=====================================================================
-
-
-MOTORE BIOMARCATORI - MALATTIE NEURODEGENERATIVE
-
-
-=====================================================================
-
+# =====================================================================
+# MOTORE BIOMARCATORI - MALATTIE NEURODEGENERATIVE
+# =====================================================================
 import numpy as np
 from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
 from qiskit.primitives import StatevectorSampler
@@ -3398,9 +3431,9 @@ q = QuantumRegister(num_qubits, 'q'); c = ClassicalRegister(num_qubits, 'c')
 qc = QuantumCircuit(q, c)
 for i in range(num_qubits): qc.ry(thetas[i], q[i])
 for rel in relazioni:
-i, j, peso = rel['i'], rel['j'], rel['peso']
-if peso >= 0.60: qc.cx(q[i], q[j])
-elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
+    i, j, peso = rel['i'], rel['j'], rel['peso']
+    if peso >= 0.60: qc.cx(q[i], q[j])
+    elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
 qc.measure(q, c)
 sampler = StatevectorSampler()
 job = sampler.run([qc], shots=1024)
@@ -3462,15 +3495,9 @@ function generaMicrobiomaCodice(
       peso: rel.valore_peso,
     }));
   return `#!/usr/bin/env python3
-
-=====================================================================
-
-
-MOTORE MICROBIOMA - INTERAZIONI INTESTINALI
-
-
-=====================================================================
-
+# =====================================================================
+# MOTORE MICROBIOMA - INTERAZIONI INTESTINALI
+# =====================================================================
 import numpy as np
 from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
 from qiskit.primitives import StatevectorSampler
@@ -3482,9 +3509,9 @@ q = QuantumRegister(num_qubits, 'q'); c = ClassicalRegister(num_qubits, 'c')
 qc = QuantumCircuit(q, c)
 for i in range(num_qubits): qc.ry(thetas[i], q[i])
 for rel in relazioni:
-i, j, peso = rel['i'], rel['j'], rel['peso']
-if peso >= 0.60: qc.cx(q[i], q[j])
-elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
+    i, j, peso = rel['i'], rel['j'], rel['peso']
+    if peso >= 0.60: qc.cx(q[i], q[j])
+    elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
 qc.measure(q, c)
 sampler = StatevectorSampler()
 job = sampler.run([qc], shots=1024)
@@ -3517,15 +3544,9 @@ function generaScaffoldCodice(
       peso: rel.valore_peso,
     }));
   return `#!/usr/bin/env python3
-
-=====================================================================
-
-
-MOTORE SCAFFOLD - STAMPA 3D DI ORGANI
-
-
-=====================================================================
-
+# =====================================================================
+# MOTORE SCAFFOLD - STAMPA 3D DI ORGANI
+# =====================================================================
 import numpy as np
 from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
 from qiskit.primitives import StatevectorSampler
@@ -3537,9 +3558,9 @@ q = QuantumRegister(num_qubits, 'q'); c = ClassicalRegister(num_qubits, 'c')
 qc = QuantumCircuit(q, c)
 for i in range(num_qubits): qc.ry(thetas[i], q[i])
 for rel in relazioni:
-i, j, peso = rel['i'], rel['j'], rel['peso']
-if peso >= 0.60: qc.cx(q[i], q[j])
-elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
+    i, j, peso = rel['i'], rel['j'], rel['peso']
+    if peso >= 0.60: qc.cx(q[i], q[j])
+    elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
 qc.measure(q, c)
 sampler = StatevectorSampler()
 job = sampler.run([qc], shots=1024)
@@ -3568,15 +3589,9 @@ function generaHLACodice(csv1: string, csv2: string, vincolo: string): string {
       peso: rel.valore_peso,
     }));
   return `#!/usr/bin/env python3
-
-=====================================================================
-
-
-MOTORE HLA - SELEZIONE DONATORI TRAPIANTO
-
-
-=====================================================================
-
+# =====================================================================
+# MOTORE HLA - SELEZIONE DONATORI TRAPIANTO
+# =====================================================================
 import numpy as np
 from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
 from qiskit.primitives import StatevectorSampler
@@ -3588,9 +3603,9 @@ q = QuantumRegister(num_qubits, 'q'); c = ClassicalRegister(num_qubits, 'c')
 qc = QuantumCircuit(q, c)
 for i in range(num_qubits): qc.ry(thetas[i], q[i])
 for rel in relazioni:
-i, j, peso = rel['i'], rel['j'], rel['peso']
-if peso >= 0.60: qc.cx(q[i], q[j])
-elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
+    i, j, peso = rel['i'], rel['j'], rel['peso']
+    if peso >= 0.60: qc.cx(q[i], q[j])
+    elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
 qc.measure(q, c)
 sampler = StatevectorSampler()
 job = sampler.run([qc], shots=1024)
@@ -3652,15 +3667,9 @@ function generaAntibioticiCodice(
       peso: rel.valore_peso,
     }));
   return `#!/usr/bin/env python3
-
-=====================================================================
-
-
-MOTORE ANTIBIOTICI - SUPERBATTERI RESISTENTI (MRSA)
-
-
-=====================================================================
-
+# =====================================================================
+# MOTORE ANTIBIOTICI - SUPERBATTERI RESISTENTI (MRSA)
+# =====================================================================
 import numpy as np
 from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
 from qiskit.primitives import StatevectorSampler
@@ -3672,9 +3681,9 @@ q = QuantumRegister(num_qubits, 'q'); c = ClassicalRegister(num_qubits, 'c')
 qc = QuantumCircuit(q, c)
 for i in range(num_qubits): qc.ry(thetas[i], q[i])
 for rel in relazioni:
-i, j, peso = rel['i'], rel['j'], rel['peso']
-if peso >= 0.60: qc.cx(q[i], q[j])
-elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
+    i, j, peso = rel['i'], rel['j'], rel['peso']
+    if peso >= 0.60: qc.cx(q[i], q[j])
+    elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
 qc.measure(q, c)
 sampler = StatevectorSampler()
 job = sampler.run([qc], shots=1024)
@@ -3732,15 +3741,9 @@ function generaScRNACodice(
       peso: rel.valore_peso,
     }));
   return `#!/usr/bin/env python3
-
-=====================================================================
-
-
-MOTORE scRNA-seq - CLUSTERING CELLULARE
-
-
-=====================================================================
-
+# =====================================================================
+# MOTORE scRNA-seq - CLUSTERING CELLULARE
+# =====================================================================
 import numpy as np
 from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
 from qiskit.primitives import StatevectorSampler
@@ -3752,9 +3755,9 @@ q = QuantumRegister(num_qubits, 'q'); c = ClassicalRegister(num_qubits, 'c')
 qc = QuantumCircuit(q, c)
 for i in range(num_qubits): qc.ry(thetas[i], q[i])
 for rel in relazioni:
-i, j, peso = rel['i'], rel['j'], rel['peso']
-if peso >= 0.60: qc.cx(q[i], q[j])
-elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
+    i, j, peso = rel['i'], rel['j'], rel['peso']
+    if peso >= 0.60: qc.cx(q[i], q[j])
+    elif peso > 0.0: qc.cp(np.pi * peso, q[i], q[j])
 qc.measure(q, c)
 sampler = StatevectorSampler()
 job = sampler.run([qc], shots=1024)

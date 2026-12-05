@@ -2392,7 +2392,7 @@ ${ui.quantumFooterHint}`;
               ? getLocalizedTestScenario(selectedScenario, language).name
               : taxDone.name;
             const liveClassicalResult = isClassicalDone
-              ? executeClassicalCalculation({
+              ? (classicalResult || executeClassicalCalculation({
                   csv1: customCsv1Content ?? currentCsv1,
                   csv2: customCsv2Content ?? currentCsv2,
                   modelCode: selectedScenario?.modelCode || 'HPC Pipeline',
@@ -2401,7 +2401,7 @@ ${ui.quantumFooterHint}`;
                   scenarioName: localizedScenDone,
                   periodo: donePeriod,
                   language,
-                })
+                }))
               : null;
             return (
               <EndInterviewResultsView
