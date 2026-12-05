@@ -143,6 +143,7 @@ export function mapDocToAuthUser(data: Record<string, any>): AuthUser {
       typeof data.appUnlockCounter === 'number' && Number.isFinite(data.appUnlockCounter)
         ? Math.max(0, Math.round(data.appUnlockCounter))
         : 0,
+    allowLocalApp: data.allowLocalApp !== false,
   };
 }
 
@@ -231,6 +232,7 @@ export async function syncCreateOrUpdateAppUser(
       typeof user.appUnlockCounter === 'number' && Number.isFinite(user.appUnlockCounter)
         ? Math.max(0, Math.min(1000000, Math.round(user.appUnlockCounter)))
         : 0;
+    const allowLocalApp = user.role === 'admin' ? true : user.allowLocalApp !== false;
 
     if (!existingSnap.exists()) {
       const payload = {
@@ -252,6 +254,7 @@ export async function syncCreateOrUpdateAppUser(
         appLicenseSecret: licenseSecret,
         appLockScope: lockScope,
         appUnlockCounter: unlockCounter,
+        allowLocalApp,
         uid: clampString(user.uid, 128, ''),
         createdByUid: fbUser.uid,
         lastLogin: clampString(user.lastLogin, 64, ''),
@@ -275,6 +278,7 @@ export async function syncCreateOrUpdateAppUser(
         appLicenseSecret: licenseSecret,
         appLockScope: lockScope,
         appUnlockCounter: unlockCounter,
+        allowLocalApp,
         lastLogin: clampString(user.lastLogin, 64, ''),
         updatedAt: serverTimestamp(),
       };
@@ -469,6 +473,7 @@ export async function signInWithGoogleAndResolveUser(): Promise<{
         hasAcceptedAgreements: true,
         allowedIcons: ALL_ICONS_FALLBACK,
         allowedAgentAiCategories: ALL_CATEGORIES_FALLBACK,
+        allowLocalApp: true,
       };
       return { success: true, session, matchedUser: adminUser };
     }
@@ -543,6 +548,7 @@ export async function signInWithGoogleAndResolveUser(): Promise<{
       appLicenseSecret: matchedUser.appLicenseSecret,
       appLockScope: matchedUser.appLockScope,
       appUnlockCounter: matchedUser.appUnlockCounter,
+      allowLocalApp: matchedUser.role === 'admin' ? true : matchedUser.allowLocalApp !== false,
     };
 
     return { success: true, session, matchedUser };

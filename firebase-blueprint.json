@@ -113,6 +113,10 @@
           "type": "integer",
           "description": "Monotonic revocation epoch counter managed by administrator (0 to 1000000)."
         },
+        "allowLocalApp": {
+          "type": "boolean",
+          "description": "Controls whether the user is permitted to install and access the local/offline downloadable PWA application."
+        },
         "uid": {
           "type": "string",
           "maxLength": 128

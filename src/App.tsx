@@ -20,7 +20,7 @@ import { getCurrentSession, logoutUser, CurrentUserSession, isIconAllowedForUser
 import { PWAInstallProvider, usePWAInstall } from './lib/pwa/PWAInstallContext';
 import { PWAInstallButton } from './components/pwa/PWAInstallButton';
 import { getPwaUi } from './lib/pwa/pwaTranslations';
-import { evaluateUserAppLicense } from './lib/appLicense';
+import { evaluateUserAppLicense, isLocalAppAllowedForUser } from './lib/appLicense';
 
 export default function App() {
   const [currentLanguage, setCurrentLanguage] = useState<LanguageCode>(() => {
@@ -511,8 +511,13 @@ function AppContent({
             </span>
           </div>
 
-          {/* Compact PWA Install Button in Header (auto-hidden when standalone/installed) */}
-          {isHomePage && <PWAInstallButton variant="header" />}
+          {/* Compact PWA Install Button in Header (auto-hidden when standalone/installed or disabled by admin) */}
+          {isHomePage && (
+            <PWAInstallButton
+              variant="header"
+              canInstall={isLocalAppAllowedForUser(currentUser)}
+            />
+          )}
 
           {/* Language Selector (Always visible and synced across all pages) */}
           <LanguageSelector 

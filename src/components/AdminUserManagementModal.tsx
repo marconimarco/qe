@@ -35,9 +35,10 @@ import {
   exportUserAccessLogsAsCsv,
   logUserAccess,
   updateUserAppLicense,
-  generateUnlockKeyForUserAdmin
+  generateUnlockKeyForUserAdmin,
+  toggleUserLocalAppAccess
 } from '../services/authService';
-import { AppLockScope, evaluateUserAppLicense } from '../lib/appLicense';
+import { AppLockScope, evaluateUserAppLicense, isLocalAppAllowedForUser } from '../lib/appLicense';
 
 const PERMISSION_ICON_MAP: Record<string, React.ElementType> = {
   Cpu,
@@ -88,6 +89,7 @@ export default function AdminUserManagementModal({
   const [newEmail, setNewEmail] = useState('');
   const [newRole, setNewRole] = useState<UserRole>('user');
   const [newStatus, setNewStatus] = useState<UserStatus>('active');
+  const [newAllowLocalApp, setNewAllowLocalApp] = useState<boolean>(true);
   const [newLicenseDays, setNewLicenseDays] = useState<number>(30);
   const [newLockScope, setNewLockScope] = useState<AppLockScope>('downloaded_only');
 
@@ -98,6 +100,9 @@ export default function AdminUserManagementModal({
   const [editEmail, setEditEmail] = useState('');
   const [editRole, setEditRole] = useState<UserRole>('user');
   const [editStatus, setEditStatus] = useState<UserStatus>('active');
+  const [editAllowLocalApp, setEditAllowLocalApp] = useState<boolean>(true);
+  const [editLicenseDays, setEditLicenseDays] = useState<number>(30);
+  const [editLockScope, setEditLockScope] = useState<AppLockScope>('downloaded_only');
 
   // App License & Unlock Key modal state
   const [managingLicenseUser, setManagingLicenseUser] = useState<AuthUser | null>(null);
@@ -419,7 +424,8 @@ export default function AdminUserManagementModal({
       status: newStatus,
       allowedIcons: newRole === 'admin' ? ALL_APP_ICON_IDS : newAllowedIcons,
       allowedAgentAiCategories: newRole === 'admin' ? ALL_AGENT_AI_CATEGORY_IDS : newAllowedCategories,
-      appLicenseDays: newRole === 'admin' ? 3650 : Math.max(0, Math.min(3650, Number(newLicenseDays) || 0)),
+      allowLocalApp: newRole === 'admin' ? true : newAllowLocalApp,
+      appLicenseDays: newRole === 'admin' ? 3650 : (newAllowLocalApp ? Math.max(0, Math.min(3650, Number(newLicenseDays) || 0)) : 0),
       appLockScope: newLockScope,
     });
 
@@ -433,6 +439,7 @@ export default function AdminUserManagementModal({
       setNewEmail('');
       setNewRole('user');
       setNewStatus('active');
+      setNewAllowLocalApp(true);
       setNewLicenseDays(30);
       setNewLockScope('downloaded_only');
       setNewAllowedIcons(ALL_APP_ICON_IDS);
@@ -512,6 +519,25 @@ export default function AdminUserManagementModal({
     }
   };
 
+  const handleToggleLocalApp = (targetUser: AuthUser, explicitEnabled?: boolean) => {
+    if (targetUser.role === 'admin') return;
+    const currentlyEnabled = isLocalAppAllowedForUser(targetUser);
+    const nextEnabled = explicitEnabled !== undefined ? explicitEnabled : !currentlyEnabled;
+    const res = toggleUserLocalAppAccess(currentUser.role, targetUser.id, nextEnabled);
+    if (res.success && res.user) {
+      if (managingLicenseUser && managingLicenseUser.id === targetUser.id) {
+        setManagingLicenseUser(res.user);
+      }
+      if (managingIconsUser && managingIconsUser.id === targetUser.id) {
+        setManagingIconsUser(res.user);
+      }
+      loadUsers();
+      showToast('success', res.message);
+    } else {
+      showToast('error', res.message);
+    }
+  };
+
   // Open Edit Modal
   const handleOpenEdit = (user: AuthUser) => {
     setEditingUser(user);
@@ -521,6 +547,9 @@ export default function AdminUserManagementModal({
     setEditEmail(user.email);
     setEditRole(user.role);
     setEditStatus(user.status);
+    setEditAllowLocalApp(user.role === 'admin' ? true : user.allowLocalApp !== false);
+    setEditLicenseDays(typeof user.appLicenseDays === 'number' ? user.appLicenseDays : 30);
+    setEditLockScope(user.appLockScope === 'always' ? 'always' : 'downloaded_only');
     setEditAllowedIcons(user.allowedIcons ?? (user.role === 'admin' ? ALL_APP_ICON_IDS : []));
     setEditAllowedCategories(user.allowedAgentAiCategories ?? (user.role === 'admin' ? ALL_AGENT_AI_CATEGORY_IDS : ALL_AGENT_AI_CATEGORY_IDS));
   };
@@ -599,7 +628,10 @@ export default function AdminUserManagementModal({
       role: editRole,
       status: editStatus,
       allowedIcons: editRole === 'admin' ? ALL_APP_ICON_IDS : editAllowedIcons,
-      allowedAgentAiCategories: editRole === 'admin' ? ALL_AGENT_AI_CATEGORY_IDS : editAllowedCategories
+      allowedAgentAiCategories: editRole === 'admin' ? ALL_AGENT_AI_CATEGORY_IDS : editAllowedCategories,
+      allowLocalApp: editRole === 'admin' ? true : editAllowLocalApp,
+      appLicenseDays: editRole === 'admin' ? 3650 : (editAllowLocalApp ? Math.max(0, Math.min(3650, Number(editLicenseDays) || 0)) : 0),
+      appLockScope: editLockScope,
     };
 
     if (editPassword.trim()) {
@@ -1038,30 +1070,52 @@ export default function AdminUserManagementModal({
                             </span>
                           </button>
 
-                          {/* App License / Expiration & Unlock Key Button */}
+                          {/* Local App Enable/Disable Toggle + Expiration & Unlock Key Button */}
                           {user.role !== 'admin' && (() => {
+                            const localAppEnabled = isLocalAppAllowedForUser(user);
                             const lic = evaluateUserAppLicense(user, { isDownloadedApp: true });
                             return (
-                              <button
-                                onClick={() => handleOpenLicenseModal(user)}
-                                className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer flex items-center gap-1.5 ${
-                                  lic.isLocked
-                                    ? 'bg-rose-500/15 border-rose-500/40 text-rose-300 hover:bg-rose-500/25'
-                                    : lic.hasLicenseConfigured
-                                    ? 'bg-amber-500/10 border-amber-500/35 text-amber-300 hover:bg-amber-500/20'
-                                    : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20'
-                                }`}
-                                title="Imposta giorni di scadenza App Scaricata o genera chiave di sblocco"
-                              >
-                                <Lock className="w-3 h-3 shrink-0" />
-                                <span>
-                                  {lic.isLocked
-                                    ? 'App Bloccata • Sblocca'
-                                    : lic.hasLicenseConfigured
-                                    ? `App: ${lic.daysRemaining} gg`
-                                    : `App: ${lic.configuredDays} gg`}
-                                </span>
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleLocalApp(user)}
+                                  className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer flex items-center gap-1.5 ${
+                                    localAppEnabled
+                                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-rose-500/15 hover:border-rose-500/40 hover:text-rose-200'
+                                      : 'bg-rose-500/20 border-rose-500/50 text-rose-300 hover:bg-emerald-500/15 hover:border-emerald-500/40 hover:text-emerald-200'
+                                  }`}
+                                  title={
+                                    localAppEnabled
+                                      ? "Clicca per DISABILITARE l'app installabile in locale e bloccare l'accesso sul PC/cellulare di questo utente"
+                                      : "Clicca per ABILITARE l'installazione e l'uso dell'app in locale per questo utente"
+                                  }
+                                >
+                                  <Laptop className="w-3 h-3 shrink-0" />
+                                  <span>{localAppEnabled ? 'App Locale: Abilitata' : 'App Locale: Disabilitata'}</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenLicenseModal(user)}
+                                  className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer flex items-center gap-1.5 ${
+                                    lic.isLocked
+                                      ? 'bg-rose-500/15 border-rose-500/40 text-rose-300 hover:bg-rose-500/25'
+                                      : lic.hasLicenseConfigured
+                                      ? 'bg-amber-500/10 border-amber-500/35 text-amber-300 hover:bg-amber-500/20'
+                                      : 'bg-cyan-500/10 border-cyan-500/30 text-cyan-300 hover:bg-cyan-500/20'
+                                  }`}
+                                  title="Imposta giorni di scadenza App Scaricata o genera chiave di sblocco"
+                                >
+                                  <Lock className="w-3 h-3 shrink-0" />
+                                  <span>
+                                    {lic.isLocked
+                                      ? 'Bloccata • Sblocca'
+                                      : lic.hasLicenseConfigured
+                                      ? `Scadenza: ${lic.daysRemaining} gg`
+                                      : `Scadenza: ${lic.configuredDays} gg`}
+                                  </span>
+                                </button>
+                              </>
                             );
                           })()}
 
@@ -2095,7 +2149,7 @@ export default function AdminUserManagementModal({
       {/* SUB-MODAL: Add New User */}
       {isAddModalOpen && (
         <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
-          <div className="w-full max-w-md bg-[#0e1726] border border-quantum-primary/40 rounded-3xl p-6 shadow-2xl text-white animate-fadeIn">
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-[#0e1726] border border-quantum-primary/40 rounded-3xl p-6 shadow-2xl text-white animate-fadeIn">
             <div className="flex items-center justify-between border-b border-white/10 pb-3 mb-4">
               <div className="flex items-center gap-2">
                 <UserPlus className="w-4 h-4 text-quantum-primary" />
@@ -2201,40 +2255,67 @@ export default function AdminUserManagementModal({
                 </div>
               </div>
 
-              {/* Scadenza & Blocco App Scaricata in Add User */}
+              {/* Abilitazione & Scadenza App Installabile in Locale in Add User */}
               {newRole === 'user' && (
-                <div className="p-3 bg-amber-950/15 border border-amber-500/25 rounded-2xl space-y-2">
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div>
-                      <label className="block text-[10px] uppercase text-amber-300 font-bold mb-1">
-                        Validità App (giorni)
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        max={3650}
-                        value={newLicenseDays}
-                        onChange={(e) => setNewLicenseDays(Math.max(0, Math.min(3650, Number(e.target.value) || 0)))}
-                        className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-1.5 text-white outline-none focus:ring-1 focus:ring-amber-400"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] uppercase text-amber-300 font-bold mb-1">
-                        Ambito Blocco
-                      </label>
-                      <select
-                        value={newLockScope}
-                        onChange={(e) => setNewLockScope(e.target.value as AppLockScope)}
-                        className="w-full bg-[#0b0f19] border border-white/10 rounded-xl px-2.5 py-1.5 text-white outline-none focus:ring-1 focus:ring-amber-400"
-                      >
-                        <option value="downloaded_only">Solo App Scaricata</option>
-                        <option value="always">Web + App Scaricata</option>
-                      </select>
-                    </div>
+                <div className="p-3 bg-amber-950/15 border border-amber-500/25 rounded-2xl space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] uppercase text-amber-300 font-bold flex items-center gap-1.5">
+                      <Laptop className="w-3.5 h-3.5" />
+                      App Installabile in Locale
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setNewAllowLocalApp((v) => !v)}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border cursor-pointer transition-colors ${
+                        newAllowLocalApp
+                          ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
+                          : 'bg-rose-500/20 border-rose-400/50 text-rose-300'
+                      }`}
+                    >
+                      {newAllowLocalApp ? 'ABILITATA' : 'DISABILITATA'}
+                    </button>
                   </div>
-                  <p className="text-[9px] text-gray-400 leading-snug">
-                    Alla scadenza dei giorni impostati l’app scaricata va in blocco e richiederà una chiave generata da te. (0 = blocca subito)
-                  </p>
+
+                  {newAllowLocalApp ? (
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-[10px] uppercase text-amber-300 font-bold mb-1">
+                          Validità App (giorni)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={3650}
+                          value={newLicenseDays}
+                          onChange={(e) => setNewLicenseDays(Math.max(0, Math.min(3650, Number(e.target.value) || 0)))}
+                          className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-1.5 text-white outline-none focus:ring-1 focus:ring-amber-400"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] uppercase text-amber-300 font-bold mb-1">
+                          Ambito Blocco
+                        </label>
+                        <select
+                          value={newLockScope}
+                          onChange={(e) => setNewLockScope(e.target.value as AppLockScope)}
+                          className="w-full bg-[#0b0f19] border border-white/10 rounded-xl px-2.5 py-1.5 text-white outline-none focus:ring-1 focus:ring-amber-400"
+                        >
+                          <option value="downloaded_only">Solo App Scaricata</option>
+                          <option value="always">Web + App Scaricata</option>
+                        </select>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-[10px] text-rose-300 leading-snug">
+                      L’utente non vedrà il pulsante "Installa App sul dispositivo" e qualsiasi app già installata resterà bloccata.
+                    </p>
+                  )}
+
+                  {newAllowLocalApp && (
+                    <p className="text-[9px] text-gray-400 leading-snug">
+                      Alla scadenza dei giorni impostati l’app scaricata va in blocco e richiederà una chiave generata da te. (0 = blocca subito)
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -2358,7 +2439,7 @@ export default function AdminUserManagementModal({
       {/* SUB-MODAL: Edit User */}
       {editingUser && (
         <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
-          <div className="w-full max-w-md bg-[#0e1726] border border-cyan-500/40 rounded-3xl p-6 shadow-2xl text-white animate-fadeIn">
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-[#0e1726] border border-cyan-500/40 rounded-3xl p-6 shadow-2xl text-white animate-fadeIn">
             <div className="flex items-center justify-between border-b border-white/10 pb-3 mb-4">
               <div className="flex items-center gap-2">
                 <Edit3 className="w-4 h-4 text-cyan-300" />
@@ -2459,6 +2540,70 @@ export default function AdminUserManagementModal({
                   </select>
                 </div>
               </div>
+
+              {/* Abilitazione & Scadenza App Installabile in Locale in Edit User */}
+              {editRole === 'user' && (
+                <div className="p-3 bg-amber-950/15 border border-amber-500/25 rounded-2xl space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] uppercase text-amber-300 font-bold flex items-center gap-1.5">
+                      <Laptop className="w-3.5 h-3.5" />
+                      App Installabile in Locale
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextVal = !editAllowLocalApp;
+                        setEditAllowLocalApp(nextVal);
+                        if (nextVal && editLicenseDays <= 0) {
+                          setEditLicenseDays(30);
+                        }
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border cursor-pointer transition-colors ${
+                        editAllowLocalApp
+                          ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
+                          : 'bg-rose-500/20 border-rose-400/50 text-rose-300'
+                      }`}
+                    >
+                      {editAllowLocalApp ? 'ABILITATA' : 'DISABILITATA'}
+                    </button>
+                  </div>
+
+                  {editAllowLocalApp ? (
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-[10px] uppercase text-amber-300 font-bold mb-1">
+                          Validità App (giorni)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={3650}
+                          value={editLicenseDays}
+                          onChange={(e) => setEditLicenseDays(Math.max(0, Math.min(3650, Number(e.target.value) || 0)))}
+                          className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-1.5 text-white outline-none focus:ring-1 focus:ring-amber-400"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] uppercase text-amber-300 font-bold mb-1">
+                          Ambito Blocco
+                        </label>
+                        <select
+                          value={editLockScope}
+                          onChange={(e) => setEditLockScope(e.target.value as AppLockScope)}
+                          className="w-full bg-[#0b0f19] border border-white/10 rounded-xl px-2.5 py-1.5 text-white outline-none focus:ring-1 focus:ring-amber-400"
+                        >
+                          <option value="downloaded_only">Solo App Scaricata</option>
+                          <option value="always">Web + App Scaricata</option>
+                        </select>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-[10px] text-rose-300 leading-snug">
+                      Pulsante di installazione nascosto e accesso all’app locale scaricata bloccato immediatamente al salvataggio.
+                    </p>
+                  )}
+                </div>
+              )}
 
               {/* Icon Permissions in Edit User */}
               {editRole === 'user' && (
@@ -2656,6 +2801,59 @@ export default function AdminUserManagementModal({
               </div>
             ) : (
               <>
+                {/* Controllo Rapido App Installabile in Locale */}
+                {(() => {
+                  const localEnabled = isLocalAppAllowedForUser(managingIconsUser);
+                  return (
+                    <div className={`mb-3 p-3 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 font-mono text-xs ${
+                      localEnabled
+                        ? 'bg-emerald-950/25 border-emerald-500/35'
+                        : 'bg-rose-950/30 border-rose-500/40'
+                    }`}>
+                      <div className="flex items-center gap-2.5">
+                        <Laptop className={`w-4 h-4 shrink-0 ${localEnabled ? 'text-emerald-400' : 'text-rose-400'}`} />
+                        <div>
+                          <div className="font-bold text-white text-[11px]">
+                            App Installabile in Locale (PC / Mobile):{' '}
+                            <span className={localEnabled ? 'text-emerald-400' : 'text-rose-400'}>
+                              {localEnabled ? 'ABILITATA' : 'DISABILITATA'}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-gray-400 font-sans">
+                            {localEnabled
+                              ? 'L’utente può installare l’app sul dispositivo entro la scadenza impostata.'
+                              : 'L’utente non può installare l’app e l’eventuale app scaricata è bloccata.'}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleLocalApp(managingIconsUser)}
+                          className={`px-3 py-1.5 rounded-xl text-[10px] font-bold uppercase border cursor-pointer transition-colors ${
+                            localEnabled
+                              ? 'bg-rose-500/20 hover:bg-rose-500/30 border-rose-400/50 text-rose-200'
+                              : 'bg-emerald-500/20 hover:bg-emerald-500/30 border-emerald-400/50 text-emerald-200'
+                          }`}
+                        >
+                          {localEnabled ? 'Disabilita App Locale' : 'Abilita App Locale'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = managingIconsUser;
+                            setManagingIconsUser(null);
+                            handleOpenLicenseModal(target);
+                          }}
+                          className="px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 text-[10px] font-bold cursor-pointer"
+                        >
+                          Giorni & Chiave
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 {/* TAB 1: ICON PERMISSIONS */}
                 {permissionsActiveTab === 'icons' && (
                   <>
@@ -3072,8 +3270,36 @@ export default function AdminUserManagementModal({
 
             {(() => {
               const evalDownloaded = evaluateUserAppLicense(managingLicenseUser, { isDownloadedApp: true });
+              const localEnabled = isLocalAppAllowedForUser(managingLicenseUser);
               return (
                 <div className="space-y-4">
+                  {/* Switch Abilitazione / Disabilitazione App Locale */}
+                  <div className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 ${
+                    localEnabled
+                      ? 'bg-emerald-950/25 border-emerald-500/35'
+                      : 'bg-rose-950/30 border-rose-500/40'
+                  }`}>
+                    <div>
+                      <span className="text-[10px] uppercase text-gray-400 block">
+                        Abilitazione App Installabile in Locale
+                      </span>
+                      <strong className={`text-xs ${localEnabled ? 'text-emerald-400' : 'text-rose-400'}`}>
+                        {localEnabled ? 'ABILITATA sul dispositivo' : 'DISABILITATA e Bloccata'}
+                      </strong>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleLocalApp(managingLicenseUser)}
+                      className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer transition-colors ${
+                        localEnabled
+                          ? 'bg-rose-500/20 hover:bg-rose-500/30 border-rose-400/50 text-rose-200'
+                          : 'bg-emerald-500/20 hover:bg-emerald-500/30 border-emerald-400/50 text-emerald-200'
+                      }`}
+                    >
+                      {localEnabled ? 'Disabilita App Locale' : 'Abilita App Locale'}
+                    </button>
+                  </div>
+
                   {/* Stato attuale */}
                   <div className="p-3.5 rounded-2xl bg-black/40 border border-white/10 grid grid-cols-2 gap-2.5 text-[11px]">
                     <div>

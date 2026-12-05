@@ -7,16 +7,17 @@ import { useTranslation } from '../../lib/TranslationContext';
 
 interface PWAInstallButtonProps {
   variant: 'header' | 'pqc-primary';
+  canInstall?: boolean;
 }
 
-export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant }) => {
+export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant, canInstall = true }) => {
   const { isInstalled, isIOS, triggerInstall } = usePWAInstall();
   const { language } = useTranslation();
   const ui = getPwaUi(language);
   const [guideMode, setGuideMode] = useState<'ios' | 'desktop' | null>(null);
 
-  // Automatically suppress button if running in standalone / installed mode
-  if (isInstalled) {
+  // Automatically suppress button if running in standalone / installed mode or disabled by admin
+  if (isInstalled || !canInstall) {
     return null;
   }
 

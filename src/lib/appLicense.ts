@@ -63,6 +63,14 @@ export function detectDownloadedPwaMode(): boolean {
   }
 }
 
+export function isLocalAppAllowedForUser(
+  user: Pick<AuthUser | CurrentUserSession, 'role' | 'allowLocalApp'> | null | undefined
+): boolean {
+  if (!user) return false;
+  if (user.role === 'admin') return true;
+  return user.allowLocalApp !== false;
+}
+
 export function generateLicenseSecret(): string {
   const bytes = getCrypto().getRandomValues(new Uint8Array(16));
   return Array.from(bytes)
@@ -291,7 +299,7 @@ export async function verifyAndRedeemUnlockCode(
 export function evaluateUserAppLicense(
   user: Pick<
     AuthUser | CurrentUserSession,
-    'id' | 'role' | 'appLicenseDays' | 'appLicenseExpiresAt' | 'appLockScope' | 'appUnlockCounter'
+    'id' | 'role' | 'appLicenseDays' | 'appLicenseExpiresAt' | 'appLockScope' | 'appUnlockCounter' | 'allowLocalApp'
   > | null,
   options?: { isDownloadedApp?: boolean; nowMs?: number }
 ): LicenseEvaluation {
@@ -330,6 +338,22 @@ export function evaluateUserAppLicense(
       daysRemaining: 9999,
       hoursRemaining: 9999 * 24,
       configuredDays,
+      epoch,
+      isDownloadedApp,
+    };
+  }
+
+  if (user.allowLocalApp === false) {
+    const shouldEnforceHere = scope === 'always' || isDownloadedApp;
+    return {
+      hasLicenseConfigured: true,
+      isLocked: shouldEnforceHere,
+      reason: shouldEnforceHere ? 'revoked' : 'web_browser_exempt',
+      scope,
+      expiresAt: user.appLicenseExpiresAt || null,
+      daysRemaining: 0,
+      hoursRemaining: 0,
+      configuredDays: 0,
       epoch,
       isDownloadedApp,
     };

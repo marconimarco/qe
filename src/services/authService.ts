@@ -162,6 +162,7 @@ export interface AuthUser {
   appLicenseSecret?: string; // Per-user HMAC signing secret for offline unlock keys
   appLockScope?: AppLockScope; // 'downloaded_only' (default) | 'always'
   appUnlockCounter?: number; // Epoch counter incremented on Admin revocation
+  allowLocalApp?: boolean; // Whether user can install and run the local/offline downloadable PWA (default true)
 }
 
 export interface CurrentUserSession {
@@ -182,6 +183,7 @@ export interface CurrentUserSession {
   appLicenseSecret?: string;
   appLockScope?: AppLockScope;
   appUnlockCounter?: number;
+  allowLocalApp?: boolean;
 }
 
 const USERS_STORAGE_KEY = 'spark_quantum_users_db_v1';
@@ -348,6 +350,7 @@ export function getCurrentSession(): CurrentUserSession | null {
         appLicenseSecret: freshUser.appLicenseSecret,
         appLockScope: freshUser.appLockScope,
         appUnlockCounter: freshUser.appUnlockCounter,
+        allowLocalApp: freshUser.role === 'admin' ? true : freshUser.allowLocalApp !== false,
       };
       localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(updatedSession));
       return updatedSession;
@@ -381,6 +384,7 @@ export function setCurrentSession(user: AuthUser | null): void {
     appLicenseSecret: user.appLicenseSecret,
     appLockScope: user.appLockScope,
     appUnlockCounter: user.appUnlockCounter,
+    allowLocalApp: user.role === 'admin' ? true : user.allowLocalApp !== false,
   };
   localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(sessionUser));
 }
@@ -423,6 +427,7 @@ export function acceptAgreementsForUser(userId: string): { success: boolean; ses
       appLicenseSecret: users[index].appLicenseSecret,
       appLockScope: users[index].appLockScope,
       appUnlockCounter: users[index].appUnlockCounter,
+      allowLocalApp: users[index].role === 'admin' ? true : users[index].allowLocalApp !== false,
     }
   };
 }
@@ -513,6 +518,7 @@ export function loginUser(usernameInput: string, passwordInput: string): { succe
       appLicenseSecret: user.appLicenseSecret,
       appLockScope: user.appLockScope,
       appUnlockCounter: user.appUnlockCounter,
+      allowLocalApp: user.role === 'admin' ? true : user.allowLocalApp !== false,
     }
   };
 }
@@ -588,6 +594,7 @@ export async function loginUserAsync(
           appLicenseSecret: user.appLicenseSecret,
           appLockScope: user.appLockScope,
           appUnlockCounter: user.appUnlockCounter,
+          allowLocalApp: user.role === 'admin' ? true : user.allowLocalApp !== false,
         },
       };
     }
@@ -693,6 +700,7 @@ export function createNewUser(
     allowedAgentAiCategories?: string[];
     appLicenseDays?: number;
     appLockScope?: AppLockScope;
+    allowLocalApp?: boolean;
   }
 ): { success: boolean; message: string; user?: AuthUser } {
   if (currentUserRole !== 'admin') {
@@ -709,10 +717,12 @@ export function createNewUser(
     return { success: false, message: 'La password deve contenere almeno 3 caratteri.' };
   }
 
-  const licenseDays =
+  const allowLocalApp = data.role === 'admin' ? true : data.allowLocalApp !== false;
+  const rawLicenseDays =
     typeof data.appLicenseDays === 'number' && Number.isFinite(data.appLicenseDays)
       ? Math.max(0, Math.min(3650, Math.round(data.appLicenseDays)))
       : 30;
+  const licenseDays = allowLocalApp ? rawLicenseDays : 0;
   const lockScope: AppLockScope = data.appLockScope === 'always' ? 'always' : 'downloaded_only';
   const licenseExpiresAt =
     licenseDays === 0
@@ -739,11 +749,12 @@ export function createNewUser(
       allowedAgentAiCategories: data.allowedAgentAiCategories !== undefined
         ? data.allowedAgentAiCategories
         : (data.role === 'admin' ? ALL_AGENT_AI_CATEGORY_IDS : ALL_AGENT_AI_CATEGORY_IDS),
-      appLicenseDays: data.appLicenseDays !== undefined ? licenseDays : (users[existingIndex].appLicenseDays ?? 30),
-      appLicenseExpiresAt: data.appLicenseDays !== undefined ? licenseExpiresAt : (users[existingIndex].appLicenseExpiresAt ?? licenseExpiresAt),
+      appLicenseDays: !allowLocalApp ? 0 : (data.appLicenseDays !== undefined ? licenseDays : (users[existingIndex].appLicenseDays ?? 30)),
+      appLicenseExpiresAt: !allowLocalApp ? licenseExpiresAt : (data.appLicenseDays !== undefined ? licenseExpiresAt : (users[existingIndex].appLicenseExpiresAt ?? licenseExpiresAt)),
       appLicenseSecret: users[existingIndex].appLicenseSecret || generateLicenseSecret(),
       appLockScope: data.appLockScope ?? users[existingIndex].appLockScope ?? 'downloaded_only',
       appUnlockCounter: users[existingIndex].appUnlockCounter ?? 0,
+      allowLocalApp,
     };
     saveStoredUsers(users);
     void syncCreateOrUpdateAppUser(users[existingIndex], cleanPassword).catch((err) =>
@@ -785,6 +796,7 @@ export function createNewUser(
     appLicenseSecret: generateLicenseSecret(),
     appLockScope: lockScope,
     appUnlockCounter: 0,
+    allowLocalApp,
   };
 
   users.push(newUser);
@@ -835,20 +847,67 @@ export function updateExistingUser(
     }
   }
 
-  const newRole = updates.role ?? users[index].role;
+  const prev = users[index];
+  const newRole = updates.role ?? prev.role;
+  const resolvedAllowLocalApp =
+    newRole === 'admin'
+      ? true
+      : updates.allowLocalApp !== undefined
+      ? updates.allowLocalApp
+      : prev.allowLocalApp !== false;
+
+  let nextLicenseDays =
+    updates.appLicenseDays !== undefined
+      ? Math.max(0, Math.min(3650, Math.round(updates.appLicenseDays)))
+      : prev.appLicenseDays ?? 30;
+  let nextLicenseExpiresAt = updates.appLicenseExpiresAt ?? prev.appLicenseExpiresAt;
+  let nextUnlockCounter = updates.appUnlockCounter ?? prev.appUnlockCounter ?? 0;
+
+  if (newRole !== 'admin') {
+    if (!resolvedAllowLocalApp) {
+      nextLicenseDays = 0;
+      nextLicenseExpiresAt = new Date(Date.now() - 1000).toISOString();
+      if (prev.allowLocalApp !== false) {
+        nextUnlockCounter = nextUnlockCounter + 1;
+        clearLocalUnlockForUser(userId);
+      }
+    } else if (
+      updates.allowLocalApp === true &&
+      prev.allowLocalApp === false
+    ) {
+      nextLicenseDays = nextLicenseDays > 0 ? nextLicenseDays : 30;
+      nextLicenseExpiresAt = new Date(Date.now() + nextLicenseDays * 24 * 60 * 60 * 1000).toISOString();
+    } else if (updates.appLicenseDays !== undefined && updates.appLicenseExpiresAt === undefined) {
+      nextLicenseExpiresAt =
+        nextLicenseDays === 0
+          ? new Date(Date.now() - 1000).toISOString()
+          : new Date(Date.now() + nextLicenseDays * 24 * 60 * 60 * 1000).toISOString();
+      if (nextLicenseDays === 0 && (prev.appLicenseDays ?? 0) > 0) {
+        nextUnlockCounter = nextUnlockCounter + 1;
+        clearLocalUnlockForUser(userId);
+      }
+    }
+  }
+
   users[index] = {
-    ...users[index],
+    ...prev,
     ...updates,
-    username: updates.username ? updates.username.trim() : users[index].username,
-    name: updates.name ? updates.name.trim() : users[index].name,
-    email: updates.email ? updates.email.trim() : users[index].email,
-    password: updates.password && updates.password.trim().length >= 3 ? updates.password.trim() : users[index].password,
+    username: updates.username ? updates.username.trim() : prev.username,
+    name: updates.name ? updates.name.trim() : prev.name,
+    email: updates.email ? updates.email.trim() : prev.email,
+    password: updates.password && updates.password.trim().length >= 3 ? updates.password.trim() : prev.password,
     allowedIcons: updates.allowedIcons !== undefined
       ? updates.allowedIcons
-      : (users[index].allowedIcons !== undefined ? users[index].allowedIcons : (newRole === 'admin' ? ALL_APP_ICON_IDS : [])),
+      : (prev.allowedIcons !== undefined ? prev.allowedIcons : (newRole === 'admin' ? ALL_APP_ICON_IDS : [])),
     allowedAgentAiCategories: updates.allowedAgentAiCategories !== undefined
       ? updates.allowedAgentAiCategories
-      : (users[index].allowedAgentAiCategories !== undefined ? users[index].allowedAgentAiCategories : (newRole === 'admin' ? ALL_AGENT_AI_CATEGORY_IDS : ALL_AGENT_AI_CATEGORY_IDS))
+      : (prev.allowedAgentAiCategories !== undefined ? prev.allowedAgentAiCategories : (newRole === 'admin' ? ALL_AGENT_AI_CATEGORY_IDS : ALL_AGENT_AI_CATEGORY_IDS)),
+    allowLocalApp: resolvedAllowLocalApp,
+    appLicenseDays: nextLicenseDays,
+    appLicenseExpiresAt: nextLicenseExpiresAt,
+    appLicenseSecret: prev.appLicenseSecret || generateLicenseSecret(),
+    appLockScope: updates.appLockScope ?? prev.appLockScope ?? 'downloaded_only',
+    appUnlockCounter: nextUnlockCounter,
   };
 
   saveStoredUsers(users);
@@ -1029,14 +1088,17 @@ export function updateUserAppLicense(
   let nextExpiresAt = target.appLicenseExpiresAt;
   let nextDays = safeDays;
   let nextCounter = currentCounter;
+  let nextAllowLocalApp = target.role === 'admin' ? true : target.allowLocalApp !== false;
 
   if (params.action === 'lock_and_revoke' || safeDays === 0) {
     nextDays = 0;
     nextExpiresAt = new Date(Date.now() - 1000).toISOString();
     nextCounter = currentCounter + 1;
+    nextAllowLocalApp = target.role === 'admin' ? true : false;
     clearLocalUnlockForUser(targetUserId);
   } else if (params.action === 'unlock_online') {
     nextExpiresAt = new Date(Date.now() + safeDays * 24 * 60 * 60 * 1000).toISOString();
+    nextAllowLocalApp = true;
   } else {
     // save_settings: update configured days and expiresAt proportionally if already missing
     if (!nextExpiresAt) {
@@ -1051,6 +1113,7 @@ export function updateUserAppLicense(
     appLicenseSecret: secret,
     appLockScope: params.scope,
     appUnlockCounter: nextCounter,
+    allowLocalApp: nextAllowLocalApp,
   };
 
   saveStoredUsers(users);
@@ -1077,12 +1140,95 @@ export function updateUserAppLicense(
 
   const msg =
     params.action === 'lock_and_revoke' || nextDays === 0
-      ? `App bloccata subito per @${users[index].username}. I codici precedenti sono stati revocati.`
+      ? `App locale disabilitata e bloccata per @${users[index].username}. I codici precedenti sono stati revocati.`
       : params.action === 'unlock_online'
-      ? `Licenza di @${users[index].username} sbloccata ed estesa per ${nextDays} giorni.`
+      ? `App locale abilitata e licenza di @${users[index].username} estesa per ${nextDays} giorni.`
       : `Impostazioni licenza (${nextDays} gg) aggiornate per @${users[index].username}.`;
 
   return { success: true, message: msg, user: users[index] };
+}
+
+export function toggleUserLocalAppAccess(
+  currentUserRole: UserRole,
+  targetUserId: string,
+  enabled: boolean,
+  daysIfEnabling = 30,
+  scope?: AppLockScope
+): { success: boolean; message: string; user?: AuthUser } {
+  if (currentUserRole !== 'admin') {
+    return { success: false, message: 'Solo gli amministratori possono abilitare o disabilitare l\'app locale.' };
+  }
+
+  const users = getStoredUsers();
+  const index = users.findIndex((u) => u.id === targetUserId);
+  if (index === -1) {
+    return { success: false, message: 'Utente non trovato.' };
+  }
+
+  const target = users[index];
+  if (target.role === 'admin') {
+    return { success: false, message: 'Gli account Amministratore hanno sempre accesso abilitato.' };
+  }
+
+  const resolvedScope: AppLockScope = scope ?? (target.appLockScope === 'always' ? 'always' : 'downloaded_only');
+  const secret = target.appLicenseSecret || generateLicenseSecret();
+  const currentCounter = Math.max(0, Math.round(target.appUnlockCounter ?? 0));
+
+  if (!enabled) {
+    users[index] = {
+      ...target,
+      allowLocalApp: false,
+      appLicenseDays: 0,
+      appLicenseExpiresAt: new Date(Date.now() - 1000).toISOString(),
+      appLicenseSecret: secret,
+      appLockScope: resolvedScope,
+      appUnlockCounter: currentCounter + 1,
+    };
+    clearLocalUnlockForUser(targetUserId);
+  } else {
+    const safeDays = Math.max(1, Math.min(3650, Math.round(
+      target.appLicenseDays && target.appLicenseDays > 0 ? target.appLicenseDays : daysIfEnabling
+    )));
+    users[index] = {
+      ...target,
+      allowLocalApp: true,
+      appLicenseDays: safeDays,
+      appLicenseExpiresAt: new Date(Date.now() + safeDays * 24 * 60 * 60 * 1000).toISOString(),
+      appLicenseSecret: secret,
+      appLockScope: resolvedScope,
+      appUnlockCounter: currentCounter,
+    };
+  }
+
+  saveStoredUsers(users);
+  void syncCreateOrUpdateAppUser(users[index]).catch((err) =>
+    console.error('Firestore local app toggle sync failed:', err)
+  );
+
+  const session = getCurrentSession();
+  if (
+    session &&
+    (session.id === targetUserId ||
+      (session.username &&
+        users[index].username &&
+        session.username.trim().toLowerCase() === users[index].username.trim().toLowerCase()))
+  ) {
+    setCurrentSession(users[index]);
+  }
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent('quantum_user_permissions_updated', { detail: { username: users[index].username } })
+    );
+  }
+
+  return {
+    success: true,
+    user: users[index],
+    message: enabled
+      ? `App installabile in locale ABILITATA per @${users[index].username} (${users[index].appLicenseDays} gg).`
+      : `App installabile in locale DISABILITATA e bloccata per @${users[index].username}.`,
+  };
 }
 
 export async function generateUnlockKeyForUserAdmin(
@@ -1103,23 +1249,18 @@ export async function generateUnlockKeyForUserAdmin(
   }
 
   const target = users[index];
-  if (!target.appLicenseSecret) {
+  if (!target.appLicenseSecret || target.allowLocalApp === false || (scope && scope !== target.appLockScope)) {
     users[index] = {
       ...target,
-      appLicenseSecret: generateLicenseSecret(),
+      allowLocalApp: true,
+      appLicenseSecret: target.appLicenseSecret || generateLicenseSecret(),
       appLockScope: scope ?? target.appLockScope ?? 'downloaded_only',
       appUnlockCounter: target.appUnlockCounter ?? 0,
-      appLicenseDays: target.appLicenseDays ?? safeDays,
+      appLicenseDays: target.appLicenseDays && target.appLicenseDays > 0 ? target.appLicenseDays : safeDays,
     };
     saveStoredUsers(users);
     void syncCreateOrUpdateAppUser(users[index]).catch((err) =>
       console.error('Firestore license secret sync failed:', err)
-    );
-  } else if (scope && scope !== target.appLockScope) {
-    users[index] = { ...target, appLockScope: scope };
-    saveStoredUsers(users);
-    void syncCreateOrUpdateAppUser(users[index]).catch((err) =>
-      console.error('Firestore license scope sync failed:', err)
     );
   }
 

@@ -159,15 +159,208 @@ export async function clientEncryptVault(
   }
 }
 
+export interface DecryptedVaultResult {
+  kind: 'file' | 'text';
+  plaintext: string;
+  rawBytes: Uint8Array;
+  fileName?: string;
+  mimeType?: string;
+  fileSize?: number;
+  associatedText?: string;
+}
+
+const VAULT_FILE_MAGIC = new Uint8Array([0x51, 0x46, 0x56, 0x31]); // "QFV1"
+
+function inferMimeFromFilename(fileName?: string): string | undefined {
+  if (!fileName) return undefined;
+  const lower = fileName.toLowerCase();
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.gif')) return 'image/gif';
+  if (lower.endsWith('.svg')) return 'image/svg+xml';
+  if (lower.endsWith('.bmp')) return 'image/bmp';
+  if (lower.endsWith('.ico')) return 'image/x-icon';
+  if (lower.endsWith('.pdf')) return 'application/pdf';
+  if (lower.endsWith('.zip')) return 'application/zip';
+  if (lower.endsWith('.mp3')) return 'audio/mpeg';
+  if (lower.endsWith('.wav')) return 'audio/wav';
+  if (lower.endsWith('.mp4')) return 'video/mp4';
+  if (lower.endsWith('.webm')) return 'video/webm';
+  if (lower.endsWith('.json')) return 'application/json';
+  if (lower.endsWith('.csv')) return 'text/csv';
+  if (lower.endsWith('.txt')) return 'text/plain';
+  return undefined;
+}
+
+function sniffBinaryFormat(bytes: Uint8Array): { mimeType: string; defaultName: string } | null {
+  if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+    return { mimeType: 'image/png', defaultName: 'decrypted_image.png' };
+  }
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return { mimeType: 'image/jpeg', defaultName: 'decrypted_image.jpg' };
+  }
+  if (bytes.length >= 6 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) {
+    return { mimeType: 'image/gif', defaultName: 'decrypted_image.gif' };
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return { mimeType: 'image/webp', defaultName: 'decrypted_image.webp' };
+  }
+  if (bytes.length >= 2 && bytes[0] === 0x42 && bytes[1] === 0x4d) {
+    return { mimeType: 'image/bmp', defaultName: 'decrypted_image.bmp' };
+  }
+  if (bytes.length >= 4 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) {
+    return { mimeType: 'application/pdf', defaultName: 'decrypted_document.pdf' };
+  }
+  if (bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04) {
+    return { mimeType: 'application/zip', defaultName: 'decrypted_archive.zip' };
+  }
+  return null;
+}
+
 /**
- * Browser-native NIST FIPS 203 ML-KEM-768 + optional PBKDF2-SHA512 hybrid decryption.
+ * Packs optional file bytes + filename + MIME type + optional associated text into
+ * a lossless QFV1 binary container. Plain-text-only payloads remain raw UTF-8 text.
  */
-export async function clientDecryptVault(params: {
+export function packVaultPayload(params: {
+  text?: string;
+  fileBytes?: Uint8Array | null;
+  fileName?: string;
+  mimeType?: string;
+}): Uint8Array {
+  const associatedText = params.text ?? '';
+  if (!params.fileBytes) {
+    return new TextEncoder().encode(associatedText);
+  }
+
+  const resolvedMime =
+    params.mimeType || inferMimeFromFilename(params.fileName) || sniffBinaryFormat(params.fileBytes)?.mimeType || 'application/octet-stream';
+
+  const meta = {
+    fileName: params.fileName || sniffBinaryFormat(params.fileBytes)?.defaultName || 'decrypted_file.bin',
+    mimeType: resolvedMime,
+    fileSize: params.fileBytes.byteLength,
+    ...(associatedText ? { associatedText } : {}),
+  };
+
+  const metaBytes = new TextEncoder().encode(JSON.stringify(meta));
+  const packed = new Uint8Array(8 + metaBytes.length + params.fileBytes.byteLength);
+  packed.set(VAULT_FILE_MAGIC, 0);
+  new DataView(packed.buffer).setUint32(4, metaBytes.length, false);
+  packed.set(metaBytes, 8);
+  packed.set(params.fileBytes, 8 + metaBytes.length);
+  zeroizeBuffer(metaBytes);
+  return packed;
+}
+
+/**
+ * Unpacks decrypted vault bytes into structured file + associatedText or plain text.
+ */
+export function unpackVaultPayload(decryptedBytes: Uint8Array): DecryptedVaultResult {
+  if (
+    decryptedBytes.length >= 8 &&
+    decryptedBytes[0] === VAULT_FILE_MAGIC[0] &&
+    decryptedBytes[1] === VAULT_FILE_MAGIC[1] &&
+    decryptedBytes[2] === VAULT_FILE_MAGIC[2] &&
+    decryptedBytes[3] === VAULT_FILE_MAGIC[3]
+  ) {
+    const metaLen = new DataView(
+      decryptedBytes.buffer,
+      decryptedBytes.byteOffset,
+      decryptedBytes.byteLength
+    ).getUint32(4, false);
+
+    if (metaLen > 0 && 8 + metaLen <= decryptedBytes.length) {
+      const metaBytes = decryptedBytes.subarray(8, 8 + metaLen);
+      try {
+        const meta = JSON.parse(new TextDecoder().decode(metaBytes)) as {
+          fileName?: string;
+          mimeType?: string;
+          fileSize?: number;
+          associatedText?: string;
+        };
+        const fileBytes = decryptedBytes.slice(8 + metaLen);
+        const sniffed = sniffBinaryFormat(fileBytes);
+        const mimeType =
+          (meta.mimeType && meta.mimeType !== 'application/octet-stream' ? meta.mimeType : undefined) ||
+          inferMimeFromFilename(meta.fileName) ||
+          sniffed?.mimeType ||
+          'application/octet-stream';
+        const fileName = meta.fileName || sniffed?.defaultName || 'decrypted_file.bin';
+        const associatedText = typeof meta.associatedText === 'string' ? meta.associatedText : '';
+
+        return {
+          kind: 'file',
+          plaintext: associatedText,
+          associatedText: associatedText || undefined,
+          rawBytes: fileBytes,
+          fileName,
+          mimeType,
+          fileSize: fileBytes.byteLength,
+        };
+      } catch {
+        // Fall through to legacy inspection if header JSON cannot be parsed
+      }
+    }
+  }
+
+  // Legacy raw binary vault fallback (uploaded before QFV1 metadata wrapper)
+  const sniffed = sniffBinaryFormat(decryptedBytes);
+  if (sniffed) {
+    return {
+      kind: 'file',
+      plaintext: '',
+      rawBytes: decryptedBytes,
+      fileName: sniffed.defaultName,
+      mimeType: sniffed.mimeType,
+      fileSize: decryptedBytes.byteLength,
+    };
+  }
+
+  try {
+    const strictText = new TextDecoder('utf-8', { fatal: true }).decode(decryptedBytes);
+    const hasBinaryControlChars = /[\x00-\x08\x0B\x0C\x0E-\x1F]/.test(strictText);
+    if (!hasBinaryControlChars) {
+      return {
+        kind: 'text',
+        plaintext: strictText,
+        rawBytes: decryptedBytes,
+      };
+    }
+  } catch {
+    // Non-UTF-8 binary payload
+  }
+
+  return {
+    kind: 'file',
+    plaintext: '',
+    rawBytes: decryptedBytes,
+    fileName: 'decrypted_file.bin',
+    mimeType: 'application/octet-stream',
+    fileSize: decryptedBytes.byteLength,
+  };
+}
+
+/**
+ * Browser-native NIST FIPS 203 ML-KEM-768 + optional PBKDF2-SHA512 hybrid decryption
+ * returning exact lossless binary bytes + file metadata + associated text.
+ */
+export async function clientDecryptVaultResult(params: {
   encryptedPayload: string;
   encapsulatedKey: string;
   unlockKey: string;
   password?: string;
-}): Promise<string> {
+}): Promise<DecryptedVaultResult> {
   const skBytes = hexToBytes(params.unlockKey);
   const ctBytes = hexToBytes(params.encapsulatedKey);
   const rawPayload = params.encryptedPayload.trim();
@@ -236,7 +429,7 @@ export async function clientDecryptVault(params: {
         toArrayBuffer(webCryptoCiphertext)
       );
 
-      return new TextDecoder().decode(decryptedBuf);
+      return unpackVaultPayload(new Uint8Array(decryptedBuf));
     }
 
     const combined = base64ToBytes(rawPayload);
@@ -267,7 +460,7 @@ export async function clientDecryptVault(params: {
       toArrayBuffer(webCryptoCiphertext)
     );
 
-    return new TextDecoder().decode(decryptedBuf);
+    return unpackVaultPayload(new Uint8Array(decryptedBuf));
   } catch (err: any) {
     if (isKdfPayload && err?.message?.includes('Password richiesta')) {
       throw err;
@@ -282,6 +475,22 @@ export async function clientDecryptVault(params: {
     if (sharedSecret) zeroizeBuffer(sharedSecret);
     if (passwordSecret) zeroizeBuffer(passwordSecret);
   }
+}
+
+/**
+ * Browser-native NIST FIPS 203 ML-KEM-768 + optional PBKDF2-SHA512 hybrid decryption (string return for text callers).
+ */
+export async function clientDecryptVault(params: {
+  encryptedPayload: string;
+  encapsulatedKey: string;
+  unlockKey: string;
+  password?: string;
+}): Promise<string> {
+  const res = await clientDecryptVaultResult(params);
+  if (res.kind === 'text') {
+    return res.plaintext;
+  }
+  return res.associatedText || new TextDecoder().decode(res.rawBytes);
 }
 
 /**

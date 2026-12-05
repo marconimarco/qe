@@ -26,6 +26,7 @@ import { useTranslation } from '../lib/TranslationContext';
 import { CurrentUserSession, isIconAllowedForUser } from '../services/authService';
 import { PWAInstallButton } from './pwa/PWAInstallButton';
 import { getPwaUi } from '../lib/pwa/pwaTranslations';
+import { isLocalAppAllowedForUser } from '../lib/appLicense';
 
 const ICON_MAP: Record<string, LucideIcon> = {
   Landmark,
@@ -179,7 +180,12 @@ export default function SectorSelector({
             <span className="font-mono text-[10px] sm:text-xs tracking-widest uppercase font-bold">{t('dash_back_home')}</span>
           </button>
 
-          {activeSubMenu === 'pqc_group' && <PWAInstallButton variant="pqc-primary" />}
+          {activeSubMenu === 'pqc_group' && (
+            <PWAInstallButton
+              variant="pqc-primary"
+              canInstall={isLocalAppAllowedForUser(currentUser)}
+            />
+          )}
         </div>
       )}
 

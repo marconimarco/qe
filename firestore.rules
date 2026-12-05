@@ -67,7 +67,7 @@ service cloud.firestore {
           'passwordHash', 'passwordSalt', 'hasCloudPassword',
           'hasAcceptedAgreements', 'acceptedAgreementsTimestamp',
           'allowedIcons', 'allowedAgentAiCategories',
-          'appLicenseDays', 'appLicenseExpiresAt', 'appLicenseSecret', 'appLockScope', 'appUnlockCounter',
+          'appLicenseDays', 'appLicenseExpiresAt', 'appLicenseSecret', 'appLockScope', 'appUnlockCounter', 'allowLocalApp',
           'uid', 'createdByUid', 'lastLogin', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
@@ -91,6 +91,7 @@ service cloud.firestore {
         (!('appLicenseSecret' in data) || (data.appLicenseSecret is string && data.appLicenseSecret.size() <= 64)) &&
         (!('appLockScope' in data) || (data.appLockScope == 'downloaded_only' || data.appLockScope == 'always')) &&
         (!('appUnlockCounter' in data) || (data.appUnlockCounter is int && data.appUnlockCounter >= 0 && data.appUnlockCounter <= 1000000)) &&
+        (!('allowLocalApp' in data) || data.allowLocalApp is bool) &&
         (!('uid' in data) || (data.uid is string && data.uid.size() <= 128)) &&
         (!('lastLogin' in data) || (data.lastLogin is string && data.lastLogin.size() <= 64));
     }

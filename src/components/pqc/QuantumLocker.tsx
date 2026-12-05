@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Lock,
@@ -18,18 +18,36 @@ import {
   Eye,
   EyeOff,
   KeyRound,
+  Image as ImageIcon,
+  FileCheck2,
 } from 'lucide-react';
 import { useTranslation } from '../../lib/TranslationContext';
 import {
   clientEncryptVault,
-  clientDecryptVault,
+  clientDecryptVaultResult,
+  packVaultPayload,
+  DecryptedVaultResult,
 } from '../../lib/pqc/clientPqcFallback';
+import { zeroizeBuffer } from '../../lib/pqc/zeroTraceMemory';
 import {
   evaluatePasswordStrength,
   isPasswordProtectedVaultPayload,
 } from '../../lib/pqc/passwordKdf';
 import { getPqcKdfPack } from '../../lib/pqc/pqcKdfTranslations';
 import { getPwaUi } from '../../lib/pwa/pwaTranslations';
+
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const buf = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buf).set(bytes);
+  return buf;
+}
+
+function formatFileSize(bytes?: number): string {
+  if (!bytes || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
 
 export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolean) => void }) {
   const { t, language } = useTranslation();
@@ -39,6 +57,7 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
   // Encryption state
   const [inputText, setInputText] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedFilePreviewUrl, setSelectedFilePreviewUrl] = useState<string | null>(null);
   const [encryptPassword, setEncryptPassword] = useState('');
   const [showEncryptPassword, setShowEncryptPassword] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -56,9 +75,52 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
   const [decryptSecretKey, setDecryptSecretKey] = useState('');
   const [decryptPassword, setDecryptPassword] = useState('');
   const [showDecryptPassword, setShowDecryptPassword] = useState(false);
-  const [decryptedResult, setDecryptedResult] = useState<string | null>(null);
+  const [decryptedResult, setDecryptedResult] = useState<DecryptedVaultResult | null>(null);
+  const [decryptedObjectUrl, setDecryptedObjectUrl] = useState<string | null>(null);
   const [isDecrypting, setIsDecrypting] = useState(false);
   const [decryptError, setDecryptError] = useState<string | null>(null);
+
+  const selectedPreviewUrlRef = useRef<string | null>(null);
+  const decryptedUrlRef = useRef<string | null>(null);
+  const decryptedBytesRef = useRef<Uint8Array | null>(null);
+
+  const revokeSelectedPreview = () => {
+    if (selectedPreviewUrlRef.current) {
+      URL.revokeObjectURL(selectedPreviewUrlRef.current);
+      selectedPreviewUrlRef.current = null;
+    }
+    setSelectedFilePreviewUrl(null);
+  };
+
+  const clearDecryptedArtifacts = () => {
+    if (decryptedUrlRef.current) {
+      URL.revokeObjectURL(decryptedUrlRef.current);
+      decryptedUrlRef.current = null;
+    }
+    if (decryptedBytesRef.current) {
+      zeroizeBuffer(decryptedBytesRef.current);
+      decryptedBytesRef.current = null;
+    }
+    setDecryptedObjectUrl(null);
+    setDecryptedResult(null);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (selectedPreviewUrlRef.current) {
+        URL.revokeObjectURL(selectedPreviewUrlRef.current);
+        selectedPreviewUrlRef.current = null;
+      }
+      if (decryptedUrlRef.current) {
+        URL.revokeObjectURL(decryptedUrlRef.current);
+        decryptedUrlRef.current = null;
+      }
+      if (decryptedBytesRef.current) {
+        zeroizeBuffer(decryptedBytesRef.current);
+        decryptedBytesRef.current = null;
+      }
+    };
+  }, []);
 
   // Copy status indicators
   const [copiedPayload, setCopiedPayload] = useState(false);
@@ -95,11 +157,19 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
       const file = e.target.files[0];
 
       if (activeMode === 'encrypt') {
+        revokeSelectedPreview();
         setSelectedFile(file);
+        if (file.type.startsWith('image/')) {
+          const previewUrl = URL.createObjectURL(file);
+          selectedPreviewUrlRef.current = previewUrl;
+          setSelectedFilePreviewUrl(previewUrl);
+        }
       } else {
         const reader = new FileReader();
         reader.onload = (ev) => {
           const content = (ev.target?.result as string) || '';
+          clearDecryptedArtifacts();
+          setDecryptError(null);
           setDecryptPayload(content.trim());
         };
         reader.readAsText(file);
@@ -110,12 +180,14 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
   const handleModeSwitch = (mode: 'encrypt' | 'decrypt') => {
     setActiveMode(mode);
     setDecryptError(null);
+    clearDecryptedArtifacts();
   };
 
   const clearAll = () => {
     if (activeMode === 'encrypt') {
       setInputText('');
       setSelectedFile(null);
+      revokeSelectedPreview();
       setEncryptPassword('');
       setResult(null);
       setDecryptError(null);
@@ -124,7 +196,7 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
       setDecryptEncKey('');
       setDecryptSecretKey('');
       setDecryptPassword('');
-      setDecryptedResult(null);
+      clearDecryptedArtifacts();
       setDecryptError(null);
     }
     if (fileInputRef.current) fileInputRef.current.value = '';
@@ -139,21 +211,31 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
 
     setIsProcessing(true);
     setResult(null);
+    clearDecryptedArtifacts();
     setDecryptError(null);
 
+    let fileBytes: Uint8Array | null = null;
+    let payloadBytes: Uint8Array | null = null;
+
     try {
-      // 100% Zero-Knowledge & Offline: files, plaintext, and passwords are read into browser RAM
-      // and encrypted locally with FIPS 203 ML-KEM-768 (+ PBKDF2-SHA512 if password set) + AES-256-GCM.
-      const bytes = selectedFile
-        ? new Uint8Array(await selectedFile.arrayBuffer())
-        : new TextEncoder().encode(inputText);
-      const localRes = await clientEncryptVault(bytes, encryptPassword || undefined);
+      // 100% Zero-Knowledge & Offline: files, associated text, and passwords stay exclusively
+      // in browser RAM and are locked locally with FIPS 203 ML-KEM-768 (+ PBKDF2-SHA512) + AES-256-GCM.
+      fileBytes = selectedFile ? new Uint8Array(await selectedFile.arrayBuffer()) : null;
+      payloadBytes = packVaultPayload({
+        text: inputText,
+        fileBytes,
+        fileName: selectedFile?.name,
+        mimeType: selectedFile?.type,
+      });
+      const localRes = await clientEncryptVault(payloadBytes, encryptPassword || undefined);
       setResult(localRes);
     } catch (error: any) {
       console.error('Encryption failed:', error);
       const errorMsg = error?.message || t('locker_error_server') || 'Encryption error';
       setDecryptError(`Error: ${errorMsg}`);
     } finally {
+      if (fileBytes) zeroizeBuffer(fileBytes);
+      if (payloadBytes) zeroizeBuffer(payloadBytes);
       setIsProcessing(false);
     }
   };
@@ -181,18 +263,29 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
     }
 
     setIsDecrypting(true);
-    setDecryptedResult(null);
+    clearDecryptedArtifacts();
     setDecryptError(null);
 
     try {
-      // 100% Zero-Knowledge & Offline: private unlockKey, password, and payload never leave browser RAM.
-      const localPlaintext = await clientDecryptVault({
+      // 100% Zero-Knowledge & Offline: private unlockKey, password, and decrypted bytes stay in browser RAM.
+      const localDecrypted = await clientDecryptVaultResult({
         encryptedPayload: cleanPayload,
         encapsulatedKey: cleanEnc,
         unlockKey: cleanSec,
         password: effectivePw || undefined,
       });
-      setDecryptedResult(localPlaintext);
+
+      decryptedBytesRef.current = localDecrypted.rawBytes;
+      if (localDecrypted.kind === 'file') {
+        const blob = new Blob([toArrayBuffer(localDecrypted.rawBytes)], {
+          type: localDecrypted.mimeType || 'application/octet-stream',
+        });
+        const objectUrl = URL.createObjectURL(blob);
+        decryptedUrlRef.current = objectUrl;
+        setDecryptedObjectUrl(objectUrl);
+      }
+
+      setDecryptedResult(localDecrypted);
     } catch (error: any) {
       console.error('Decryption failed:', error);
       const errorMsg = error?.message || t('locker_error_decryption') || 'Decryption failed';
@@ -208,25 +301,22 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
 
   const handleInstantDecrypt = () => {
     if (!result) return;
-    setDecryptPayload(result.encryptedPayload);
-    setDecryptEncKey(result.encapsulatedKey);
-    setDecryptSecretKey(result.unlockKey);
-    setDecryptPassword(encryptPassword);
+    clearDecryptedArtifacts();
+    setDecryptPayload('');
+    setDecryptEncKey('');
+    setDecryptSecretKey('');
+    setDecryptPassword('');
+    setDecryptError(null);
     setActiveMode('decrypt');
-    executeDecryption(
-      result.encryptedPayload,
-      result.encapsulatedKey,
-      result.unlockKey,
-      encryptPassword
-    );
   };
 
   const handleLoadLastEncrypted = () => {
     if (!result) return;
+    clearDecryptedArtifacts();
     setDecryptPayload(result.encryptedPayload);
     setDecryptEncKey(result.encapsulatedKey);
     setDecryptSecretKey(result.unlockKey);
-    if (encryptPassword) setDecryptPassword(encryptPassword);
+    setDecryptPassword('');
     setDecryptError(null);
   };
 
@@ -378,26 +468,40 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
                         onChange={handleFileChange}
                         className="hidden"
                       />
-                      <Upload
-                        className={`w-6 h-6 mb-1.5 transition-transform group-hover:-translate-y-1 ${
-                          selectedFile ? 'text-quantum-primary' : 'text-gray-500'
-                        }`}
-                      />
-                      <p className="text-xs font-mono text-gray-300 font-bold uppercase tracking-wider text-center">
-                        {selectedFile ? selectedFile.name : t('locker_browse_files') || 'Browse File'}
+                      {selectedFile && selectedFilePreviewUrl ? (
+                        <img
+                          src={selectedFilePreviewUrl}
+                          alt={selectedFile.name}
+                          className="max-h-24 w-auto rounded-xl object-contain border border-quantum-primary/40 shadow-md mb-2"
+                        />
+                      ) : (
+                        <Upload
+                          className={`w-6 h-6 mb-1.5 transition-transform group-hover:-translate-y-1 ${
+                            selectedFile ? 'text-quantum-primary' : 'text-gray-500'
+                          }`}
+                        />
+                      )}
+                      <p className="text-xs font-mono text-gray-300 font-bold uppercase tracking-wider text-center break-all">
+                        {selectedFile ? `${selectedFile.name} (${formatFileSize(selectedFile.size)})` : t('locker_browse_files') || 'Browse File'}
                       </p>
                       {selectedFile ? (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedFile(null);
-                            if (fileInputRef.current) fileInputRef.current.value = '';
-                          }}
-                          className="mt-2 text-[10px] text-red-400 hover:text-red-300 underline font-mono"
-                        >
-                          {t('locker_remove_file')}
-                        </button>
+                        <div className="mt-2 flex flex-col items-center gap-1.5">
+                          <span className="text-[11px] text-emerald-300 font-sans text-center">
+                            {kdfUi.lockerAssociatedTextHint}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedFile(null);
+                              revokeSelectedPreview();
+                              if (fileInputRef.current) fileInputRef.current.value = '';
+                            }}
+                            className="text-[10px] text-red-400 hover:text-red-300 underline font-mono cursor-pointer"
+                          >
+                            {t('locker_remove_file')}
+                          </button>
+                        </div>
                       ) : (
                         <p className="text-[9px] text-gray-600 mt-1 font-mono uppercase">
                           {t('locker_max_file_info')}
@@ -541,7 +645,11 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
                     <textarea
                       id="pqc-decrypt-payload-input"
                       value={decryptPayload}
-                      onChange={(e) => setDecryptPayload(e.target.value)}
+                      onChange={(e) => {
+                        clearDecryptedArtifacts();
+                        setDecryptError(null);
+                        setDecryptPayload(e.target.value);
+                      }}
                       placeholder={
                         t('locker_payload_placeholder') ||
                         'Paste here the Base64 encrypted payload (or load a .vault file)...'
@@ -559,7 +667,11 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
                       id="pqc-decrypt-enc-key-input"
                       type="text"
                       value={decryptEncKey}
-                      onChange={(e) => setDecryptEncKey(e.target.value)}
+                      onChange={(e) => {
+                        clearDecryptedArtifacts();
+                        setDecryptError(null);
+                        setDecryptEncKey(e.target.value);
+                      }}
                       placeholder={
                         t('locker_enc_key_placeholder') || 'Paste the encapsulated key (HEX string)...'
                       }
@@ -576,7 +688,11 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
                       id="pqc-decrypt-secret-key-input"
                       type="text"
                       value={decryptSecretKey}
-                      onChange={(e) => setDecryptSecretKey(e.target.value)}
+                      onChange={(e) => {
+                        clearDecryptedArtifacts();
+                        setDecryptError(null);
+                        setDecryptSecretKey(e.target.value);
+                      }}
                       placeholder={
                         t('locker_unlock_key_placeholder') || 'Paste the private unlock key (HEX)...'
                       }
@@ -608,7 +724,11 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
                         id="pqc-decrypt-password-input"
                         type={showDecryptPassword ? 'text' : 'password'}
                         value={decryptPassword}
-                        onChange={(e) => setDecryptPassword(e.target.value)}
+                        onChange={(e) => {
+                          clearDecryptedArtifacts();
+                          setDecryptError(null);
+                          setDecryptPassword(e.target.value);
+                        }}
                         placeholder={kdfUi.lockerDecryptPasswordPlaceholder}
                         className="w-full bg-black/60 border border-white/10 rounded-xl pl-3.5 pr-20 py-2.5 text-xs text-white font-mono placeholder:text-gray-600 focus:ring-2 focus:ring-emerald-400/40 outline-none transition-all shadow-inner"
                       />
@@ -827,55 +947,176 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
                 animate={{ opacity: 1, scale: 1 }}
                 className="quantum-card bg-gradient-to-br from-emerald-950/40 via-black/80 to-black/90 border-emerald-500/30 p-6 sm:p-8 space-y-6 rounded-3xl shadow-2xl"
               >
-                <div className="flex items-center justify-between pb-4 border-b border-white/10">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-white/10">
                   <div className="flex items-center gap-2.5">
                     <ShieldCheck className="w-5 h-5 text-emerald-400" />
                     <h3 className="text-white font-display font-black uppercase tracking-wider text-xs sm:text-sm">
-                      {t('locker_decrypted_data') || 'Decrypted Plaintext Result'}
+                      {decryptedResult.kind === 'file'
+                        ? kdfUi.lockerDecryptedFileLabel
+                        : t('locker_decrypted_data') || 'Decrypted Plaintext Result'}
                     </h3>
                   </div>
-                  <span className="px-3 py-1 bg-emerald-500/20 text-emerald-300 text-[10px] font-mono font-bold rounded-lg border border-emerald-500/40">
-                    {t('locker_integrity_100')}
-                  </span>
-                </div>
-
-                {/* Decrypted Content Box */}
-                <div className="space-y-2">
-                  <label className="text-[10px] font-mono text-gray-400 uppercase tracking-wider font-bold">
-                    {t('locker_orig_content')}
-                  </label>
-                  <div className="p-6 bg-black/80 border border-emerald-500/30 rounded-2xl min-h-48 max-h-80 overflow-y-auto shadow-inner">
-                    <p className="text-sm sm:text-base text-emerald-200 leading-relaxed break-words whitespace-pre-wrap font-sans font-medium">
-                      {decryptedResult}
-                    </p>
+                  <div className="flex items-center gap-2">
+                    {decryptedResult.kind === 'file' && decryptedResult.associatedText && (
+                      <span className="px-2.5 py-1 bg-cyan-500/15 text-cyan-300 text-[10px] font-mono font-bold rounded-lg border border-cyan-500/30">
+                        {kdfUi.lockerFileIncludedBadge}
+                      </span>
+                    )}
+                    <span className="px-3 py-1 bg-emerald-500/20 text-emerald-300 text-[10px] font-mono font-bold rounded-lg border border-emerald-500/40">
+                      {t('locker_integrity_100')}
+                    </span>
                   </div>
                 </div>
 
-                {/* Action Buttons */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                  <button
-                    onClick={() => copyText(decryptedResult, 'decrypted')}
-                    className="py-3.5 bg-white/10 hover:bg-white/15 text-white border border-white/10 text-xs font-bold uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    {copiedDecrypted ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-                    {copiedDecrypted ? t('locker_copied_short') : t('locker_copy_plaintext')}
-                  </button>
-                  <button
-                    onClick={() => {
-                      const blob = new Blob([decryptedResult], { type: 'text/plain;charset=utf-8' });
-                      const url = URL.createObjectURL(blob);
-                      const a = document.createElement('a');
-                      a.href = url;
-                      a.download = 'decrypted_message.txt';
-                      a.click();
-                      URL.revokeObjectURL(url);
-                    }}
-                    className="py-3.5 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 text-xs font-bold uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <Download className="w-4 h-4" />
-                    {t('locker_download_txt')}
-                  </button>
-                </div>
+                {decryptedResult.kind === 'file' ? (
+                  <>
+                    {/* File / Image Preview Container */}
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-gray-300">
+                        <span className="flex items-center gap-1.5 font-bold text-emerald-300 break-all">
+                          {decryptedResult.mimeType?.startsWith('image/') ? (
+                            <ImageIcon className="w-4 h-4 shrink-0" />
+                          ) : (
+                            <FileCheck2 className="w-4 h-4 shrink-0" />
+                          )}
+                          {decryptedResult.fileName || 'decrypted_file'}
+                        </span>
+                        <span className="text-[10px] text-gray-400">
+                          {decryptedResult.mimeType || 'application/octet-stream'} •{' '}
+                          {formatFileSize(decryptedResult.fileSize ?? decryptedResult.rawBytes.byteLength)}
+                        </span>
+                      </div>
+
+                      {decryptedResult.mimeType?.startsWith('image/') && decryptedObjectUrl ? (
+                        <div className="p-4 bg-black/80 border border-emerald-500/30 rounded-2xl flex items-center justify-center shadow-inner overflow-hidden">
+                          <img
+                            id="pqc-decrypted-image-preview"
+                            src={decryptedObjectUrl}
+                            alt={decryptedResult.fileName || 'Decrypted image'}
+                            className="max-h-80 w-auto max-w-full rounded-xl object-contain shadow-lg"
+                          />
+                        </div>
+                      ) : (
+                        <div className="p-6 bg-black/80 border border-emerald-500/30 rounded-2xl flex flex-col items-center justify-center gap-2 text-center shadow-inner">
+                          <FileCheck2 className="w-10 h-10 text-emerald-400" />
+                          <p className="text-sm font-mono font-bold text-white break-all">
+                            {decryptedResult.fileName || 'decrypted_file'}
+                          </p>
+                          <p className="text-xs font-mono text-gray-400">
+                            {decryptedResult.mimeType || 'application/octet-stream'} •{' '}
+                            {formatFileSize(decryptedResult.fileSize ?? decryptedResult.rawBytes.byteLength)}
+                          </p>
+                        </div>
+                      )}
+
+                      {decryptedObjectUrl && (
+                        <a
+                          id="pqc-download-original-file-btn"
+                          href={decryptedObjectUrl}
+                          download={decryptedResult.fileName || 'decrypted_file'}
+                          className="w-full py-3.5 px-4 bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-black uppercase tracking-wider rounded-xl transition-all flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(16,185,129,0.25)] cursor-pointer"
+                        >
+                          <Download className="w-4 h-4" />
+                          <span>
+                            {decryptedResult.mimeType?.startsWith('image/')
+                              ? kdfUi.lockerDownloadOriginalImage
+                              : kdfUi.lockerDownloadOriginalFile}
+                          </span>
+                        </a>
+                      )}
+                    </div>
+
+                    {/* Associated Word / Text if present */}
+                    {decryptedResult.associatedText && (
+                      <div className="space-y-3 pt-2 border-t border-white/10">
+                        <label className="text-[10px] font-mono text-cyan-300 uppercase tracking-wider font-bold block">
+                          {kdfUi.lockerDecryptedAssociatedTextLabel}
+                        </label>
+                        <div className="p-4 bg-black/80 border border-cyan-500/30 rounded-2xl max-h-48 overflow-y-auto shadow-inner">
+                          <p className="text-sm sm:text-base text-emerald-200 leading-relaxed break-words whitespace-pre-wrap font-sans font-medium">
+                            {decryptedResult.associatedText}
+                          </p>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <button
+                            onClick={() => copyText(decryptedResult.associatedText || '', 'decrypted')}
+                            className="py-3 bg-white/10 hover:bg-white/15 text-white border border-white/10 text-xs font-bold uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
+                          >
+                            {copiedDecrypted ? (
+                              <Check className="w-4 h-4 text-emerald-400" />
+                            ) : (
+                              <Copy className="w-4 h-4" />
+                            )}
+                            {copiedDecrypted ? t('locker_copied_short') : t('locker_copy_plaintext')}
+                          </button>
+                          <button
+                            onClick={() => {
+                              const blob = new Blob([decryptedResult.associatedText || ''], {
+                                type: 'text/plain;charset=utf-8',
+                              });
+                              const url = URL.createObjectURL(blob);
+                              const a = document.createElement('a');
+                              a.href = url;
+                              a.download = 'associated_text.txt';
+                              a.click();
+                              URL.revokeObjectURL(url);
+                            }}
+                            className="py-3 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 text-xs font-bold uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
+                          >
+                            <Download className="w-4 h-4" />
+                            {t('locker_download_txt')}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {/* Decrypted Plaintext Content Box */}
+                    <div className="space-y-2">
+                      <label className="text-[10px] font-mono text-gray-400 uppercase tracking-wider font-bold">
+                        {t('locker_orig_content')}
+                      </label>
+                      <div className="p-6 bg-black/80 border border-emerald-500/30 rounded-2xl min-h-48 max-h-80 overflow-y-auto shadow-inner">
+                        <p className="text-sm sm:text-base text-emerald-200 leading-relaxed break-words whitespace-pre-wrap font-sans font-medium">
+                          {decryptedResult.plaintext}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Action Buttons */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                      <button
+                        onClick={() => copyText(decryptedResult.plaintext, 'decrypted')}
+                        className="py-3.5 bg-white/10 hover:bg-white/15 text-white border border-white/10 text-xs font-bold uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        {copiedDecrypted ? (
+                          <Check className="w-4 h-4 text-emerald-400" />
+                        ) : (
+                          <Copy className="w-4 h-4" />
+                        )}
+                        {copiedDecrypted ? t('locker_copied_short') : t('locker_copy_plaintext')}
+                      </button>
+                      <button
+                        onClick={() => {
+                          const blob = new Blob([decryptedResult.plaintext], {
+                            type: 'text/plain;charset=utf-8',
+                          });
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement('a');
+                          a.href = url;
+                          a.download = 'decrypted_message.txt';
+                          a.click();
+                          URL.revokeObjectURL(url);
+                        }}
+                        className="py-3.5 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 text-xs font-bold uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        <Download className="w-4 h-4" />
+                        {t('locker_download_txt')}
+                      </button>
+                    </div>
+                  </>
+                )}
 
                 {/* Footer status */}
                 <div className="flex items-center justify-center gap-4 text-[10px] font-mono text-gray-400 pt-2">
