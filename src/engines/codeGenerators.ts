@@ -372,7 +372,7 @@ function generaCodiceCFD(csv1: string): string {
 import numpy as np
 from scipy.integrate import solve_ivp
 parametri = ${JSON.stringify(parametri, null, 2)}
-Cp = 1.5; Q_comb = 120000; T_in = 300
+Cp = 15.0; Q_comb = 12000; T_in = 300
 def energia(t, y, portata, T_in):
     T = y[0]
     dTdt = (portata * (T_in - T) + Q_comb) / Cp
@@ -395,6 +395,7 @@ function generaLSTMCodice(csv1: string): string {
 # MOTORE LSTM - PREVISIONE SERIE STORICHE
 # =====================================================================
 import numpy as np
+np.random.seed(42)
 serie = ${JSON.stringify(serie, null, 2)}
 finestra = 5; hidden_size = 10
 class SimpleLSTM:
@@ -872,7 +873,16 @@ print("=" * 70)`;
 
 function generaAlphaFoldCodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const proteine = risorse.map((r) => ({ id: r.id, sequenza: `MKTAYIAKQRQISFVKSHFSRQ-${r.peso.toFixed(2)}` }));
+  const AA = 'ACDEFGHIKLMNPQRSTVWY';
+  const proteine = risorse.map((r) => {
+    const base = 'MKTAYIAKQRQISFVKSHFSRQ';
+    const extraLen = Math.max(5, Math.round(r.peso * 30));
+    let extra = '';
+    for (let k = 0; k < extraLen; k++) {
+      extra += AA[Math.floor(seededRandom(`${r.id}_aa_${k}`) * AA.length)];
+    }
+    return { id: r.id, sequenza: base + extra };
+  });
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE ALPHAFOLD - PREDIZIONE STRUTTURA PROTEINE (SEMPLIFICATO)
@@ -896,12 +906,18 @@ print("=" * 70)`;
 
 function generaVAECodice(csv1: string): string {
   const { risorse } = parseCsv1Deterministic(csv1);
-  const molecole = risorse.map((r) => ({ id: r.id, smiles: `C${r.peso.toFixed(2)}H${(r.peso * 10).toFixed(0)}` }));
+  const molecole = risorse.map((r) => {
+    const c = Math.max(1, Math.round(r.peso * 10));
+    const h = Math.max(2, Math.round(r.peso * 20));
+    const o = Math.max(0, Math.round(r.peso * 5));
+    return { id: r.id, smiles: `C${c}H${h}O${o}` };
+  });
   return `#!/usr/bin/env python3
 # =====================================================================
 # MOTORE VAE - GENERAZIONE MOLECOLE (SEMPLIFICATO)
 # =====================================================================
 import numpy as np
+np.random.seed(42)
 molecole = ${JSON.stringify(molecole, null, 2)}
 # Simulazione di un VAE (semplificato)
 def genera_molecola(z):
@@ -1615,13 +1631,13 @@ export const generateQiskitPythonCode = (
   if (codeUpper.includes('ANTIBIOTICS')) return wrapQ(generaAntibioticiCodice(csv1, csv2, vincolo));
   if (codeUpper.includes('SINGLECELL') || codeUpper.includes('scRNA')) return wrapQ(generaScRNACodice(csv1, csv2, vincolo));
   if (codeUpper.includes('BASEL') || codeUpper.includes('SOLVENCY')) return wrapQ(generaBaselIVCodice(csv1));
-  if (codeUpper.includes('QAE') || codeUpper.includes('MONTECARLO')) return wrapQ(generaMonteCarloCodice(csv1));
   if (codeUpper.includes('ANGLEOPT') || codeUpper.includes('VOLATILITY')) return wrapQ(generaArbitraggioVolatilitaCodice(csv1));
   if (codeUpper.includes('MARKETTIMING')) return wrapQ(generaMarketTimingCodice(csv1));
   if (codeUpper.includes('FOREXHEDGING')) return wrapQ(generaHedgingFXCode(csv1));
   if (codeUpper.includes('FOREXARBITRAGE')) return wrapQ(generaArbitraggioFXCode(csv1));
   if (codeUpper.includes('PRICING')) return wrapQ(generaPricingDerivatiCodice(csv1));
   if (codeUpper.includes('VAR') || codeUpper.includes('VALUEATRISK')) return wrapQ(generaVaRCodice(csv1));
+  if (codeUpper.includes('QAE') || codeUpper.includes('MONTECARLO')) return wrapQ(generaMonteCarloCodice(csv1));
   if (codeUpper.includes('AML')) return wrapQ(generaAMLCodice(csv1));
   if (codeUpper.includes('CVA')) return wrapQ(generaCVACodice(csv1));
   if (codeUpper.includes('QML') || codeUpper.includes('CLUSTERING')) return wrapQ(generaClusteringCodice(csv1));

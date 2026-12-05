@@ -421,7 +421,7 @@ const SECTOR_DATA: Record<string, { icon: string; scenarios: SectorScenario[] }>
   "Produzione e Manifattura": {
     icon: "⚙️",
     scenarios: [
-      { id: "man-q-1", name: "Job-Shop Scheduling Problem su Macchine CNC Multitasking", type: "quantum", modelCode: "Qiskit_JobShop", focus: "Schedulazione", description: "Sequenziamento lavorazioni per minimizzare il makespan complessivo" },
+      { id: "man-q-1", name: "Job-Shop Scheduling Problem su Macchine CNC Multitasking", type: "classical", modelCode: "Python_HPC_JobShop", focus: "Schedulazione", description: "Sequenziamento lavorazioni per minimizzare il makespan complessivo" },
       { id: "man-q-2", name: "Ottimizzazione del Taglio Lamiere e Vetro (Cutting Stock Problem)", type: "quantum", modelCode: "Qiskit_CuttingStock", focus: "Ottimizzazione Taglio", description: "Riduzione scarti lineari e 2D su lotti di produzione pesante" },
       { id: "man-q-3", name: "Bilanciamento Linea di Assemblaggio con Vincoli Ergonomici", type: "quantum", modelCode: "Qiskit_Assembly", focus: "Bilanciamento Linea", description: "Distribuzione carichi operatore e tempi ciclo stazioni" },
       { id: "man-q-4", name: "Pianificazione Manutenzione Impianti Industriali ad Alta Complessità", type: "quantum", modelCode: "Qiskit_MaintOpt", focus: "Manutenzione", description: "Sincronizzazione fermo macchine per ridurre impatto sui deliverable" },

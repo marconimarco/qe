@@ -693,12 +693,12 @@ export function executeClassicalCalculation(params: {
 
   // 14. OPF / GRIDOPF
   if (codeUpper.includes('OPF') || codeUpper.includes('GRIDOPF')) {
-    const targetDemand = Math.round(5000 * Math.sqrt(Math.max(0.3, horizonRatio)));
+    const targetDemand = 5000;
     const units = risorse.map((r, i) => ({
       id: r.id,
       nome: r.nome || r.id,
       cost: Math.max(1, r.peso * 100),
-      cap: Math.max(100, r.peso * 1000 * Math.max(0.5, horizonRatio)),
+      cap: Math.max(100, r.peso * 1000),
       idx: i,
     }));
     const sortedByCost = [...units].sort((a, b) => a.cost - b.cost);
