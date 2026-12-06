@@ -179,14 +179,14 @@ export default function HelpModal({
       title: t('help_t3_title'),
       tag: 'AI GENERATOR',
       description: t('help_t3_desc'),
-      quickAction: 'quantum_code'
+      quickAction: 'send_to_ibm'
     },
     {
       icon: Database,
       title: t('help_t4_title'),
       tag: 'CSV & DATA',
       description: t('help_t4_desc'),
-      quickAction: 'quantumbi'
+      quickAction: 'agent_ai'
     }
   ];
 

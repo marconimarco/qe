@@ -389,6 +389,25 @@ function AppContent({
         onClose={() => setIsHelpModalOpen(false)}
         currentUser={currentUser}
         onNavigateToSection={(sectionId) => {
+          if (sectionId === 'agent_ai') {
+            if (!isIconAllowedForUser(currentUser, 'agent_ai')) {
+              handleAccessDenied('agent_ai', t('s_agent_ai_name'));
+              return;
+            }
+            setIsTestPageOpen(true);
+            return;
+          }
+          if (sectionId === 'pqc_group') {
+            if (!isIconAllowedForUser(currentUser, 'pqc_group')) {
+              handleAccessDenied('pqc_group', t('s_pqc_group_name'));
+              return;
+            }
+            setSelectedSectorId(null);
+            setIsIbmInterfaceOpen(false);
+            setIsTestPageOpen(false);
+            setReturnToSubMenu('pqc_group');
+            return;
+          }
           handleSelectSector(sectionId as SectorId);
         }}
       />

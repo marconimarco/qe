@@ -2,6 +2,19 @@ import { parseCsv1Deterministic, parseCsv2MatrixDeterministic, parseHorizonDays 
 import { getClassicalLocalePack } from '../lib/classicalExecutionTranslations';
 import { getClassicalHumanPack } from '../lib/classicalHumanGuideTranslations';
 
+// Generatore pseudo-casuale deterministico (seed-based)
+function seededRandom(seed: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  h = Math.imul(h ^ (h >>> 15), 2246822507);
+  h = Math.imul(h ^ (h >>> 13), 3266489909);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
 export interface ClassicalRowResult {
   id: string;
   label: string;
@@ -308,14 +321,17 @@ export function executeClassicalCalculation(params: {
     };
   }
 
-  // 5. BACKTEST
+   // 5. BACKTEST
   if (codeUpper.includes('BACKTEST')) {
     const barCount = Math.max(15, Math.min(365, horizonDays));
     let bestId = risorse[0].id;
     let bestCap = -1;
     let sumCap = 0;
-    const rows: ClassicalRowResult[] = risorse.map((r) => {
-      const valori = Array.from({ length: barCount }, (_, t) => Math.sin(t * 0.1) * r.peso);
+    const rows: ClassicalRowResult[] = risorse.map((r, idx) => {
+      const valori = Array.from({ length: barCount }, (_, t) => {
+        const noise = (seededRandom(`${r.id}_bt_${t}`) - 0.5) * 0.2;
+        return Math.sin(t * 0.1 + idx) * r.peso + noise;
+      });
       let capitale = 1000;
       let posizione = 0;
       for (let i = 1; i < valori.length; i++) {

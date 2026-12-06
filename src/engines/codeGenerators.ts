@@ -972,7 +972,7 @@ function generaBacktestingCodice(csv1: string): string {
 import numpy as np
 serie = ${JSON.stringify(serie, null, 2)}
 # Simulazione di una strategia di trading
-def backtest(valori, soglia=0.5):
+def backtest(valori, soglia=0.05):
     capitale = 1000
     posizione = 0
     for i in range(1, len(valori)):
@@ -1631,8 +1631,8 @@ export const generateQiskitPythonCode = (
   if (codeUpper.includes('ANTIBIOTICS')) return wrapQ(generaAntibioticiCodice(csv1, csv2, vincolo));
   if (codeUpper.includes('SINGLECELL') || codeUpper.includes('scRNA')) return wrapQ(generaScRNACodice(csv1, csv2, vincolo));
   if (codeUpper.includes('BASEL') || codeUpper.includes('SOLVENCY')) return wrapQ(generaBaselIVCodice(csv1));
-  if (codeUpper.includes('ANGLEOPT') || codeUpper.includes('VOLATILITY')) return wrapQ(generaArbitraggioVolatilitaCodice(csv1));
   if (codeUpper.includes('MARKETTIMING')) return wrapQ(generaMarketTimingCodice(csv1));
+  if (codeUpper.includes('ANGLEOPT') || codeUpper.includes('VOLATILITY')) return wrapQ(generaArbitraggioVolatilitaCodice(csv1));
   if (codeUpper.includes('FOREXHEDGING')) return wrapQ(generaHedgingFXCode(csv1));
   if (codeUpper.includes('FOREXARBITRAGE')) return wrapQ(generaArbitraggioFXCode(csv1));
   if (codeUpper.includes('PRICING')) return wrapQ(generaPricingDerivatiCodice(csv1));
@@ -1748,8 +1748,8 @@ export const generateClassicalHpcPythonCode = (
   if (codeUpper.includes('MOLECULARDYNAMICS') || codeUpper.includes('CUDA')) return wrapC(generaDinamicaMolecolareCodice(csv1));
   
   if (codeUpper.includes('BASEL') || codeUpper.includes('SOLVENCY')) return wrapC(generaBaselIVCodice(csv1));
-  if (codeUpper.includes('ANGLEOPT') || codeUpper.includes('VOLATILITY')) return wrapC(generaArbitraggioVolatilitaCodice(csv1));
   if (codeUpper.includes('MARKETTIMING')) return wrapC(generaMarketTimingCodice(csv1));
+  if (codeUpper.includes('ANGLEOPT') || codeUpper.includes('VOLATILITY')) return wrapC(generaArbitraggioVolatilitaCodice(csv1));
   if (codeUpper.includes('FOREXHEDGING')) return wrapC(generaHedgingFXCode(csv1));
   if (codeUpper.includes('FOREXARBITRAGE')) return wrapC(generaArbitraggioFXCode(csv1));
   if (codeUpper.includes('QAE') || codeUpper.includes('MONTECARLO')) return wrapC(generaMonteCarloCodice(csv1));
