@@ -495,8 +495,8 @@ function AppContent({
                   username: currentUser.username,
                   userRole: currentUser.role,
                   type: 'view_page',
-                  actionName: 'Apertura Disclaimer Legale',
-                  viewDetail: 'Consultazione disclaimer di responsabilità e conformità quantistica (88 Articoli)',
+                  actionName: 'Apertura Note Legali (Disclaimer, EULA, NDA)',
+                  viewDetail: 'Consultazione documentazione legale: General Disclaimer (88 Articoli), EULA e NDA',
                   targetId: 'disclaimer_modal',
                   allowedIconsSnapshot: currentUser.allowedIcons,
                   allowedCategoriesSnapshot: currentUser.allowedAgentAiCategories
@@ -504,7 +504,7 @@ function AppContent({
                 setIsDisclaimerModalOpen(true);
               }}
               className="flex items-center gap-1 px-2 sm:px-3 py-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 text-[10px] sm:text-xs font-mono transition-all cursor-pointer shadow-[0_0_10px_rgba(245,158,11,0.15)] min-h-[32px] sm:min-h-[36px]"
-              title="Visualizza e modifica il General Disclaimer (88 Articoli)"
+              title="Visualizza e modifica Note Legali (General Disclaimer 88 Articoli, EULA e NDA)"
             >
               <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               <span className="font-bold hidden sm:inline">{t('disclaimer')}</span>

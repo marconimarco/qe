@@ -166,8 +166,22 @@ export function getDemoCsvBySector(
     sLow.includes('picco');
 
   const csv1Lines = [
-    'id_risorsa,nome_risorsa,priorita_peso,costo_unitario,quantita_disponibile,categoria_rischio',
-  ];
+  '# =====================================================================',
+  '# FILE 1 - ANAGRAFICA RISORSE (DEMO)',
+  '# =====================================================================',
+  '# ISTRUZIONI:',
+  '# - id_risorsa: identificativo univoco (es. asset_01)',
+  '# - nome_risorsa: nome descrittivo',
+  '# - priorita_peso: valore numerico tra 0 e 100.',
+  '#     * Valori 0-1 = frazioni (es. 0.45)',
+  '#     * Valori 1-100 = percentuali (es. 45 = 45%)',
+  '#     * Valori >100 = ERRORE (bloccante)',
+  '# - costo_unitario: numero puro (NO simboli €, $)',
+  '# - quantita_disponibile: numero intero',
+  '# - categoria_rischio: etichetta libera',
+  '# =====================================================================',
+  'id_risorsa,nome_risorsa,priorita_peso,costo_unitario,quantita_disponibile,categoria_rischio',
+  ]; 
   for (const r of rows) {
     const peso = isAgg ? r.pesoAgg : r.pesoPrud;
     csv1Lines.push(
@@ -186,6 +200,7 @@ export function getDemoCsvBySector(
     ? []
     : isSoftOnly
     ? [
+         // coppie adiacenti (catena)
         [0, 1, 0.42],
         [1, 2, 0.35],
         [2, 3, 0.48],
@@ -193,15 +208,21 @@ export function getDemoCsvBySector(
         [4, 5, 0.44],
         [5, 6, 0.29],
         [6, 7, 0.38],
+        // coppie a distanza (rete più ricca)
+        [0, 3, 0.40],
+        [1, 5, 0.33],
+        [2, 6, 0.45],
+        [0, 7, 0.37],
+        [3, 7, 0.41],
       ]
     : [
-        [0, 1, 0.78],
-        [0, 4, 0.65],
-        [1, 3, 0.71],
-        [2, 7, 0.64],
-        [3, 5, 0.42],
-        [4, 6, 0.69],
-        [5, 6, 0.36],
+        [0, 1, 0.78],  // 🔴 critico (1)
+        [0, 4, 0.45],  // 🟢 morbido (era 0.65)
+        [1, 3, 0.71],  // 🔴 critico (2)
+        [2, 7, 0.48],  // 🟢 morbido (era 0.64)
+        [3, 5, 0.42],  // 🟢 morbido (invariato)
+        [4, 6, 0.69],  // 🔴 critico (3)
+        [5, 6, 0.36],  // 🟢 morbido (invariato)
       ];
 
   const n = rows.length;
@@ -214,7 +235,21 @@ export function getDemoCsvBySector(
   }
 
   const header2 = ['id_risorsa', ...rows.map(r => r.id)].join(',');
-  const csv2Lines = [header2];
+  const csv2Lines = [
+    '# =====================================================================',
+    '# FILE 2 - MATRICE CONNESSIONI (DEMO)',
+    '# =====================================================================',
+    '# ISTRUZIONI:',
+    '# - La prima colonna è id_risorsa (deve corrispondere al File 1)',
+    '# - Le altre colonne sono gli ID delle risorse (devono corrispondere al File 1)',
+    '# - I valori sono tra 0.00 e 1.00:',
+    '#     0.00 = nessuna connessione (risorse indipendenti)',
+    '#     0.50 = legame morbido (connessione debole)',
+    '#     1.00 = blocco rigido (connessione forte)',
+    '# - La matrice deve essere simmetrica (mat[i][j] = mat[j][i])',
+    '# =====================================================================',
+    header2,
+  ];
   for (let i = 0; i < n; i++) {
     csv2Lines.push([rows[i].id, ...mat[i].map(v => v.toFixed(2))].join(','));
   }

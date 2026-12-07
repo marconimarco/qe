@@ -4,7 +4,7 @@ import {
 } from 'lucide-react';
 import { CurrentUserSession, acceptAgreementsForUser } from '../services/authService';
 import PrivacyPolicyModal from './PrivacyPolicyModal';
-import DisclaimerModal from './DisclaimerModal';
+import DisclaimerModal, { LegalDocumentTab } from './DisclaimerModal';
 import { useTranslation } from '../lib/TranslationContext';
 
 interface FirstLoginAgreementModalProps {
@@ -282,6 +282,7 @@ export default function FirstLoginAgreementModal({
   const [acceptedNdaEula, setAcceptedNdaEula] = useState(false);
   const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
   const [isDisclaimerOpen, setIsDisclaimerOpen] = useState(false);
+  const [disclaimerInitialTab, setDisclaimerInitialTab] = useState<LegalDocumentTab>('disclaimer');
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -407,7 +408,10 @@ export default function FirstLoginAgreementModal({
                   <button
                     type="button"
                     id="view-disclaimer-first-login-btn"
-                    onClick={() => setIsDisclaimerOpen(true)}
+                    onClick={() => {
+                      setDisclaimerInitialTab('disclaimer');
+                      setIsDisclaimerOpen(true);
+                    }}
                     className="px-2 py-1.5 sm:px-2.5 bg-white/5 hover:bg-amber-500/20 text-amber-300 border border-white/10 hover:border-amber-500/40 rounded-lg sm:rounded-xl text-[10px] font-mono flex items-center gap-1 shrink-0 transition-all cursor-pointer"
                   >
                     <Eye className="w-3 h-3" />
@@ -449,15 +453,32 @@ export default function FirstLoginAgreementModal({
                     </div>
                   </label>
 
-                  <button
-                    type="button"
-                    id="view-nda-eula-first-login-btn"
-                    onClick={() => setIsDisclaimerOpen(true)}
-                    className="px-2 py-1.5 sm:px-2.5 bg-white/5 hover:bg-emerald-500/20 text-emerald-300 border border-white/10 hover:border-emerald-500/40 rounded-lg sm:rounded-xl text-[10px] font-mono flex items-center gap-1 shrink-0 transition-all cursor-pointer"
-                  >
-                    <Eye className="w-3 h-3" />
-                    <span>{copy.readBtn}</span>
-                  </button>
+                  <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      id="view-nda-eula-first-login-btn"
+                      onClick={() => {
+                        setDisclaimerInitialTab('eula');
+                        setIsDisclaimerOpen(true);
+                      }}
+                      className="px-2 py-1.5 sm:px-2.5 bg-white/5 hover:bg-cyan-500/20 text-cyan-300 border border-white/10 hover:border-cyan-500/40 rounded-lg sm:rounded-xl text-[10px] font-mono flex items-center gap-1 shrink-0 transition-all cursor-pointer"
+                    >
+                      <Eye className="w-3 h-3" />
+                      <span>EULA</span>
+                    </button>
+                    <button
+                      type="button"
+                      id="view-nda-first-login-btn"
+                      onClick={() => {
+                        setDisclaimerInitialTab('nda');
+                        setIsDisclaimerOpen(true);
+                      }}
+                      className="px-2 py-1.5 sm:px-2.5 bg-white/5 hover:bg-emerald-500/20 text-emerald-300 border border-white/10 hover:border-emerald-500/40 rounded-lg sm:rounded-xl text-[10px] font-mono flex items-center gap-1 shrink-0 transition-all cursor-pointer"
+                    >
+                      <Eye className="w-3 h-3" />
+                      <span>NDA</span>
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -550,6 +571,7 @@ export default function FirstLoginAgreementModal({
         isOpen={isDisclaimerOpen}
         onClose={() => setIsDisclaimerOpen(false)}
         canEdit={currentUser.role === 'admin'}
+        initialTab={disclaimerInitialTab}
       />
 
       <PrivacyPolicyModal

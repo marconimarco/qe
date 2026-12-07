@@ -1,5 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { X, AlertTriangle, Edit3, Eye, Save, RotateCcw, Copy, Check, Download, FileText, ShieldAlert } from 'lucide-react';
+import { X, AlertTriangle, Edit3, Eye, Save, RotateCcw, Copy, Check, Download, FileText, ShieldCheck, Lock } from 'lucide-react';
+import { useTranslation } from '../lib/TranslationContext';
+
+export type LegalDocumentTab = 'disclaimer' | 'eula' | 'nda';
 
 export const DEFAULT_DISCLAIMER_TEXT = `===========================================================================
 ====
@@ -426,21 +429,267 @@ contract. The User declares to have reviewed, understood, and specifically appro
 and the choice of law and forum determined by the Provider's registered office for any action
 initiated from any part of the planet.`;
 
+export const DEFAULT_EULA_TEXT = `===========================================================================
+====
+END-USER LICENSE AGREEMENT (EULA)
+B2B SOFTWARE & QUANTUM RUNTIME LICENSE FOR "SPARK QUANTUM ENGINE"
+===========================================================================
+====
+PREAMBLE AND INTEGRATION
+This End-User License Agreement ("EULA") forms an integral and binding part of the legal framework
+governing "SPARK QUANTUM ENGINE" alongside the General Disclaimer (88 Articles), the Non-Disclosure
+Agreement (NDA), and the Privacy Policy. Capitalized terms retain the definitions assigned in Art. 1–3
+of the General Disclaimer.
+
+Art. 1 - Grant of License and Scope (Art. 40 Disclaimer)
+Subject to full compliance with this EULA, the NDA, and the 88 Articles of the General Disclaimer,
+the Provider grants the Tenant and its authorized sub-users a limited, non-exclusive, revocable,
+non-transferable, and non-sublicensable B2B license to access and execute the "SPARK QUANTUM ENGINE"
+web application, Progressive Web App (PWA) client, Quantum Mitigation module, PQC Locker / Key-Gen /
+E2EE Chat tools, Agent AI scenarios, and IBM Qiskit Runtime interface strictly for internal business,
+research, and industrial evaluation purposes.
+
+Art. 2 - Local Installation (PWA), Activation, and Administrative Revocation
+Where authorized by the Tenant Administrator ("allowLocalApp" and time-limited license token
+controls), the User may install the platform locally as a Progressive Web App (PWA). The Provider and
+Tenant Administrator retain the unconditional technical and legal right to suspend, expire, lock, or
+revoke local or cloud application access at any time (immediately disabling execution upon license
+expiration, revocation, or breach) without prior notice or indemnity.
+
+Art. 3 - License Duration, Authorized Seats, and Account Sharing Ban (Art. 8 & 47 Disclaimer)
+The license remains effective exclusively for the authorized duration configured in the User's
+license profile or subscription cycle. Pursuant to Art. 8 and Art. 47 of the General Disclaimer, the
+User shall not share credentials, rotate seats among unauthorized personnel, rent, lease, lend,
+assign, or sub-license access to any third party, affiliate, or external organization.
+
+Art. 4 - Intellectual Property Protection, Anti-Reverse Engineering, and Forensic Audit Marking
+All source code, QASM templates, classical and variational optimization engines, ML-KEM-768 PQC
+implementations, UI/UX layouts, and industrial datasets remain the exclusive intellectual property
+of the Provider (Art. 31–33 Disclaimer). Pursuant to Art. 32 and Art. 34 of the General Disclaimer
+and Section 3 of the Privacy Policy, the User is strictly prohibited from:
+a) Decompiling, disassembling, reverse engineering, or attempting to derive source code or
+   cryptographic/mitigation parameters from client bundles, network traffic, or APIs;
+b) Executing prompt injection, circuit manipulation, or automated scraping/extraction (Art. 61);
+c) Tampering with license-lock mechanisms, local storage integrity checks, or forensic audit logs.
+The Provider reserves the right to monitor usage volumes and apply forensic audit marking to detect
+unauthorized extraction or IP infringement.
+
+Art. 5 - Prohibition on Training Competing Models and Commercial Reselling (Art. 36 & 68 Disclaimer)
+The User shall not use generated OpenQASM circuits, classical/quantum benchmark results, CSV
+taxonomies, or reports to train, fine-tune, benchmark, or validate competing AI models, quantum
+simulators, or commercial SaaS platforms (Art. 36), nor resell raw outputs misrepresented as
+independent human consulting deliverables (Art. 68).
+
+Art. 6 - Security Compliance, Human Validation, and Operational Limits (Art. 15–16 & 62–65 Disclaimer)
+Use of the licensed software is strictly conditioned upon:
+a) Mandatory expert human-in-the-loop review before any industrial adoption (Art. 15–16);
+b) Strict adherence to QPU/qubit execution caps and fair-use limits (Art. 62–63);
+c) Absolute prohibition of use in military/weapons development or life-critical systems (Art. 64–65);
+d) Forensic tracking compliance for multi-tenant security verification (Privacy Policy Section 3).
+
+Art. 7 - Trial & Experimental Evaluation Clause
+During evaluation or Trial phases, the licensed software is provided strictly "AS IS" without warranty
+of uninterrupted uptime or defect-free computation (Art. 11–14). Experimental outputs must never be
+relied upon for mission-critical production without independent verification.
+
+Art. 8 - Termination and Post-Termination Obligations
+This EULA terminates automatically upon expiration of the authorized license period, revocation by
+the Administrator, or breach of any clause herein (Art. 74–76). Upon termination, the User must
+immediately cease all use of the platform, uninstall any local PWA instance, purge cached execution
+artifacts not independently owned, and deactivate any linked IBM Quantum or PQC session tokens.
+
+Art. 9 - Limitation of Liability, Governing Law, and Prevalent Language
+All liability exclusions, the €100 aggregate liability cap (Art. 22), the 6-month limitation period
+(Art. 30), governing law and exclusive jurisdiction (Art. 81–82), and Italian language prevalence
+(Art. 77) set forth in the General Disclaimer are incorporated herein by full reference.`;
+
+export const DEFAULT_NDA_TEXT = `===========================================================================
+====
+NON-DISCLOSURE AGREEMENT (NDA)
+MUTUAL & PLATFORM CONFIDENTIALITY AGREEMENT FOR "SPARK QUANTUM ENGINE"
+===========================================================================
+====
+PREAMBLE AND PURPOSE
+This Non-Disclosure Agreement ("NDA") governs the protection of Confidential Information,
+proprietary algorithms, cryptographic parameters, and enterprise datasets disclosed or processed in
+connection with the "SPARK QUANTUM ENGINE" platform, supplementing the General Disclaimer (88 Articles),
+the EULA, and the Privacy Policy.
+
+Art. 1 - Definition of Confidential Information
+"Confidential Information" includes any non-public technical, scientific, financial, commercial, or
+security information disclosed in written, electronic, source, circuit, or visual form, including:
+a) Provider Confidential Information: platform architecture, mitigation logic, latency-reduction
+   methods, simulator calibrations, OpenQASM generator templates, scenario taxonomies, UI flows,
+   security controls, and PQC cryptographic orchestration logic (Art. 31–33 Disclaimer);
+b) Tenant / User Confidential Information: uploaded CSV datasets, industrial optimization inputs,
+   PQC Locker encrypted files/keys, and private corporate metrics processed during authorized sessions.
+
+Art. 2 - Exclusions from Confidential Information
+Confidential Information does not include information that the receiving party proves:
+a) Was publicly available at the time of disclosure without breach of this NDA;
+b) Becomes publicly known after disclosure through no wrongful act of the receiving party;
+c) Was lawfully in the receiving party's possession prior to disclosure without confidentiality
+   restriction, or was independently developed without reference to Confidential Information.
+
+Art. 3 - Non-Disclosure, Restricted Use, and Forensic Protection Obligations
+The User and Tenant undertake to:
+a) Keep all Provider Confidential Information strictly secret using at least the same degree of care
+   applied to their own highly sensitive trade secrets, and never less than reasonable care;
+b) Never disclose, publish, benchmark publicly, screenshot for public distribution, or transfer any
+   internal algorithms, system prompts, API schemas, or undocumented platform behaviors to third
+   parties without the Provider's prior written authorization;
+c) Refrain from proxy-sniffing, traffic harvesting, or extracting proprietary logic via automated
+   tools or prompt manipulation (Art. 32, 34, 61 Disclaimer; Privacy Policy Section 3).
+
+Art. 4 - User-Submitted Third-Party Secrets and Prohibited Sensitive Data (Art. 38 & 55 Disclaimer)
+Pursuant to Art. 38 and Art. 55 of the General Disclaimer, the User warrants that they possess all
+necessary rights and authorizations for any CSV dataset, file, or parameter uploaded to the platform,
+and assumes sole liability for any breach of third-party NDAs or insertion of regulated personal,
+biometric, health, or judicial data.
+
+Art. 5 - Survival Period (3 Years Post-Termination) and Volatile Protection Protocol (Automatic Flush)
+Pursuant to Section 6 of the Privacy Policy:
+a) Confidentiality obligations under this NDA shall survive termination or expiration of the User's
+   account or license for a period of 3 (three) years following the termination of the relationship;
+b) Asymmetric keys and cryptographic parameters generated via the NIST Key Generator are governed by
+   the Automatic Flush protocol and wiped from volatile backend memory (RAM) immediately after loop
+   completion, while OpenQASM circuit audit logs remain protected under strict access controls;
+c) Post-termination erasure of corporate and workspace data follows Art. 60 of the Disclaimer,
+   without prejudice to the indefinite retention of legal acceptance audit logs (Art. 57 Disclaimer).
+
+Art. 6 - PQC Cryptography and Key Custody Obligations
+When utilizing Post-Quantum Cryptography features (ML-KEM-768 Locker, Key-Gen, or E2EE Chat), the
+User bears exclusive custody responsibility for private keys, encapsulated hex keys, and unlock
+passphrases (Art. 9 & 49 Disclaimer). The Provider cannot recover lost unlock keys or decrypt
+client-side sealed payloads.
+
+Art. 7 - Compelled Legal Disclosure
+If a party is legally compelled by a competent court or governmental authority to disclose
+Confidential Information, it shall (where legally permitted) provide prompt written notice to the
+other party prior to disclosure and limit disclosure strictly to the minimum legally required.
+
+Art. 8 - Vulnerability Confidentiality (Art. 67 Disclaimer)
+Any security vulnerability, anomaly, or cryptographic edge case observed by the User constitutes
+Provider Confidential Information and must be reported exclusively and confidentially to the Provider
+without public disclosure or exploitation.
+
+Art. 9 - Remedies, Governing Law, and Prevalent Text
+Any breach of this NDA entitles the injured party to seek immediate injunctive relief and account
+suspension (Art. 75 Disclaimer) in addition to applicable contractual remedies. Governing law,
+exclusive forum selection (Art. 81–82), and Italian language prevalence (Art. 77) of the General
+Disclaimer apply in full.`;
+
 interface DisclaimerModalProps {
   isOpen: boolean;
   onClose: () => void;
   canEdit?: boolean;
+  initialTab?: LegalDocumentTab;
 }
 
 export const DISCLAIMER_STORAGE_KEY = 'spark_quantum_disclaimer_text_v1';
+export const EULA_STORAGE_KEY = 'spark_quantum_eula_text_v1';
+export const NDA_STORAGE_KEY = 'spark_quantum_nda_text_v1';
 
-export default function DisclaimerModal({ isOpen, onClose, canEdit = true }: DisclaimerModalProps) {
-  const [disclaimerText, setDisclaimerText] = useState<string>(() => {
-    return localStorage.getItem(DISCLAIMER_STORAGE_KEY) || DEFAULT_DISCLAIMER_TEXT;
-  });
+const TAB_CONFIG: Record<
+  LegalDocumentTab,
+  {
+    storageKey: string;
+    defaultText: string;
+    downloadFilename: string;
+    shortLabel: string;
+    titleIt: string;
+    titleEn: string;
+    badgeIt: string;
+    badgeEn: string;
+    subtitleIt: string;
+    subtitleEn: string;
+    footerIt: string;
+    footerEn: string;
+    editBannerIt: string;
+    editBannerEn: string;
+  }
+> = {
+  disclaimer: {
+    storageKey: DISCLAIMER_STORAGE_KEY,
+    defaultText: DEFAULT_DISCLAIMER_TEXT,
+    downloadFilename: 'SPARK_QUANTUM_ENGINE_GENERAL_DISCLAIMER_88_ARTICLES.txt',
+    shortLabel: 'Disclaimer (88 Art.)',
+    titleIt: 'General Disclaimer & Condizioni di Servizio',
+    titleEn: 'General Disclaimer & Terms of Service',
+    badgeIt: '88 Articoli • B2B',
+    badgeEn: '88 Articles • B2B Scope',
+    subtitleIt: 'Piattaforma: SPARK QUANTUM ENGINE • Quadro Legale Universale & Limitazione di Responsabilità',
+    subtitleEn: 'Platform: SPARK QUANTUM ENGINE • Universal Legal Framework & Risk Limitation',
+    footerIt: 'Contratto B2B Vincolante • 88 Articoli Legali',
+    footerEn: 'Binding B2B Contract • 88 Legal Articles',
+    editBannerIt: 'MODIFICA GENERAL DISCLAIMER (88 ARTICOLI) — Puoi modificare o aggiungere clausole:',
+    editBannerEn: 'DISCLAIMER EDITING MODE (88 ARTICLES) — You can modify or add clauses:',
+  },
+  eula: {
+    storageKey: EULA_STORAGE_KEY,
+    defaultText: DEFAULT_EULA_TEXT,
+    downloadFilename: 'SPARK_QUANTUM_ENGINE_EULA.txt',
+    shortLabel: 'EULA (Licenza)',
+    titleIt: 'EULA — Contratto di Licenza d’Uso Software B2B',
+    titleEn: 'EULA — End-User License Agreement (B2B)',
+    badgeIt: 'Licenza d’Uso • 9 Articoli',
+    badgeEn: 'Software License • 9 Articles',
+    subtitleIt: 'Piattaforma: SPARK QUANTUM ENGINE • Licenza Web/PWA, Tutela IP & Regole di Utilizzo',
+    subtitleEn: 'Platform: SPARK QUANTUM ENGINE • Web/PWA License, IP Protection & Usage Rules',
+    footerIt: 'Licenza Software B2B • Non Esclusiva & Revocabile',
+    footerEn: 'B2B Software License • Non-Exclusive & Revocable',
+    editBannerIt: 'MODIFICA EULA (LICENZA D’USO) — Puoi modificare o integrare le clausole di licenza:',
+    editBannerEn: 'EULA EDITING MODE — You can modify or add license clauses:',
+  },
+  nda: {
+    storageKey: NDA_STORAGE_KEY,
+    defaultText: DEFAULT_NDA_TEXT,
+    downloadFilename: 'SPARK_QUANTUM_ENGINE_NDA.txt',
+    shortLabel: 'NDA (Riservatezza)',
+    titleIt: 'NDA — Accordo di Riservatezza e Segreto Industriale',
+    titleEn: 'NDA — Non-Disclosure & Confidentiality Agreement',
+    badgeIt: 'Riservatezza • 3 Anni Post-Cessazione',
+    badgeEn: 'Confidentiality • 3-Year Survival',
+    subtitleIt: 'Piattaforma: SPARK QUANTUM ENGINE • Tutela Segreti Industriali, Dataset CSV & Chiavi PQC',
+    subtitleEn: 'Platform: SPARK QUANTUM ENGINE • Trade Secrets, CSV Datasets & PQC Key Custody',
+    footerIt: 'Accordo di Riservatezza Vincolante • Vincolo 3 Anni',
+    footerEn: 'Binding Non-Disclosure Agreement • 3-Year Survival',
+    editBannerIt: 'MODIFICA NDA (ACCORDO DI RISERVATEZZA) — Puoi modificare o integrare le clausole:',
+    editBannerEn: 'NDA EDITING MODE — You can modify or add confidentiality clauses:',
+  },
+};
+
+function loadSavedLegalTexts(): Record<LegalDocumentTab, string> {
+  return {
+    disclaimer: localStorage.getItem(DISCLAIMER_STORAGE_KEY) || DEFAULT_DISCLAIMER_TEXT,
+    eula: localStorage.getItem(EULA_STORAGE_KEY) || DEFAULT_EULA_TEXT,
+    nda: localStorage.getItem(NDA_STORAGE_KEY) || DEFAULT_NDA_TEXT,
+  };
+}
+
+export default function DisclaimerModal({
+  isOpen,
+  onClose,
+  canEdit = true,
+  initialTab = 'disclaimer',
+}: DisclaimerModalProps) {
+  const { language } = useTranslation();
+  const isIt = language === 'it';
+
+  const [activeTab, setActiveTab] = useState<LegalDocumentTab>(initialTab);
+  const [texts, setTexts] = useState<Record<LegalDocumentTab, string>>(loadSavedLegalTexts);
   const [isEditing, setIsEditing] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [savedToast, setSavedToast] = useState(false);
+  const [savedToast, setSavedToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setActiveTab(initialTab);
+      setIsEditing(false);
+      setConfirmReset(false);
+    }
+  }, [isOpen, initialTab]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -454,66 +703,126 @@ export default function DisclaimerModal({ isOpen, onClose, canEdit = true }: Dis
 
   if (!isOpen) return null;
 
-  const handleSave = () => {
-    localStorage.setItem(DISCLAIMER_STORAGE_KEY, disclaimerText);
-    setIsEditing(false);
-    setSavedToast(true);
-    setTimeout(() => setSavedToast(false), 2500);
+  const activeConfig = TAB_CONFIG[activeTab];
+  const currentText = texts[activeTab];
+
+  const handleTabChange = (tab: LegalDocumentTab) => {
+    setActiveTab(tab);
+    setConfirmReset(false);
+    setCopied(false);
   };
 
-  const handleReset = () => {
-    if (window.confirm('Do you want to reset to the original 88 Articles Disclaimer? All unsaved modifications will be lost.')) {
-      setDisclaimerText(DEFAULT_DISCLAIMER_TEXT);
-      localStorage.setItem(DISCLAIMER_STORAGE_KEY, DEFAULT_DISCLAIMER_TEXT);
-      setSavedToast(true);
-      setTimeout(() => setSavedToast(false), 2500);
-    }
+  const handleSave = () => {
+    localStorage.setItem(activeConfig.storageKey, currentText);
+    setIsEditing(false);
+    setSavedToast(
+      isIt
+        ? `Modifiche a "${activeConfig.shortLabel}" salvate correttamente!`
+        : `Saved modifications to "${activeConfig.shortLabel}" successfully!`
+    );
+    setTimeout(() => setSavedToast(null), 2500);
+  };
+
+  const handleConfirmReset = () => {
+    const defaultVal = activeConfig.defaultText;
+    setTexts((prev) => ({ ...prev, [activeTab]: defaultVal }));
+    localStorage.setItem(activeConfig.storageKey, defaultVal);
+    setConfirmReset(false);
+    setSavedToast(
+      isIt
+        ? `Testo predefinito di "${activeConfig.shortLabel}" ripristinato.`
+        : `Reset "${activeConfig.shortLabel}" to default text.`
+    );
+    setTimeout(() => setSavedToast(null), 2500);
   };
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(disclaimerText);
+    navigator.clipboard.writeText(currentText);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
   const handleDownload = () => {
-    const blob = new Blob([disclaimerText], { type: 'text/plain;charset=utf-8' });
+    const blob = new Blob([currentText], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'SPARK_QUANTUM_ENGINE_GENERAL_DISCLAIMER_88_ARTICLES.txt';
+    link.download = activeConfig.downloadFilename;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
   };
 
-  const wordCount = disclaimerText.trim() ? disclaimerText.trim().split(/\s+/).length : 0;
-  const charCount = disclaimerText.length;
+  const wordCount = currentText.trim() ? currentText.trim().split(/\s+/).length : 0;
+  const charCount = currentText.length;
+
+  const accentClasses =
+    activeTab === 'disclaimer'
+      ? {
+          border: 'border-amber-500/30',
+          headerBorder: 'border-amber-500/20',
+          iconWrap: 'bg-amber-500/10 border-amber-500/30 text-amber-400 shadow-[0_0_15px_rgba(245,158,11,0.15)]',
+          badge: 'bg-amber-500/15 text-amber-300 border-amber-500/40',
+          editBtnActive: 'bg-amber-400 text-black border-amber-400 font-bold',
+          editIcon: 'text-amber-400',
+          textareaBorder: 'border-amber-500/40 focus:ring-amber-500/60',
+          footerIcon: 'text-amber-400',
+          saveExitBtn: 'bg-amber-400 hover:bg-amber-300 text-black',
+          headerIcon: <AlertTriangle className="w-6 h-6" />,
+        }
+      : activeTab === 'eula'
+        ? {
+            border: 'border-cyan-500/30',
+            headerBorder: 'border-cyan-500/20',
+            iconWrap: 'bg-cyan-500/10 border-cyan-500/30 text-cyan-400 shadow-[0_0_15px_rgba(0,242,255,0.15)]',
+            badge: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40',
+            editBtnActive: 'bg-cyan-400 text-black border-cyan-400 font-bold',
+            editIcon: 'text-cyan-400',
+            textareaBorder: 'border-cyan-500/40 focus:ring-cyan-500/60',
+            footerIcon: 'text-cyan-400',
+            saveExitBtn: 'bg-cyan-400 hover:bg-cyan-300 text-black',
+            headerIcon: <ShieldCheck className="w-6 h-6" />,
+          }
+        : {
+            border: 'border-emerald-500/30',
+            headerBorder: 'border-emerald-500/20',
+            iconWrap: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 shadow-[0_0_15px_rgba(16,185,129,0.15)]',
+            badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
+            editBtnActive: 'bg-emerald-400 text-black border-emerald-400 font-bold',
+            editIcon: 'text-emerald-400',
+            textareaBorder: 'border-emerald-500/40 focus:ring-emerald-500/60',
+            footerIcon: 'text-emerald-400',
+            saveExitBtn: 'bg-emerald-400 hover:bg-emerald-300 text-black',
+            headerIcon: <Lock className="w-6 h-6" />,
+          };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-md animate-fadeIn select-none text-white">
-      <div 
-        className="relative w-full max-w-5xl max-h-[92vh] bg-gradient-to-b from-[#161208] via-[#0f1016] to-[#070b13] border border-amber-500/30 rounded-3xl shadow-2xl flex flex-col overflow-hidden text-white"
+      <div
+        className={`relative w-full max-w-5xl max-h-[92vh] bg-gradient-to-b from-[#161208] via-[#0f1016] to-[#070b13] border ${accentClasses.border} rounded-3xl shadow-2xl flex flex-col overflow-hidden text-white`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="p-4 sm:p-6 border-b border-amber-500/20 flex items-center justify-between bg-black/50">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-amber-500/10 border border-amber-500/30 rounded-2xl text-amber-400 shadow-[0_0_15px_rgba(245,158,11,0.15)]">
-              <AlertTriangle className="w-6 h-6" />
+        <div className={`p-4 sm:p-6 border-b ${accentClasses.headerBorder} flex items-center justify-between bg-black/50`}>
+          <div className="flex items-center gap-3 min-w-0">
+            <div className={`p-2.5 border rounded-2xl shrink-0 ${accentClasses.iconWrap}`}>
+              {accentClasses.headerIcon}
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-lg font-display font-bold uppercase tracking-wider text-white">
-                  General Disclaimer & Terms of Service
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[10px] font-mono uppercase tracking-widest text-gray-400">
+                  {isIt ? 'Note Legali •' : 'Legal Notes •'}
+                </span>
+                <h2 className="text-sm sm:text-lg font-display font-bold uppercase tracking-wider text-white truncate">
+                  {isIt ? activeConfig.titleIt : activeConfig.titleEn}
                 </h2>
-                <span className="px-2 py-0.5 text-[9px] font-mono uppercase bg-amber-500/15 text-amber-300 border border-amber-500/40 rounded-full font-bold">
-                  88 Articles • B2B Scope
+                <span className={`px-2 py-0.5 text-[9px] font-mono uppercase border rounded-full font-bold ${accentClasses.badge}`}>
+                  {isIt ? activeConfig.badgeIt : activeConfig.badgeEn}
                 </span>
               </div>
-              <p className="text-[10px] sm:text-xs text-gray-400 font-mono">
-                Platform: SPARK QUANTUM ENGINE • Universal Legal Framework & Risk Limitation
+              <p className="text-[10px] sm:text-xs text-gray-400 font-mono truncate">
+                {isIt ? activeConfig.subtitleIt : activeConfig.subtitleEn}
               </p>
             </div>
           </div>
@@ -521,82 +830,144 @@ export default function DisclaimerModal({ isOpen, onClose, canEdit = true }: Dis
           <button
             id="close-disclaimer-modal"
             onClick={onClose}
-            className="p-2 hover:bg-white/10 text-gray-400 hover:text-white rounded-xl transition-colors cursor-pointer"
-            title="Close"
+            className="p-2 hover:bg-white/10 text-gray-400 hover:text-white rounded-xl transition-colors cursor-pointer shrink-0"
+            title={isIt ? 'Chiudi' : 'Close'}
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
+        {/* Legal Document Tabs */}
+        <div className="px-4 sm:px-6 py-2.5 bg-black/40 border-b border-white/10 flex flex-wrap items-center gap-2 font-mono text-xs">
+          <button
+            type="button"
+            id="legal-tab-disclaimer"
+            onClick={() => handleTabChange('disclaimer')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border transition-all cursor-pointer ${
+              activeTab === 'disclaimer'
+                ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 font-bold shadow-[0_0_12px_rgba(245,158,11,0.15)]'
+                : 'bg-white/[0.03] hover:bg-white/10 text-gray-400 hover:text-white border-white/10'
+            }`}
+          >
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+            <span>General Disclaimer (88 Art.)</span>
+          </button>
+
+          <button
+            type="button"
+            id="legal-tab-eula"
+            onClick={() => handleTabChange('eula')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border transition-all cursor-pointer ${
+              activeTab === 'eula'
+                ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/50 font-bold shadow-[0_0_12px_rgba(0,242,255,0.15)]'
+                : 'bg-white/[0.03] hover:bg-white/10 text-gray-400 hover:text-white border-white/10'
+            }`}
+          >
+            <ShieldCheck className="w-3.5 h-3.5 text-cyan-400" />
+            <span>{isIt ? 'EULA (Licenza d’Uso)' : 'EULA (License)'}</span>
+          </button>
+
+          <button
+            type="button"
+            id="legal-tab-nda"
+            onClick={() => handleTabChange('nda')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border transition-all cursor-pointer ${
+              activeTab === 'nda'
+                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50 font-bold shadow-[0_0_12px_rgba(16,185,129,0.15)]'
+                : 'bg-white/[0.03] hover:bg-white/10 text-gray-400 hover:text-white border-white/10'
+            }`}
+          >
+            <Lock className="w-3.5 h-3.5 text-emerald-400" />
+            <span>{isIt ? 'NDA (Riservatezza)' : 'NDA (Confidentiality)'}</span>
+          </button>
+        </div>
+
         {/* Toolbar */}
         <div className="px-4 sm:px-6 py-3 bg-white/[0.02] border-b border-white/5 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {canEdit && (
               <button
                 onClick={() => setIsEditing(!isEditing)}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border transition-all cursor-pointer ${
                   isEditing
-                    ? 'bg-amber-400 text-black border-amber-400 font-bold'
+                    ? accentClasses.editBtnActive
                     : 'bg-white/5 hover:bg-white/10 border-white/10 text-gray-200'
                 }`}
               >
                 {isEditing ? (
                   <>
                     <Eye className="w-3.5 h-3.5" />
-                    <span>Preview</span>
+                    <span>{isIt ? 'Anteprima' : 'Preview'}</span>
                   </>
                 ) : (
                   <>
-                    <Edit3 className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Edit Text (Admin)</span>
+                    <Edit3 className={`w-3.5 h-3.5 ${accentClasses.editIcon}`} />
+                    <span>{isIt ? 'Modifica Testo (Admin)' : 'Edit Text (Admin)'}</span>
                   </>
                 )}
               </button>
             )}
 
-            {isEditing && (
+            {canEdit && isEditing && (
               <button
                 onClick={handleSave}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-green-500/20 hover:bg-green-500/30 text-green-300 border border-green-500/40 transition-all font-bold cursor-pointer"
               >
                 <Save className="w-3.5 h-3.5" />
-                <span>Save Changes</span>
+                <span>{isIt ? 'Salva Modifiche' : 'Save Changes'}</span>
               </button>
             )}
 
-            {canEdit && (
+            {canEdit && !confirmReset && (
               <button
-                onClick={handleReset}
+                onClick={() => setConfirmReset(true)}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-red-500/20 text-gray-400 hover:text-red-300 border border-white/10 hover:border-red-500/30 transition-all cursor-pointer"
-                title="Reset to the original 88 articles"
+                title={isIt ? 'Ripristina testo predefinito di questa sezione' : 'Reset this section to default'}
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Reset Default</span>
+                <span className="hidden sm:inline">{isIt ? 'Ripristina Default' : 'Reset Default'}</span>
               </button>
+            )}
+
+            {canEdit && confirmReset && (
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={handleConfirmReset}
+                  className="px-2.5 py-1.5 rounded-lg bg-red-500/25 hover:bg-red-500/35 text-red-200 border border-red-500/40 font-bold cursor-pointer"
+                >
+                  {isIt ? 'Conferma Reset' : 'Confirm Reset'}
+                </button>
+                <button
+                  onClick={() => setConfirmReset(false)}
+                  className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 border border-white/10 cursor-pointer"
+                >
+                  {isIt ? 'Annulla' : 'Cancel'}
+                </button>
+              </div>
             )}
           </div>
 
           <div className="flex items-center gap-2">
             <span className="text-[10px] text-gray-500 hidden md:inline">
-              {wordCount} words • {charCount} characters
+              {wordCount} {isIt ? 'parole' : 'words'} • {charCount} {isIt ? 'caratteri' : 'characters'}
             </span>
 
             <button
               onClick={handleCopy}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 border border-white/10 transition-all cursor-pointer"
-              title="Copy to clipboard"
+              title={isIt ? 'Copia negli appunti' : 'Copy to clipboard'}
             >
               {copied ? <Check className="w-3.5 h-3.5 text-green-400" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copied ? 'Copied' : 'Copy'}</span>
+              <span>{copied ? (isIt ? 'Copiato' : 'Copied') : (isIt ? 'Copia' : 'Copy')}</span>
             </button>
 
             <button
               onClick={handleDownload}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 border border-white/10 transition-all cursor-pointer"
-              title="Download as .txt file"
+              title={isIt ? 'Scarica file .txt' : 'Download as .txt file'}
             >
               <Download className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Download TXT</span>
+              <span className="hidden sm:inline">{isIt ? 'Scarica TXT' : 'Download TXT'}</span>
             </button>
           </div>
         </div>
@@ -606,29 +977,34 @@ export default function DisclaimerModal({ isOpen, onClose, canEdit = true }: Dis
           {savedToast && (
             <div className="p-3 bg-green-500/10 border border-green-500/30 rounded-xl text-green-300 flex items-center gap-2 text-xs">
               <Check className="w-4 h-4 text-green-400" />
-              <span>Disclaimer modifications saved successfully!</span>
+              <span>{savedToast}</span>
             </div>
           )}
 
           {isEditing ? (
             <div className="h-full flex flex-col space-y-2">
-              <div className="flex items-center justify-between text-[11px] text-amber-400">
-                <span>DISCLAIMER EDITING MODE (88 ARTICLES) — You can modify or add clauses:</span>
-                <span>Saved persistently in local storage</span>
+              <div className={`flex items-center justify-between text-[11px] ${accentClasses.editIcon}`}>
+                <span>{isIt ? activeConfig.editBannerIt : activeConfig.editBannerEn}</span>
+                <span>{isIt ? 'Salvato nel browser (localStorage)' : 'Saved persistently in local storage'}</span>
               </div>
               <textarea
-                value={disclaimerText}
-                onChange={(e) => setDisclaimerText(e.target.value)}
+                value={currentText}
+                onChange={(e) =>
+                  setTexts((prev) => ({
+                    ...prev,
+                    [activeTab]: e.target.value,
+                  }))
+                }
                 rows={24}
-                className="w-full h-[58vh] p-4 bg-black/70 border border-amber-500/40 rounded-xl font-mono text-xs text-gray-200 focus:outline-none focus:ring-2 focus:ring-amber-500/60 resize-none leading-relaxed"
-                placeholder="Enter or modify Disclaimer text..."
+                className={`w-full h-[55vh] p-4 bg-black/70 border rounded-xl font-mono text-xs text-gray-200 focus:outline-none focus:ring-2 resize-none leading-relaxed ${accentClasses.textareaBorder}`}
+                placeholder={isIt ? 'Inserisci o modifica il testo legale...' : 'Enter or modify legal document text...'}
               />
             </div>
           ) : (
             <div className="space-y-4 select-text">
               <div className="p-4 bg-white/[0.02] border border-white/5 rounded-xl">
                 <pre className="whitespace-pre-wrap font-mono text-xs text-gray-300 leading-relaxed font-normal">
-                  {disclaimerText}
+                  {currentText}
                 </pre>
               </div>
             </div>
@@ -638,24 +1014,24 @@ export default function DisclaimerModal({ isOpen, onClose, canEdit = true }: Dis
         {/* Footer */}
         <div className="p-4 border-t border-white/10 bg-black/50 flex items-center justify-between">
           <div className="flex items-center gap-2 text-[10px] text-gray-500 font-mono">
-            <FileText className="w-3.5 h-3.5 text-amber-400" />
-            <span>Binding B2B Contract • 88 Legal Articles</span>
+            <FileText className={`w-3.5 h-3.5 ${accentClasses.footerIcon}`} />
+            <span>{isIt ? activeConfig.footerIt : activeConfig.footerEn}</span>
           </div>
 
           <div className="flex items-center gap-2">
             {isEditing && (
               <button
                 onClick={handleSave}
-                className="px-4 py-1.5 bg-amber-400 text-black font-bold uppercase text-xs rounded-xl hover:bg-amber-300 transition-colors cursor-pointer"
+                className={`px-4 py-1.5 font-bold uppercase text-xs rounded-xl transition-colors cursor-pointer ${accentClasses.saveExitBtn}`}
               >
-                Save & Exit
+                {isIt ? 'Salva ed Esci' : 'Save & Exit'}
               </button>
             )}
             <button
               onClick={onClose}
               className="px-4 py-1.5 bg-white/10 hover:bg-white/20 text-white font-medium text-xs rounded-xl transition-colors cursor-pointer"
             >
-              Close
+              {isIt ? 'Chiudi' : 'Close'}
             </button>
           </div>
         </div>

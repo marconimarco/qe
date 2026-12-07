@@ -477,6 +477,282 @@ const SECTOR_DATA: Record<string, { icon: string; scenarios: SectorScenario[] }>
   }
 };
 
+
+
+// =====================================================================
+// GUIDE CSV CONTESTUALI PER SCENARIO
+// =====================================================================
+
+interface CsvGuideColumn {
+  name: string;
+  description: string;
+  example: string;
+}
+
+interface CsvGuide {
+  file1: {
+    columns: CsvGuideColumn[];
+    notes?: string[];
+  };
+  file2: {
+    description: string;
+    columns: CsvGuideColumn[];
+    notes?: string[];
+  };
+}
+
+const CSV_GUIDE_BY_SCENARIO: Record<string, CsvGuide> = {
+  // --- CHIMICA ---
+  'chem-q-1': { // VQE
+    file1: {
+      columns: [
+        { name: 'id_risorsa', description: 'ID univoco della molecola/orbitale', example: 'mol_h2o_01' },
+        { name: 'nome_risorsa', description: 'Nome descrittivo', example: 'Complesso_Catalitico_FeMo' },
+        { name: 'priorita_peso', description: 'Priorità dell\'orbitale (0–1 o 0–100)', example: '0.84' },
+        { name: 'costo_unitario', description: 'Costo in euro (numero puro)', example: '410' },
+        { name: 'quantita_disponibile', description: 'Quantità disponibile', example: '30' },
+        { name: 'categoria_rischio', description: 'Categoria chimica', example: 'Catalisi' },
+      ],
+      notes: [
+        'Per VQE, il peso rappresenta la priorità dell\'orbitale molecolare.',
+        'Valori tipici: 0.5–1.0 per orbitali attivi.',
+      ],
+    },
+    file2: {
+      description: 'Matrice di accoppiamento tra orbitali (0.00 = indipendenti, 1.00 = accoppiati).',
+      columns: [
+        { name: 'id_risorsa', description: 'ID della riga (deve corrispondere al File 1)', example: 'mol_h2o_01' },
+        { name: 'mol_h2o_01', description: 'Accoppiamento con mol_h2o_01', example: '0.00' },
+        { name: 'lig_inh_02', description: 'Accoppiamento con lig_inh_02', example: '0.78' },
+      ],
+      notes: [
+        'La matrice deve essere simmetrica (mat[i][j] = mat[j][i]).',
+        'Valori: 0.00 = indipendenti, 0.50 = legame morbido, 1.00 = blocco rigido.',
+      ],
+    },
+  },
+
+  // --- LOGISTICA ---
+  'log-q-1': { // VRPTW
+    file1: {
+      columns: [
+        { name: 'id_risorsa', description: 'ID univoco del nodo logistico', example: 'hub_milano' },
+        { name: 'nome_risorsa', description: 'Nome descrittivo', example: 'Hub_Intermodale_Nord' },
+        { name: 'priorita_peso', description: 'Priorità di consegna (0–1 o 0–100)', example: '0.86' },
+        { name: 'costo_unitario', description: 'Costo di trasporto (€)', example: '420' },
+        { name: 'quantita_disponibile', description: 'Capacità del nodo', example: '45' },
+        { name: 'categoria_rischio', description: 'Tipo di nodo', example: 'Hub_Primario' },
+      ],
+      notes: [
+        'Per VRPTW, il peso rappresenta la priorità di consegna.',
+        'Valori tipici: 0.5–1.0 per nodi critici.',
+      ],
+    },
+    file2: {
+      description: 'Matrice di connessione tra nodi (0.00 = nessun collegamento, 1.00 = collegamento critico).',
+      columns: [
+        { name: 'id_risorsa', description: 'ID della riga (deve corrispondere al File 1)', example: 'hub_milano' },
+        { name: 'hub_milano', description: 'Connessione con hub_milano', example: '0.00' },
+        { name: 'flotta_ev1', description: 'Connessione con flotta_ev1', example: '0.78' },
+      ],
+      notes: [
+        'La matrice deve essere simmetrica.',
+        'Valori: 0.00 = nessun collegamento, 0.50 = legame morbido, 1.00 = collegamento critico.',
+      ],
+    },
+  },
+
+  // --- PRODUZIONE ---
+  'man-q-1': { // JobShop (classico)
+    file1: {
+      columns: [
+        { name: 'id_risorsa', description: 'ID univoco della macchina/lavorazione', example: 'cnc_mill_1' },
+        { name: 'nome_risorsa', description: 'Nome descrittivo', example: 'Centro_Lavoro_CNC_5Assi' },
+        { name: 'priorita_peso', description: 'Priorità della lavorazione (0–1 o 0–100)', example: '0.87' },
+        { name: 'costo_unitario', description: 'Costo orario (€)', example: '320' },
+        { name: 'quantita_disponibile', description: 'Capacità oraria', example: '12' },
+        { name: 'categoria_rischio', description: 'Tipo di lavorazione', example: 'Lavorazione' },
+      ],
+      notes: [
+        'Per JobShop, il peso rappresenta la priorità della lavorazione.',
+        'Valori tipici: 0.5–1.0 per lavorazioni critiche.',
+      ],
+    },
+    file2: {
+      description: 'Matrice di connessione tra macchine (0.00 = indipendenti, 1.00 = accoppiate).',
+      columns: [
+        { name: 'id_risorsa', description: 'ID della riga (deve corrispondere al File 1)', example: 'cnc_mill_1' },
+        { name: 'cnc_mill_1', description: 'Connessione con cnc_mill_1', example: '0.00' },
+        { name: 'robo_wld_2', description: 'Connessione con robo_wld_2', example: '0.78' },
+      ],
+      notes: [
+        'La matrice deve essere simmetrica.',
+        'Valori: 0.00 = indipendenti, 0.50 = legame morbido, 1.00 = blocco rigido.',
+      ],
+    },
+  },
+
+  // --- FINANZA ---
+  'fin-c-3': { // Backtest
+    file1: {
+      columns: [
+        { name: 'id_risorsa', description: 'ID univoco dell\'asset', example: 'asset_01' },
+        { name: 'nome_risorsa', description: 'Nome descrittivo', example: 'Titoli_Governativi_AAA' },
+        { name: 'priorita_peso', description: 'Peso di portafoglio (0–1 o 0–100)', example: '0.45' },
+        { name: 'costo_unitario', description: 'Prezzo unitario (€)', example: '101.20' },
+        { name: 'quantita_disponibile', description: 'Quantità disponibile', example: '250' },
+        { name: 'categoria_rischio', description: 'Categoria di rischio', example: 'Core_Sovrano' },
+      ],
+      notes: [
+        'Per il Backtest, il peso rappresenta la frazione di portafoglio.',
+        'Valori tipici: 0.2–1.0 per asset bilanciati.',
+      ],
+    },
+    file2: {
+      description: 'Matrice di correlazione tra asset (0.00 = indipendenti, 1.00 = correlati).',
+      columns: [
+        { name: 'id_risorsa', description: 'ID della riga (deve corrispondere al File 1)', example: 'asset_01' },
+        { name: 'asset_01', description: 'Correlazione con asset_01', example: '0.00' },
+        { name: 'asset_02', description: 'Correlazione con asset_02', example: '0.78' },
+      ],
+      notes: [
+        'La matrice deve essere simmetrica.',
+        'Valori: 0.00 = indipendenti, 0.50 = legame morbido, 1.00 = blocco rigido.',
+      ],
+    },
+  },
+
+  // --- SANITÀ ---
+  'san-q-7': { // SIR
+    file1: {
+      columns: [
+        { name: 'id_risorsa', description: 'ID univoco dell\'area/popolazione', example: 'or_room_01' },
+        { name: 'nome_risorsa', description: 'Nome descrittivo', example: 'Blocco_Operatorio_Chir_A' },
+        { name: 'priorita_peso', description: 'Priorità dell\'area (0–1 o 0–100)', example: '0.89' },
+        { name: 'costo_unitario', description: 'Costo di gestione (€)', example: '1850' },
+        { name: 'quantita_disponibile', description: 'Capacità dell\'area', example: '6' },
+        { name: 'categoria_rischio', description: 'Tipo di area', example: 'Sale_Op' },
+      ],
+      notes: [
+        'Per SIR, il peso rappresenta la priorità dell\'area.',
+        'Valori tipici: 0.5–1.0 per aree critiche.',
+      ],
+    },
+    file2: {
+      description: 'Matrice di connessione tra aree (0.00 = indipendenti, 1.00 = accoppiate).',
+      columns: [
+        { name: 'id_risorsa', description: 'ID della riga (deve corrispondere al File 1)', example: 'or_room_01' },
+        { name: 'or_room_01', description: 'Connessione con or_room_01', example: '0.00' },
+        { name: 'team_md_02', description: 'Connessione con team_md_02', example: '0.78' },
+      ],
+      notes: [
+        'La matrice deve essere simmetrica.',
+        'Valori: 0.00 = indipendenti, 0.50 = legame morbido, 1.00 = blocco rigido.',
+      ],
+    },
+  },
+
+  // --- SICUREZZA ---
+  'sec-q-1': { // QKD
+    file1: {
+      columns: [
+        { name: 'id_risorsa', description: 'ID univoco del nodo di rete', example: 'node_fw_01' },
+        { name: 'nome_risorsa', description: 'Nome descrittivo', example: 'Firewall_Perimetrale_Core' },
+        { name: 'priorita_peso', description: 'Priorità del nodo (0–1 o 0–100)', example: '0.91' },
+        { name: 'costo_unitario', description: 'Costo del nodo (€)', example: '1200' },
+        { name: 'quantita_disponibile', description: 'Capacità del nodo', example: '12' },
+        { name: 'categoria_rischio', description: 'Tipo di nodo', example: 'Perimeter' },
+      ],
+      notes: [
+        'Per QKD, il peso rappresenta la priorità del nodo.',
+        'Valori tipici: 0.5–1.0 per nodi critici.',
+      ],
+    },
+    file2: {
+      description: 'Matrice di connessione tra nodi (0.00 = indipendenti, 1.00 = accoppiati).',
+      columns: [
+        { name: 'id_risorsa', description: 'ID della riga (deve corrispondere al File 1)', example: 'node_fw_01' },
+        { name: 'node_fw_01', description: 'Connessione con node_fw_01', example: '0.00' },
+        { name: 'node_vpn_02', description: 'Connessione con node_vpn_02', example: '0.78' },
+      ],
+      notes: [
+        'La matrice deve essere simmetrica.',
+        'Valori: 0.00 = indipendenti, 0.50 = legame morbido, 1.00 = blocco rigido.',
+      ],
+    },
+  },
+
+  // --- ENERGIA ---
+  'ene-q-5': { // Microgrid
+    file1: {
+      columns: [
+        { name: 'id_risorsa', description: 'ID univoco della centrale/nodo', example: 'turb_gas_1' },
+        { name: 'nome_risorsa', description: 'Nome descrittivo', example: 'Centrale_Ciclo_Combinato' },
+        { name: 'priorita_peso', description: 'Priorità della centrale (0–1 o 0–100)', example: '0.83' },
+        { name: 'costo_unitario', description: 'Costo di generazione (€/MWh)', example: '78' },
+        { name: 'quantita_disponibile', description: 'Capacità (MW)', example: '120' },
+        { name: 'categoria_rischio', description: 'Tipo di centrale', example: 'Dispacciabile' },
+      ],
+      notes: [
+        'Per Microgrid, il peso rappresenta la priorità della centrale.',
+        'Valori tipici: 0.5–1.0 per centrali critiche.',
+      ],
+    },
+    file2: {
+      description: 'Matrice di connessione tra centrali (0.00 = indipendenti, 1.00 = accoppiate).',
+      columns: [
+        { name: 'id_risorsa', description: 'ID della riga (deve corrispondere al File 1)', example: 'turb_gas_1' },
+        { name: 'turb_gas_1', description: 'Connessione con turb_gas_1', example: '0.00' },
+        { name: 'bess_bat_2', description: 'Connessione con bess_bat_2', example: '0.78' },
+      ],
+      notes: [
+        'La matrice deve essere simmetrica.',
+        'Valori: 0.00 = indipendenti, 0.50 = legame morbido, 1.00 = blocco rigido.',
+      ],
+    },
+  },
+};
+
+function getCsvGuide(scenarioId: string): CsvGuide | null {
+  return CSV_GUIDE_BY_SCENARIO[scenarioId] || null;
+}
+
+function getGenericCsvGuide(): CsvGuide {
+  return {
+    file1: {
+      columns: [
+        { name: 'id_risorsa', description: 'ID univoco della risorsa', example: 'asset_01' },
+        { name: 'nome_risorsa', description: 'Nome descrittivo', example: 'Risorsa_Esempio' },
+        { name: 'priorita_peso', description: 'Priorità (0–1 o 0–100)', example: '0.75' },
+        { name: 'costo_unitario', description: 'Costo in euro (numero puro)', example: '100.50' },
+        { name: 'quantita_disponibile', description: 'Quantità disponibile', example: '50' },
+        { name: 'categoria_rischio', description: 'Categoria libera', example: 'Generica' },
+      ],
+      notes: [
+        'Il peso deve essere compreso tra 0 e 100.',
+        'Non usare simboli di valuta (€, $).',
+        'Non usare punti per le migliaia (scrivi 15000, NON 15.000).',
+      ],
+    },
+    file2: {
+      description: 'Matrice simmetrica di connessione tra risorse (0.00 = indipendenti, 1.00 = blocco rigido).',
+      columns: [
+        { name: 'id_risorsa', description: 'ID della riga (deve corrispondere al File 1)', example: 'asset_01' },
+        { name: 'asset_01', description: 'Connessione con asset_01', example: '0.00' },
+        { name: 'asset_02', description: 'Connessione con asset_02', example: '0.78' },
+      ],
+      notes: [
+        'La matrice deve essere simmetrica.',
+        'Valori: 0.00 = indipendenti, 0.50 = legame morbido, 1.00 = blocco rigido.',
+      ],
+    },
+  };
+}
+
+
+
+
+
 function HoverScrollDescription({ text }: { text: string }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLSpanElement>(null);
@@ -2604,6 +2880,79 @@ ${ui.quantumFooterHint}`;
                   </span>
                   <span className="text-[11px] text-slate-400 font-normal">{ui.phase2Privacy}</span>
                 </div>
+
+                {/* Guida CSV contestuale per scenario */}
+    {selectedScenario && (() => {
+      const guide = getCsvGuide(selectedScenario.id) || getGenericCsvGuide();
+      return (
+        <details className="p-3 bg-cyan-950/40 border border-cyan-500/40 rounded-lg text-xs font-mono">
+          <summary className="cursor-pointer text-cyan-300 font-bold flex items-center gap-2">
+            <HelpCircle className="w-4 h-4" />
+            Guida CSV per "{getLocalizedTestScenario(selectedScenario, language).name}"
+          </summary>
+          <div className="mt-3 space-y-3 text-slate-300">
+            {/* File 1 */}
+            <div>
+              <strong className="text-cyan-200">📄 File 1 (Anagrafica Risorse):</strong>
+              <table className="w-full mt-2 text-[11px]">
+                <thead>
+                  <tr className="border-b border-cyan-500/30">
+                    <th className="text-left py-1">Colonna</th>
+                    <th className="text-left py-1">Descrizione</th>
+                    <th className="text-left py-1">Esempio</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {guide.file1.columns.map(col => (
+                    <tr key={col.name} className="border-b border-white/5">
+                      <td className="py-1"><code>{col.name}</code></td>
+                      <td className="py-1">{col.description}</td>
+                      <td className="py-1"><code>{col.example}</code></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {guide.file1.notes && (
+                <ul className="list-disc ml-5 mt-2 text-[11px]">
+                  {guide.file1.notes.map((n, i) => <li key={i}>{n}</li>)}
+                </ul>
+              )}
+            </div>
+            {/* File 2 */}
+            <div>
+              <strong className="text-cyan-200">📄 File 2 (Matrice Connessioni):</strong>
+              <p className="mt-1 text-[11px]">{guide.file2.description}</p>
+              <table className="w-full mt-2 text-[11px]">
+                <thead>
+                  <tr className="border-b border-cyan-500/30">
+                    <th className="text-left py-1">Colonna</th>
+                    <th className="text-left py-1">Descrizione</th>
+                    <th className="text-left py-1">Esempio</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {guide.file2.columns.map(col => (
+                    <tr key={col.name} className="border-b border-white/5">
+                      <td className="py-1"><code>{col.name}</code></td>
+                      <td className="py-1">{col.description}</td>
+                      <td className="py-1"><code>{col.example}</code></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {guide.file2.notes && (
+                <ul className="list-disc ml-5 mt-2 text-[11px]">
+                  {guide.file2.notes.map((n, i) => <li key={i}>{n}</li>)}
+                </ul>
+              )}
+            </div>
+          </div>
+        </details>
+      );
+    })()}
+
+
+
 
                 {csvValidation && (
                   <div className={`p-3 rounded-xl border text-xs font-mono flex items-start gap-2.5 shadow-md transition-all ${
