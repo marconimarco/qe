@@ -17,19 +17,19 @@ interface Props {
 
 export default function QuantumDashboard({ sector, onBack, onSectorChange, onOpenHelp }: Props) {
   const { t } = useTranslation();
-  const isMitigationLocked = sector.id === 'mitigation';
+  const isViewportLocked = sector.id === 'mitigation' || sector.id === 'pqc_chat';
 
   return (
     <div
       className={
-        isMitigationLocked
+        isViewportLocked
           ? 'flex flex-col flex-1 min-h-0 w-full max-w-screen-2xl mx-auto px-3 sm:px-6 pt-2 sm:pt-3 pb-14 sm:pb-16 overflow-hidden'
           : 'min-h-screen p-3 sm:p-6 max-w-screen-2xl mx-auto pb-32'
       }
     >
       <nav
         className={
-          isMitigationLocked
+          isViewportLocked
             ? 'shrink-0 flex items-center justify-between mb-2 gap-2'
             : 'flex flex-col sm:flex-row items-stretch sm:items-center justify-between mb-4 sm:mb-8 gap-3 sm:gap-0'
         }
@@ -67,12 +67,12 @@ export default function QuantumDashboard({ sector, onBack, onSectorChange, onOpe
 
       <div
         className={
-          isMitigationLocked
+          isViewportLocked
             ? 'flex-1 min-h-0 flex flex-col overflow-hidden'
             : 'grid grid-cols-1 xl:grid-cols-4 gap-4 sm:gap-6 items-start'
         }
       >
-        <div className={isMitigationLocked ? 'flex-1 min-h-0 flex flex-col overflow-hidden' : 'xl:col-span-4'}>
+        <div className={isViewportLocked ? 'flex-1 min-h-0 flex flex-col overflow-hidden' : 'xl:col-span-4'}>
           <AnimatePresence mode="wait">
             {sector.id === 'mitigation' ? (
               <motion.div
@@ -108,6 +108,7 @@ export default function QuantumDashboard({ sector, onBack, onSectorChange, onOpe
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
+                className="flex-1 min-h-0 flex flex-col overflow-hidden"
               >
                 <QuantumChat onBack={onBack} />
               </motion.div>

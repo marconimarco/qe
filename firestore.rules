@@ -14,11 +14,15 @@ service cloud.firestore {
     }
 
     function isEmailVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn() &&
+        ('email_verified' in request.auth.token) &&
+        request.auth.token.email_verified == true;
     }
 
     function isBootstrappedAdminEmail() {
-      return isEmailVerified() && request.auth.token.email.lower() == 'mrcmrcn@gmail.com';
+      return isEmailVerified() &&
+        ('email' in request.auth.token) &&
+        request.auth.token.email.lower() == 'mrcmrcn@gmail.com';
     }
 
     function isAdmin() {
@@ -256,30 +260,30 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(logId);
     }
 
-    // Non-listable PQC Chat Invite Lookup
+    // Non-listable PQC Chat Invite Lookup (zero PII; supports background Anonymous Auth + Google)
     match /pqc_invites/{inviteCode} {
-      allow get: if isEmailVerified() && isValidId(inviteCode);
+      allow get: if isSignedIn() && isValidId(inviteCode);
       allow list: if false;
-      allow create: if isEmailVerified() && isValidId(inviteCode) && isValidPqcInvite(incoming()) &&
+      allow create: if isSignedIn() && isValidId(inviteCode) && isValidPqcInvite(incoming()) &&
         incoming().inviteCode == inviteCode &&
         incoming().createdAt == request.time &&
         existsAfter(/databases/$(database)/documents/pqc_rooms/$(incoming().roomId));
       allow update: if false;
-      allow delete: if isEmailVerified() && isValidId(inviteCode) && (existing().hostUid == request.auth.uid || isAdmin());
+      allow delete: if isSignedIn() && isValidId(inviteCode) && (existing().hostUid == request.auth.uid || isAdmin());
     }
 
-    // Post-Quantum E2EE Chat Rooms
+    // Post-Quantum E2EE Chat Rooms (zero plaintext / zero PII; supports background Anonymous Auth + Google)
     match /pqc_rooms/{roomId} {
-      allow get: if isEmailVerified() && isValidId(roomId);
-      allow list: if isEmailVerified() && (existing().hostUid == request.auth.uid || isBootstrappedAdminEmail());
-      allow create: if isEmailVerified() && isValidId(roomId) && isValidPqcRoom(incoming()) &&
+      allow get: if isSignedIn() && isValidId(roomId);
+      allow list: if isSignedIn() && (existing().hostUid == request.auth.uid || isBootstrappedAdminEmail());
+      allow create: if isSignedIn() && isValidId(roomId) && isValidPqcRoom(incoming()) &&
         incoming().id == roomId &&
         incoming().hostUid == request.auth.uid &&
         incoming().status == 'active' &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
         existsAfter(/databases/$(database)/documents/pqc_invites/$(incoming().inviteCode));
-      allow update: if isEmailVerified() && isValidId(roomId) && isValidPqcRoom(incoming()) &&
+      allow update: if isSignedIn() && isValidId(roomId) && isValidPqcRoom(incoming()) &&
         incoming().id == existing().id &&
         incoming().hostUid == existing().hostUid &&
         incoming().createdAt == existing().createdAt &&
@@ -295,12 +299,12 @@ service cloud.firestore {
             )
           )
         );
-      allow delete: if isEmailVerified() && isValidId(roomId) && (existing().hostUid == request.auth.uid || isAdmin());
+      allow delete: if isSignedIn() && isValidId(roomId) && (existing().hostUid == request.auth.uid || isAdmin());
 
       match /peers/{peerId} {
-        allow get: if isEmailVerified() && isValidId(roomId) && isValidId(peerId);
-        allow list: if isEmailVerified() && existing().roomId == roomId;
-        allow create: if isEmailVerified() && isValidId(roomId) && isValidId(peerId) &&
+        allow get: if isSignedIn() && isValidId(roomId) && isValidId(peerId);
+        allow list: if isSignedIn() && existing().roomId == roomId;
+        allow create: if isSignedIn() && isValidId(roomId) && isValidId(peerId) &&
           isValidPqcPeer(incoming()) &&
           incoming().peerId == peerId &&
           incoming().roomId == roomId &&
@@ -308,7 +312,7 @@ service cloud.firestore {
           incoming().joinedAt == request.time &&
           exists(/databases/$(database)/documents/pqc_rooms/$(roomId)) &&
           get(/databases/$(database)/documents/pqc_rooms/$(roomId)).data.status == 'active';
-        allow update: if isEmailVerified() && isValidId(roomId) && isValidId(peerId) &&
+        allow update: if isSignedIn() && isValidId(roomId) && isValidId(peerId) &&
           isValidPqcPeer(incoming()) &&
           incoming().peerId == existing().peerId &&
           incoming().roomId == existing().roomId &&
@@ -322,7 +326,7 @@ service cloud.firestore {
               incoming().diff(existing()).affectedKeys().hasOnly(['online', 'name'])
             )
           );
-        allow delete: if isEmailVerified() && isValidId(roomId) && isValidId(peerId) && (
+        allow delete: if isSignedIn() && isValidId(roomId) && isValidId(peerId) && (
           existing().uid == request.auth.uid ||
           get(/databases/$(database)/documents/pqc_rooms/$(roomId)).data.hostUid == request.auth.uid ||
           isAdmin()
@@ -330,9 +334,9 @@ service cloud.firestore {
       }
 
       match /messages/{messageId} {
-        allow get: if isEmailVerified() && isValidId(roomId) && isValidId(messageId);
-        allow list: if isEmailVerified() && existing().roomId == roomId;
-        allow create: if isEmailVerified() && isValidId(roomId) && isValidId(messageId) &&
+        allow get: if isSignedIn() && isValidId(roomId) && isValidId(messageId);
+        allow list: if isSignedIn() && existing().roomId == roomId;
+        allow create: if isSignedIn() && isValidId(roomId) && isValidId(messageId) &&
           isValidPqcMessage(incoming()) &&
           incoming().id == messageId &&
           incoming().roomId == roomId &&
@@ -342,7 +346,7 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/pqc_rooms/$(roomId)/peers/$(incoming().senderPeerId)) &&
           get(/databases/$(database)/documents/pqc_rooms/$(roomId)/peers/$(incoming().senderPeerId)).data.uid == request.auth.uid;
         allow update: if false;
-        allow delete: if isEmailVerified() && isValidId(roomId) && isValidId(messageId) && (
+        allow delete: if isSignedIn() && isValidId(roomId) && isValidId(messageId) && (
           existing().senderUid == request.auth.uid || isAdmin()
         );
       }

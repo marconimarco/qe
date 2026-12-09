@@ -1,5 +1,6 @@
 import { auth } from '../firebase';
 import {
+  ensureAnonymousFirebaseSession,
   firebaseSignOut,
   hashPasswordWithSalt,
   isFirebaseAdminActive,
@@ -484,6 +485,7 @@ export function loginUser(usernameInput: string, passwordInput: string): { succe
   saveStoredUsers(users);
 
   setCurrentSession(users[userIndex]);
+  void ensureAnonymousFirebaseSession();
 
   // Registra automaticamente il log di accesso per l'audit dell'amministratore
   logUserAccess({
@@ -561,6 +563,7 @@ export async function loginUserAsync(
       users[userIndex] = { ...user, lastLogin: now };
       saveStoredUsers(users);
       setCurrentSession(users[userIndex]);
+      void ensureAnonymousFirebaseSession();
 
       logUserAccess({
         userId: user.id,
@@ -1683,7 +1686,10 @@ const FIRESTORE_MIGRATED_KEY = 'spark_firestore_users_migrated_v1';
 
 export function initFirebaseAuthSync(): () => void {
   return subscribeFirestoreDirectory({
-    onAuthChange: () => {
+    onAuthChange: (fbUser) => {
+      if (!fbUser && getCurrentSession()) {
+        void ensureAnonymousFirebaseSession();
+      }
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('quantum_user_permissions_updated'));
       }

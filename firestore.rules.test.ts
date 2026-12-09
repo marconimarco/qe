@@ -175,4 +175,26 @@ export const DIRTY_DOZEN_CASES: DirtyDozenCase[] = [
     },
     expectedResult: 'PERMISSION_DENIED',
   },
+  {
+    id: 'DD-13-ANONYMOUS-PII-DENIED',
+    pillar: 'Tiered Identity Gate (Anonymous Blocked on PII)',
+    path: '/app_users/usr_std_01',
+    operation: 'get',
+    auth: { uid: 'anon_uid_01', email: '', email_verified: false },
+    expectedResult: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'DD-14-UNAUTH-PQC-ROOM-DENIED',
+    pillar: 'Master Auth Gate on PQC Chat Relay',
+    path: '/pqc_rooms/ROOM99',
+    operation: 'create',
+    auth: null,
+    payload: {
+      id: 'ROOM99',
+      inviteCode: 'ABC999',
+      hostUid: 'unauth',
+      status: 'active',
+    },
+    expectedResult: 'PERMISSION_DENIED',
+  },
 ];

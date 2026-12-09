@@ -355,8 +355,13 @@ function AppContent({
   };
 
   const isHomePage = !selectedSector && !isIbmInterfaceOpen && !isTestPageOpen;
-  const isMitigationPage = selectedSector?.id === 'mitigation';
-  const isViewportLockedPage = (isHomePage && !isSubMenuVisible) || isTestPageOpen || isIbmInterfaceOpen || isMitigationPage;
+  const isViewportLockedDashboardPage =
+    selectedSector?.id === 'mitigation' || selectedSector?.id === 'pqc_chat';
+  const isViewportLockedPage =
+    (isHomePage && !isSubMenuVisible) ||
+    isTestPageOpen ||
+    isIbmInterfaceOpen ||
+    isViewportLockedDashboardPage;
 
   return (
     <div 

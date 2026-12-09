@@ -1,4 +1,4 @@
-import { signInWithPopup, signOut, onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
+import { signInAnonymously, signInWithPopup, signOut, onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
 import {
   collection,
   doc,
@@ -569,6 +569,55 @@ export async function signInWithGoogleAndResolveUser(): Promise<{
       message: err?.message || 'Errore durante autenticazione Google / Firestore.',
     };
   }
+}
+
+let pendingAnonymousSignIn: Promise<{
+  ok: boolean;
+  errorCode?: string;
+  errorMessage?: string;
+}> | null = null;
+
+/**
+ * Opens a transparent technical Firebase Anonymous Auth session solely for
+ * the zero-plaintext E2EE PQC chat relay when the user logged in with an
+ * application username/password (no Google account required).
+ * Never overwrites an already-active Google/verified Firebase session.
+ */
+export async function ensureAnonymousFirebaseSession(): Promise<{
+  ok: boolean;
+  errorCode?: string;
+  errorMessage?: string;
+}> {
+  if (auth.currentUser) {
+    return { ok: true };
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return {
+      ok: false,
+      errorCode: 'offline',
+      errorMessage: 'Connessione internet assente: impossibile collegarsi al relay Cloud Firestore.',
+    };
+  }
+  if (!pendingAnonymousSignIn) {
+    pendingAnonymousSignIn = signInAnonymously(auth)
+      .then(() => ({ ok: true }))
+      .catch((err: any) => {
+        const code = String(err?.code || '');
+        const isAnonDisabled =
+          code === 'auth/admin-restricted-operation' || code === 'auth/operation-not-allowed';
+        return {
+          ok: false,
+          errorCode: code,
+          errorMessage: isAnonDisabled
+            ? "Provider Anonymous non ancora abilitato in Firebase Authentication: attiva 'Anonymous' in Firebase Console -> Authentication -> Sign-in method per usare la Chat E2EE su host statici senza account Google."
+            : err?.message || 'Impossibile aprire la sessione tecnica Firebase per la chat.',
+        };
+      })
+      .finally(() => {
+        pendingAnonymousSignIn = null;
+      });
+  }
+  return pendingAnonymousSignIn;
 }
 
 export async function firebaseSignOut(): Promise<void> {

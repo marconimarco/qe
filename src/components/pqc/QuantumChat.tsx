@@ -38,6 +38,7 @@ import { zeroizeBuffer } from '../../lib/pqc/zeroTraceMemory';
 import { isBackendUnavailableError } from '../../lib/pqc/clientPqcFallback';
 import {
   createFirestorePqcRoom,
+  ensureFirestoreChatSession,
   isFirestoreChatAvailable,
   joinFirestorePqcRoom,
   leaveFirestorePqcRoom,
@@ -92,6 +93,7 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
   const [lobbyError, setLobbyError] = useState<string | null>(null);
   const [roomError, setRoomError] = useState<string | null>(null);
   const [socketConnected, setSocketConnected] = useState(false);
+  const [cloudRelayReady, setCloudRelayReady] = useState(() => isFirestoreChatAvailable());
   const [transportMode, setTransportMode] = useState<'socket' | 'firestore'>('socket');
 
   const socketRef = useRef<Socket | null>(null);
@@ -256,6 +258,18 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
   }, [decryptIncomingWireMessage, scrubLocalSessionKeys]);
 
   useEffect(() => {
+    if (isFirestoreChatAvailable()) {
+      setCloudRelayReady(true);
+      return;
+    }
+    void ensureFirestoreChatSession()
+      .then(() => {
+        setCloudRelayReady(true);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
@@ -356,7 +370,7 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
             publicKey: kp.publicKeyHex,
             displayName: displayName.trim() || undefined,
           },
-          { timeout: 3500 }
+          { timeout: 5000 }
         );
         if (response.data && response.data.roomId) {
           serverData = response.data;
@@ -415,12 +429,6 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
           },
         ]);
         return;
-      }
-
-      if (!isFirestoreChatAvailable()) {
-        throw new Error(
-          "Server Node non disponibile: per creare una stanza E2EE su GitHub Pages via Cloud Firestore, effettua prima l'accesso con Google dalla schermata di login."
-        );
       }
 
       const fsRoom = await createFirestorePqcRoom({
@@ -495,7 +503,7 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
             publicKey: kp.publicKeyHex,
             displayName: displayName.trim() || undefined,
           },
-          { timeout: 3500 }
+          { timeout: 5000 }
         );
         if (response.data && response.data.roomId) {
           serverData = response.data;
@@ -563,12 +571,6 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
 
         setMessages(historyUi);
         return;
-      }
-
-      if (!isFirestoreChatAvailable()) {
-        throw new Error(
-          "Server Node non disponibile: per entrare in una stanza E2EE su GitHub Pages via Cloud Firestore, effettua prima l'accesso con Google."
-        );
       }
 
       const fsJoined = await joinFirestorePqcRoom({
@@ -732,138 +734,183 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
   };
 
   if (view === 'lobby') {
+    const isCloudReady = cloudRelayReady || isFirestoreChatAvailable();
     return (
-      <div className="max-w-2xl mx-auto space-y-6 py-8 animate-in fade-in slide-in-from-bottom-6 duration-700">
-        <div className="text-center space-y-4">
-          <div className="relative inline-flex mb-1">
-            <div className="absolute inset-0 bg-quantum-primary/20 blur-2xl rounded-full" />
-            <div className="relative p-5 bg-black/40 border border-quantum-primary/30 rounded-3xl">
-              <MessageSquare className="w-12 h-12 text-quantum-primary" />
-            </div>
-          </div>
-          <div className="space-y-2">
-            <h2 className="text-3xl sm:text-5xl font-display font-black text-white uppercase tracking-tighter leading-none">
-              Quantum <span className="text-quantum-primary drop-shadow-[0_0_10px_rgba(0,242,255,0.5)]">{t('chat_title')}</span>
-            </h2>
-            <p className="text-[10px] sm:text-[11px] text-gray-400 font-mono uppercase tracking-[0.25em] max-w-lg mx-auto leading-relaxed">
-              E2EE Reale • NIST FIPS 203 ML-KEM-768 + PBKDF2-SHA512 + AES-256-GCM
-            </p>
-          </div>
-        </div>
-
-        {/* Optional Alias */}
-        <div className="quantum-card bg-black/50 border-white/10 p-5 space-y-2">
-          <label className="text-[10px] font-mono text-gray-400 uppercase tracking-widest font-bold block">
-            Nome Nodo / Alias Sessione (opzionale)
-          </label>
-          <input
-            type="text"
-            maxLength={32}
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-            placeholder="Es. Alice_Lab"
-            className="w-full bg-white/[0.03] border border-white/10 rounded-xl px-4 py-3 text-xs text-white font-mono focus:ring-2 focus:ring-quantum-primary/50 outline-none"
-          />
-        </div>
-
-        {/* Hybrid Room Passphrase Card */}
-        <div className="quantum-card bg-emerald-950/15 border border-emerald-500/25 p-5 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label className="text-[10px] sm:text-[11px] font-mono text-emerald-300 uppercase tracking-wider font-bold flex items-center gap-1.5">
-              <KeyRound className="w-3.5 h-3.5" />
-              {kdfUi.chatPassphraseLabel}
-            </label>
-            <span className="px-2 py-0.5 bg-emerald-500/15 border border-emerald-500/30 rounded text-[9px] font-mono text-emerald-300">
-              {kdfUi.kdfBadge}
-            </span>
-          </div>
-
-          <div className="relative flex items-center">
-            <input
-              type={showPassphrase ? 'text' : 'password'}
-              value={roomPassphrase}
-              onChange={(e) => setRoomPassphrase(e.target.value)}
-              placeholder={kdfUi.chatPassphrasePlaceholder}
-              className="w-full bg-black/50 border border-white/15 rounded-xl pl-4 pr-20 py-3 text-xs text-white font-mono placeholder:text-gray-600 focus:ring-2 focus:ring-emerald-400/40 outline-none"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassphrase((v) => !v)}
-              className="absolute right-3 text-[10px] font-mono text-gray-400 hover:text-white flex items-center gap-1 cursor-pointer"
-            >
-              {showPassphrase ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-              <span>{showPassphrase ? kdfUi.hidePassword : kdfUi.showPassword}</span>
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[11px] text-gray-400 font-sans leading-relaxed">{kdfUi.chatPassphraseHint}</p>
-            {roomPassphrase && (
-              <span className={`text-[10px] font-mono font-bold ${strengthColor}`}>
-                {kdfUi.strengthLabel}: {strengthLabelText}
-              </span>
-            )}
-          </div>
-        </div>
-
-        {lobbyError && (
-          <div className="p-3.5 bg-red-500/10 border border-red-500/30 rounded-2xl flex items-center gap-2.5 text-xs font-mono text-red-300">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span>{lobbyError}</span>
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 gap-5">
-          <button
-            onClick={createRoom}
-            disabled={isCreating}
-            className="quantum-card bg-black/60 border-quantum-primary/20 hover:border-quantum-primary/50 transition-all group p-8 flex items-center justify-between relative overflow-hidden cursor-pointer disabled:opacity-50"
-          >
-            <div className="absolute top-0 right-0 p-2 opacity-5 italic font-mono text-4xl select-none">{t('chat_badge_create')}</div>
-            <div className="flex items-center gap-6 text-left relative z-10">
-              <div className="w-16 h-16 rounded-2xl bg-quantum-primary/10 flex items-center justify-center border border-quantum-primary/20 group-hover:scale-110 transition-transform">
-                {isCreating ? <Loader2 className="w-8 h-8 text-quantum-primary animate-spin" /> : <Plus className="w-8 h-8 text-quantum-primary" />}
+      <div className="flex-1 min-h-0 w-full max-w-5xl mx-auto flex flex-col justify-center overflow-y-auto scrollbar-hide px-1 py-2">
+        <div className="w-full space-y-4">
+          {/* Compact Top Header */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-white/10">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="p-3 bg-black/50 border border-quantum-primary/30 rounded-2xl shrink-0">
+                <MessageSquare className="w-7 h-7 text-quantum-primary" />
               </div>
-              <div>
-                <h3 className="text-white font-display font-bold uppercase tracking-[0.15em] text-sm">{t('chat_new_session')}</h3>
-                <p className="text-[10px] text-gray-400 uppercase mt-1.5 tracking-wider">
-                  Genera coppia ML-KEM-768 locale e ottieni un codice stanza reale
-                </p>
-              </div>
-            </div>
-            <ChevronRight className="w-6 h-6 text-gray-700 group-hover:text-quantum-primary group-hover:translate-x-1 transition-all" />
-          </button>
-
-          <div className="quantum-card bg-black/60 border-white/10 p-8 space-y-6 relative overflow-hidden">
-            <div className="absolute top-0 right-0 p-2 opacity-5 italic font-mono text-4xl select-none">{t('chat_badge_join')}</div>
-            <div className="flex items-center gap-6 relative z-10">
-              <div className="w-16 h-16 rounded-2xl bg-white/5 flex items-center justify-center border border-white/5">
-                <KeyIcon className="w-8 h-8 text-gray-500" />
-              </div>
-              <div>
-                <h3 className="text-white font-display font-bold uppercase tracking-[0.15em] text-sm">{t('chat_quick_access')}</h3>
-                <p className="text-[10px] text-gray-400 uppercase mt-1.5 tracking-wider">
-                  Inserisci il codice stanza generato da un altro dispositivo o scheda del browser
+              <div className="min-w-0">
+                <h2 className="text-2xl sm:text-3xl font-display font-black text-white uppercase tracking-tight leading-none">
+                  Quantum <span className="text-quantum-primary">{t('chat_title')}</span>
+                </h2>
+                <p className="text-[11px] text-gray-400 font-mono mt-1 break-words">
+                  E2EE Reale · NIST FIPS 203 ML-KEM-768 · PBKDF2-SHA512 · AES-256-GCM
                 </p>
               </div>
             </div>
 
-            <div className="flex gap-3 relative z-10">
-              <input
-                type="text"
-                placeholder={t('chat_code_placeholder')}
-                value={joinCode}
-                onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                onKeyDown={(e) => e.key === 'Enter' && joinWithCode()}
-                className="flex-1 bg-white/[0.03] border border-white/10 rounded-2xl px-5 py-4 text-sm text-white uppercase tracking-[0.35em] font-mono focus:ring-2 focus:ring-quantum-primary/50 outline-none transition-all placeholder:text-gray-700"
+            <div className="flex items-center gap-2 text-[11px] font-mono text-gray-400 shrink-0">
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  socketConnected
+                    ? 'bg-emerald-400'
+                    : isCloudReady
+                    ? 'bg-cyan-400'
+                    : 'bg-amber-400'
+                }`}
               />
+              <span>
+                {socketConnected
+                  ? 'Relay Socket.IO attivo'
+                  : isCloudReady
+                  ? 'Relay Cloud Firestore pronto'
+                  : 'Relay Cloud Firestore automatico'}
+              </span>
+            </div>
+          </div>
+
+          {lobbyError && (
+            <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-xl flex items-start gap-2.5 text-xs font-mono text-red-200">
+              <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+              <span className="leading-relaxed">{lobbyError}</span>
+            </div>
+          )}
+
+          {/* Balanced 2-Column Lobby Workspace */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5 items-stretch">
+            {/* Left Column: Session Identity & Passphrase */}
+            <div className="min-w-0 bg-black/50 border border-white/10 rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 overflow-hidden">
+              <div className="space-y-4 min-w-0">
+                <div className="min-w-0">
+                  <label className="text-[11px] font-mono text-gray-300 uppercase tracking-wider font-bold block mb-1.5">
+                    Nome Nodo / Alias Sessione (opzionale)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={32}
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    placeholder="Es. Alice_Lab"
+                    className="w-full bg-white/[0.03] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white font-mono focus:ring-2 focus:ring-quantum-primary/50 outline-none"
+                  />
+                </div>
+
+                <div className="pt-3 border-t border-white/10 space-y-2 min-w-0">
+                  <div className="space-y-1 min-w-0">
+                    <label className="text-[11px] font-mono text-emerald-300 uppercase tracking-wider font-bold flex items-start gap-1.5 leading-snug">
+                      <KeyRound className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                      <span className="break-words">{kdfUi.chatPassphraseLabel}</span>
+                    </label>
+                    <p className="text-[10px] font-mono text-emerald-400/80 break-words">
+                      {kdfUi.kdfBadge}
+                    </p>
+                  </div>
+
+                  <div className="relative flex items-center">
+                    <input
+                      type={showPassphrase ? 'text' : 'password'}
+                      value={roomPassphrase}
+                      onChange={(e) => setRoomPassphrase(e.target.value)}
+                      placeholder={kdfUi.chatPassphrasePlaceholder}
+                      className="w-full bg-black/60 border border-white/15 rounded-xl pl-3.5 pr-24 py-2.5 text-xs text-white font-mono placeholder:text-gray-600 focus:ring-2 focus:ring-emerald-400/40 outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassphrase((v) => !v)}
+                      className="absolute right-3 text-[10px] font-mono text-gray-400 hover:text-white flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                    >
+                      {showPassphrase ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      <span>{showPassphrase ? kdfUi.hidePassword : kdfUi.showPassword}</span>
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-0.5 min-w-0">
+                    <p className="text-[11px] text-gray-400 leading-snug flex-1 min-w-[200px]">
+                      {kdfUi.chatPassphraseHint}
+                    </p>
+                    {roomPassphrase && (
+                      <span className={`text-[10px] font-mono font-bold shrink-0 ${strengthColor}`}>
+                        {kdfUi.strengthLabel}: {strengthLabelText}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-white/10 flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] font-mono text-gray-500">
+                <span>Zero Plaintext Relay</span>
+                <span aria-hidden="true">·</span>
+                <span>Chiave in RAM volatile</span>
+              </div>
+            </div>
+
+            {/* Right Column: Create Room & Join Room Actions */}
+            <div className="min-w-0 flex flex-col gap-4">
               <button
-                onClick={joinWithCode}
-                disabled={!joinCode.trim() || isJoining}
-                className="px-8 bg-quantum-primary text-black text-[11px] font-black uppercase rounded-2xl hover:bg-quantum-secondary hover:text-white transition-all disabled:opacity-30 flex items-center justify-center shadow-[0_0_20px_rgba(0,242,255,0.2)] cursor-pointer"
+                type="button"
+                onClick={createRoom}
+                disabled={isCreating}
+                className="bg-black/60 border border-quantum-primary/25 hover:border-quantum-primary/60 rounded-2xl transition-all group p-5 flex items-center justify-between gap-4 relative overflow-hidden cursor-pointer disabled:opacity-50 text-left"
               >
-                {isJoining ? <Loader2 className="w-5 h-5 animate-spin" /> : t('chat_enter_btn')}
+                <div className="flex items-center gap-4 min-w-0">
+                  <div className="w-12 h-12 rounded-xl bg-quantum-primary/10 flex items-center justify-center border border-quantum-primary/25 group-hover:scale-105 transition-transform shrink-0">
+                    {isCreating ? (
+                      <Loader2 className="w-6 h-6 text-quantum-primary animate-spin" />
+                    ) : (
+                      <Plus className="w-6 h-6 text-quantum-primary" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-white font-display font-bold uppercase tracking-wider text-sm">
+                      {t('chat_new_session')}
+                    </h3>
+                    <p className="text-xs text-gray-400 mt-1 leading-snug">
+                      Genera coppia ML-KEM-768 locale e ottieni un codice stanza reale
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-5 h-5 text-gray-500 group-hover:text-quantum-primary group-hover:translate-x-1 transition-all shrink-0" />
               </button>
+
+              <div className="flex-1 min-w-0 bg-black/60 border border-white/10 rounded-2xl p-5 flex flex-col justify-between gap-4 overflow-hidden">
+                <div className="flex items-center gap-4 min-w-0">
+                  <div className="w-12 h-12 rounded-xl bg-white/5 flex items-center justify-center border border-white/10 shrink-0">
+                    <KeyIcon className="w-6 h-6 text-gray-400" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-white font-display font-bold uppercase tracking-wider text-sm">
+                      {t('chat_quick_access')}
+                    </h3>
+                    <p className="text-xs text-gray-400 mt-1 leading-snug">
+                      Inserisci il codice stanza generato da un altro dispositivo o scheda
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2.5 min-w-0">
+                  <input
+                    type="text"
+                    placeholder={t('chat_code_placeholder')}
+                    value={joinCode}
+                    onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                    onKeyDown={(e) => e.key === 'Enter' && joinWithCode()}
+                    className="min-w-0 flex-1 bg-white/[0.03] border border-white/10 rounded-xl px-4 py-3 text-sm text-white uppercase tracking-[0.2em] font-mono focus:ring-2 focus:ring-quantum-primary/50 outline-none transition-all placeholder:text-gray-600 placeholder:tracking-normal"
+                  />
+                  <button
+                    type="button"
+                    onClick={joinWithCode}
+                    disabled={!joinCode.trim() || isJoining}
+                    className="px-6 py-3 bg-quantum-primary text-black text-xs font-black uppercase rounded-xl hover:bg-quantum-secondary hover:text-white transition-all disabled:opacity-30 flex items-center justify-center shadow-[0_0_20px_rgba(0,242,255,0.2)] cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    {isJoining ? <Loader2 className="w-4 h-4 animate-spin" /> : t('chat_enter_btn')}
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -872,22 +919,22 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
   }
 
   return (
-    <div className="max-w-5xl mx-auto h-[85vh] lg:h-[750px] max-h-[900px] flex flex-col bg-black/70 backdrop-blur-3xl border border-white/10 rounded-[2rem] sm:rounded-[2.5rem] overflow-hidden shadow-[0_30px_100px_rgba(0,0,0,0.5)] relative animate-in fade-in zoom-in-95 duration-500">
+    <div className="flex-1 min-h-0 h-full w-full max-w-5xl mx-auto flex flex-col bg-black/70 backdrop-blur-3xl border border-white/10 rounded-2xl sm:rounded-3xl overflow-hidden shadow-[0_20px_70px_rgba(0,0,0,0.5)] relative">
       {/* Header */}
-      <div className="p-4 sm:p-6 bg-white/[0.02] border-b border-white/5 flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-4 relative z-20">
-        <div className="flex items-center gap-3 sm:gap-5">
+      <div className="shrink-0 p-3 sm:p-4 bg-white/[0.02] border-b border-white/10 flex flex-col lg:flex-row lg:items-center justify-between gap-3 relative z-20">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             onClick={handleLeaveRoom}
-            className="p-2 sm:p-3 bg-white/5 hover:bg-white/10 rounded-xl sm:rounded-2xl transition-all text-gray-400 hover:text-white cursor-pointer"
+            className="p-2 sm:p-2.5 bg-white/5 hover:bg-white/10 rounded-xl transition-all text-gray-400 hover:text-white cursor-pointer shrink-0"
             title="Esci e azzera chiave locale"
           >
             <ArrowLeft className="w-4 h-4 sm:w-5 h-5" />
           </button>
 
-          <div className="flex items-center gap-3 sm:gap-4">
-            <div className="relative">
-              <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-quantum-primary/10 border border-quantum-primary/20 flex items-center justify-center">
-                <MessageSquare className="w-5 h-5 sm:w-6 h-6 text-quantum-primary" />
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="relative shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-quantum-primary/10 border border-quantum-primary/20 flex items-center justify-center">
+                <MessageSquare className="w-5 h-5 text-quantum-primary" />
                 <div
                   className={`absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full ${
                     socketConnected ? 'bg-green-500 shadow-[0_0_10px_#22c55e]' : 'bg-amber-500'
@@ -895,33 +942,33 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
                 />
               </div>
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-white font-display font-black uppercase tracking-[0.15em] text-[11px] sm:text-[13px]">
+                <h3 className="text-white font-display font-black uppercase tracking-wider text-xs sm:text-sm whitespace-nowrap">
                   {t('chat_secure_session')}
                 </h3>
-                <span className="px-1.5 py-0.5 bg-quantum-primary/15 text-quantum-primary text-[9px] font-mono font-bold rounded-md border border-quantum-primary/20 tracking-widest">
+                <span className="px-1.5 py-0.5 bg-quantum-primary/15 text-quantum-primary text-[10px] font-mono font-bold rounded border border-quantum-primary/20 tracking-wider">
                   #{roomId}
                 </span>
                 <button
                   type="button"
                   onClick={() => setShowInRoomKeyBar((v) => !v)}
-                  className={`px-2 py-0.5 rounded-md border text-[9px] font-mono font-bold flex items-center gap-1 cursor-pointer transition-all ${
+                  className={`px-2 py-0.5 rounded border text-[10px] font-mono font-bold flex items-center gap-1 cursor-pointer transition-all whitespace-nowrap shrink-0 ${
                     isHybridPassphraseActive
                       ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'
                       : 'bg-white/5 text-gray-400 border-white/15 hover:text-white'
                   }`}
                 >
-                  <KeyRound className="w-2.5 h-2.5" />
+                  <KeyRound className="w-3 h-3" />
                   <span>{isHybridPassphraseActive ? kdfUi.chatRoomHybridBadge : kdfUi.chatRoomStdBadge}</span>
                 </button>
               </div>
-              <div className="flex flex-wrap items-center gap-2 mt-1">
-                <span className="inline-flex items-center gap-1 text-[9px] font-mono text-emerald-400 uppercase font-bold">
+              <div className="flex items-center gap-2 mt-0.5 text-[10px] font-mono min-w-0">
+                <span className="inline-flex items-center gap-1 text-emerald-400 uppercase font-bold whitespace-nowrap shrink-0">
                   <Users className="w-3 h-3" />
                   {peers.length} {peers.length === 1 ? 'Nodo attivo' : 'Nodi attivi'}
                 </span>
-                <span className="text-[9px] font-mono text-gray-500">
+                <span className="text-gray-500 truncate">
                   ({peers.map((p) => (p.peerId === myPeerId ? `${p.name} (Tu)` : p.name)).join(', ')})
                 </span>
               </div>
@@ -930,13 +977,13 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
         </div>
 
         {/* Invite Code Sharing Bar */}
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-          {inviteCode && (
-            <div className="flex items-center gap-3 px-4 py-2 bg-emerald-500/10 border border-emerald-500/25 rounded-xl">
-              <div>
-                <p className="text-[8px] font-mono text-gray-400 uppercase tracking-widest">Codice Invito Reale</p>
-                <p className="text-xs sm:text-sm font-mono text-white font-black tracking-[0.25em]">{inviteCode}</p>
-              </div>
+        {inviteCode && (
+          <div className="flex items-center justify-between sm:justify-end gap-2.5 px-3 py-1.5 bg-emerald-500/10 border border-emerald-500/25 rounded-xl shrink-0">
+            <div>
+              <p className="text-[9px] font-mono text-gray-400 uppercase tracking-wider">Codice Invito</p>
+              <p className="text-xs sm:text-sm font-mono text-white font-black tracking-[0.2em]">{inviteCode}</p>
+            </div>
+            <div className="flex items-center gap-1.5">
               <button
                 onClick={copyInviteCode}
                 className="p-2 bg-white/5 hover:bg-quantum-primary hover:text-black rounded-lg transition-all text-quantum-primary cursor-pointer"
@@ -953,13 +1000,13 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
                 <RefreshCcw className={`w-4 h-4 ${isRotatingCode ? 'animate-spin' : ''}`} />
               </button>
             </div>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Collapsible In-Room Hybrid Passphrase Configurator */}
       {showInRoomKeyBar && (
-        <div className="mx-4 sm:mx-6 mt-3 p-3.5 bg-emerald-950/30 border border-emerald-500/35 rounded-xl flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 z-20">
+        <div className="shrink-0 mx-3 sm:mx-4 mt-2.5 p-3 bg-emerald-950/30 border border-emerald-500/35 rounded-xl flex flex-col sm:flex-row items-stretch sm:items-center gap-2 z-20">
           <input
             type="password"
             value={inRoomPassphraseInput}
@@ -972,7 +1019,7 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
               type="button"
               disabled={!inRoomPassphraseInput.trim()}
               onClick={handleApplyInRoomPassphrase}
-              className="px-3 py-2 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-black text-[10px] font-black uppercase rounded-lg cursor-pointer"
+              className="px-3 py-2 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-black text-[10px] font-black uppercase rounded-lg cursor-pointer whitespace-nowrap"
             >
               {kdfUi.chatPassphraseSetBtn}
             </button>
@@ -980,7 +1027,7 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
               <button
                 type="button"
                 onClick={handleClearInRoomPassphrase}
-                className="px-3 py-2 bg-red-500/20 hover:bg-red-500/30 text-red-300 border border-red-500/30 text-[10px] font-bold uppercase rounded-lg cursor-pointer"
+                className="px-3 py-2 bg-red-500/20 hover:bg-red-500/30 text-red-300 border border-red-500/30 text-[10px] font-bold uppercase rounded-lg cursor-pointer whitespace-nowrap"
               >
                 {kdfUi.chatPassphraseClearBtn}
               </button>
@@ -990,14 +1037,14 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
       )}
 
       {roomError && (
-        <div className="mx-6 mt-3 p-3 bg-red-500/10 border border-red-500/30 rounded-xl flex items-center gap-2 text-xs font-mono text-red-300">
+        <div className="shrink-0 mx-3 sm:mx-4 mt-2.5 p-2.5 bg-red-500/10 border border-red-500/30 rounded-xl flex items-center gap-2 text-xs font-mono text-red-300">
           <AlertTriangle className="w-4 h-4 shrink-0" />
           <span>{roomError}</span>
         </div>
       )}
 
-      {/* Messages */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 sm:p-8 space-y-6 scrollbar-hide relative z-10">
+      {/* Messages (internal scroll only; never triggers outer page scrollbar) */}
+      <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 space-y-4 scrollbar-hide relative z-10">
         {messages.map((msg) => {
           const isMe = msg.senderId === myPeerId;
           const isSystem = msg.senderId === 'system';
@@ -1010,9 +1057,9 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
               animate={{ opacity: 1, y: 0, scale: 1 }}
               className={`flex w-full ${isMe ? 'justify-end' : 'justify-start'}`}
             >
-              <div className={`max-w-[80%] sm:max-w-[70%] flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
-                <div className="flex items-center gap-2 mb-1.5 px-2">
-                  <span className="text-[9px] font-mono text-gray-400 uppercase font-bold tracking-wider">
+              <div className={`max-w-[85%] sm:max-w-[72%] flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
+                <div className="flex items-center gap-2 mb-1 px-1">
+                  <span className="text-[10px] font-mono text-gray-400 uppercase font-bold tracking-wider">
                     {displaySender}
                   </span>
                   {isSystem ? (
@@ -1023,21 +1070,21 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
                 </div>
 
                 <div
-                  className={`p-4 sm:p-5 rounded-2xl relative shadow-xl w-full ${
+                  className={`p-3.5 sm:p-4 rounded-2xl relative shadow-xl w-full ${
                     isMe
                       ? 'bg-gradient-to-br from-quantum-primary/20 to-quantum-primary/5 border border-quantum-primary/30 text-white rounded-tr-none'
                       : isSystem
-                      ? 'bg-white/[0.02] border border-white/10 text-gray-300 font-mono text-[11px] rounded-tl-none'
+                      ? 'bg-white/[0.02] border border-white/10 text-gray-300 font-mono text-xs rounded-tl-none'
                       : 'bg-white/[0.05] border border-white/15 text-gray-100 rounded-tl-none backdrop-blur-md'
                   }`}
                 >
                   {msg.isEncrypted && msg.kemCipherPreview && (
-                    <div className="mb-3 p-2.5 bg-black/60 border border-white/10 rounded-xl flex items-center gap-3">
+                    <div className="mb-2.5 p-2 bg-black/60 border border-white/10 rounded-xl flex items-center gap-2.5">
                       <div className="flex-1 min-w-0">
-                        <span className="text-[8px] font-mono text-quantum-primary uppercase tracking-widest font-bold block">
+                        <span className="text-[9px] font-mono text-quantum-primary uppercase tracking-wider font-bold block">
                           ML-KEM-768 {isHybridPassphraseActive ? '+ PBKDF2-SHA512 ' : ''}CIPHERTEXT HEADER
                         </span>
-                        <span className="text-[9px] font-mono text-quantum-primary/60 break-all">
+                        <span className="text-[10px] font-mono text-quantum-primary/60 break-all">
                           0x{msg.kemCipherPreview}...
                         </span>
                       </div>
@@ -1050,10 +1097,10 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
                   </p>
 
                   {msg.isEncrypted && !msg.decryptError && (
-                    <div className="mt-3 pt-2.5 border-t border-white/10 flex items-center justify-between gap-4">
+                    <div className="mt-2.5 pt-2 border-t border-white/10 flex items-center justify-between gap-4">
                       <div className="flex items-center gap-2">
-                        <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
-                        <span className="text-[8px] font-mono text-emerald-400 uppercase font-bold tracking-widest">
+                        <div className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                        <span className="text-[9px] font-mono text-emerald-400 uppercase font-bold tracking-wider">
                           Decifrato E2EE in locale ({isHybridPassphraseActive ? 'FIPS 203 + KDF' : 'FIPS 203'})
                         </span>
                       </div>
@@ -1068,9 +1115,9 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
       </div>
 
       {/* Input */}
-      <div className="p-4 sm:p-6 bg-gradient-to-t from-black to-transparent border-t border-white/5 relative z-20">
+      <div className="shrink-0 p-3 sm:p-4 bg-gradient-to-t from-black to-transparent border-t border-white/10 relative z-20">
         <div className="relative flex items-center max-w-5xl mx-auto">
-          <div className="absolute left-4 sm:left-5">
+          <div className="absolute left-3.5 sm:left-4">
             <Terminal className="w-4 h-4 sm:w-5 h-5 text-gray-500" />
           </div>
           <input
@@ -1079,18 +1126,18 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
             onChange={(e) => setInputValue(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleSend()}
             placeholder={t('chat_secure_command')}
-            className="w-full bg-white/[0.03] border border-white/10 rounded-2xl py-4 pl-11 sm:pl-14 pr-20 text-xs sm:text-sm text-white placeholder:text-gray-600 focus:ring-2 focus:ring-quantum-primary/40 shadow-inner outline-none transition-all"
+            className="w-full bg-white/[0.03] border border-white/10 rounded-xl py-3 pl-10 sm:pl-12 pr-16 text-xs sm:text-sm text-white placeholder:text-gray-600 focus:ring-2 focus:ring-quantum-primary/40 shadow-inner outline-none transition-all"
           />
           <button
             onClick={handleSend}
             disabled={!inputValue.trim() || !roomId || isSending}
-            className="absolute right-2 p-3 bg-quantum-primary text-black rounded-xl hover:bg-cyan-300 transition-all disabled:opacity-30 shadow-[0_0_25px_rgba(0,242,255,0.25)] cursor-pointer"
+            className="absolute right-1.5 p-2.5 bg-quantum-primary text-black rounded-lg hover:bg-cyan-300 transition-all disabled:opacity-30 shadow-[0_0_20px_rgba(0,242,255,0.25)] cursor-pointer"
           >
-            {isSending ? <Loader2 className="w-5 h-5 animate-spin" /> : <Send className="w-5 h-5" />}
+            {isSending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
           </button>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center justify-center gap-6 text-[9px] font-mono text-gray-500 uppercase font-bold tracking-widest">
+        <div className="mt-2.5 flex flex-wrap items-center justify-center gap-x-6 gap-y-1 text-[10px] font-mono text-gray-500 uppercase font-bold tracking-wider">
           <div className="flex items-center gap-1.5">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
             <span>Zero Plaintext Server Relay</span>

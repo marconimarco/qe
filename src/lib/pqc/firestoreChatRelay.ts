@@ -13,6 +13,7 @@ import {
   Timestamp,
 } from 'firebase/firestore';
 import { auth, db, OperationType, handleFirestoreError } from '../../firebase';
+import { ensureAnonymousFirebaseSession } from '../../services/firebaseSync';
 import type { ChatPeerPublic, EncryptedWireMessage, PeerKemEnvelope } from './e2eeChatCrypto';
 
 function randomHex(byteCount: number): string {
@@ -42,7 +43,23 @@ function toIso(val: unknown): string {
 }
 
 export function isFirestoreChatAvailable(): boolean {
-  return Boolean(auth.currentUser && auth.currentUser.emailVerified);
+  return Boolean(auth.currentUser);
+}
+
+export async function ensureFirestoreChatSession() {
+  if (!auth.currentUser) {
+    const res = await ensureAnonymousFirebaseSession();
+    if (!res.ok) {
+      throw new Error(
+        res.errorMessage ||
+          'Impossibile inizializzare il canale Cloud Firestore per la Chat E2EE.'
+      );
+    }
+  }
+  if (!auth.currentUser) {
+    throw new Error('Sessione tecnica Firebase non disponibile per il relay Cloud Firestore.');
+  }
+  return auth.currentUser;
 }
 
 export async function createFirestorePqcRoom(params: {
@@ -54,12 +71,7 @@ export async function createFirestorePqcRoom(params: {
   peerId: string;
   peers: ChatPeerPublic[];
 }> {
-  const fbUser = auth.currentUser;
-  if (!fbUser || !fbUser.emailVerified) {
-    throw new Error(
-      'Per la Chat PQC su GitHub Pages senza server Node, accedi prima con Google (Cloud Firestore) dalla schermata di login.'
-    );
-  }
+  const fbUser = await ensureFirestoreChatSession();
 
   const cleanPk = params.publicKeyHex.trim().toLowerCase();
   if (!/^[0-9a-f]{2368}$/.test(cleanPk)) {
@@ -132,12 +144,7 @@ export async function joinFirestorePqcRoom(params: {
   peers: ChatPeerPublic[];
   encryptedHistory: EncryptedWireMessage[];
 }> {
-  const fbUser = auth.currentUser;
-  if (!fbUser || !fbUser.emailVerified) {
-    throw new Error(
-      'Per entrare in una stanza E2EE via Firestore su GitHub Pages, accedi prima con Google (Cloud Firestore).'
-    );
-  }
+  const fbUser = await ensureFirestoreChatSession();
 
   const cleanCode = params.inviteCode.trim().toUpperCase();
   if (!/^[A-Z0-9]{6,12}$/.test(cleanCode)) {
@@ -231,10 +238,7 @@ export async function rotateFirestoreInviteCode(params: {
   roomId: string;
   oldInviteCode: string;
 }): Promise<string> {
-  const fbUser = auth.currentUser;
-  if (!fbUser || !fbUser.emailVerified) {
-    throw new Error('Autenticazione Firestore richiesta.');
-  }
+  const fbUser = await ensureFirestoreChatSession();
 
   const newCode = generateInviteCode(6);
   const path = `pqc_rooms/${params.roomId}`;
@@ -269,10 +273,7 @@ export async function sendFirestoreEncryptedMessage(params: {
   ciphertext: string;
   envelopes: Record<string, PeerKemEnvelope>;
 }): Promise<void> {
-  const fbUser = auth.currentUser;
-  if (!fbUser || !fbUser.emailVerified) {
-    throw new Error('Autenticazione Firestore richiesta.');
-  }
+  const fbUser = await ensureFirestoreChatSession();
 
   const cleanMsgId = params.messageId.replace(/[^a-zA-Z0-9_\-]/g, '_').slice(0, 128);
   const cleanSenderName = (params.senderName || 'Nodo').trim().slice(0, 32) || 'Nodo';
@@ -297,7 +298,7 @@ export async function sendFirestoreEncryptedMessage(params: {
 
 export async function leaveFirestorePqcRoom(roomId: string, peerId: string): Promise<void> {
   const fbUser = auth.currentUser;
-  if (!fbUser || !fbUser.emailVerified) return;
+  if (!fbUser) return;
   try {
     await deleteDoc(doc(db, 'pqc_rooms', roomId, 'peers', peerId));
   } catch (err) {
