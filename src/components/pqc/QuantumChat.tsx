@@ -20,9 +20,6 @@ import {
   RefreshCcw,
   Users,
   AlertTriangle,
-  KeyRound,
-  Eye,
-  EyeOff,
 } from 'lucide-react';
 import axios from 'axios';
 import { io, Socket } from 'socket.io-client';
@@ -46,11 +43,6 @@ import {
   sendFirestoreEncryptedMessage,
   subscribeFirestorePqcRoom,
 } from '../../lib/pqc/firestoreChatRelay';
-import {
-  deriveChatRoomPassphraseKey,
-  evaluatePasswordStrength,
-} from '../../lib/pqc/passwordKdf';
-import { getPqcKdfPack } from '../../lib/pqc/pqcKdfTranslations';
 
 interface UiChatMessage {
   id: string;
@@ -65,17 +57,11 @@ interface UiChatMessage {
   timestamp?: string;
 }
 
-export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean) => void }) {
-  const { t, language } = useTranslation();
-  const kdfUi = getPqcKdfPack(language);
+export default function QuantumChat({ onBack: _onBack }: { onBack?: (forceHome?: boolean) => void }) {
+  const { t } = useTranslation();
 
   const [view, setView] = useState<'lobby' | 'chat'>('lobby');
-  const [displayName, setDisplayName] = useState('');
-  const [roomPassphrase, setRoomPassphrase] = useState('');
-  const [showPassphrase, setShowPassphrase] = useState(false);
-  const [isHybridPassphraseActive, setIsHybridPassphraseActive] = useState(false);
-  const [inRoomPassphraseInput, setInRoomPassphraseInput] = useState('');
-  const [showInRoomKeyBar, setShowInRoomKeyBar] = useState(false);
+  const [wizardStep, setWizardStep] = useState<'choose' | 'join'>('choose');
 
   const [roomId, setRoomId] = useState<string | null>(null);
   const [inviteCode, setInviteCode] = useState<string | null>(null);
@@ -100,32 +86,12 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
   const firestoreUnsubRef = useRef<(() => void) | null>(null);
   const transportModeRef = useRef<'socket' | 'firestore'>('socket');
   const mySecretKeyRef = useRef<Uint8Array | null>(null);
-  const roomPassphraseKeyRef = useRef<Uint8Array | null>(null);
   const myPeerIdRef = useRef<string | null>(null);
   const roomIdRef = useRef<string | null>(null);
   const peerTokenRef = useRef<string | null>(null);
   const seenMessageIdsRef = useRef<Set<string>>(new Set());
-  const wireMessagesRef = useRef<Map<string, EncryptedWireMessage>>(new Map());
   const scrollRef = useRef<HTMLDivElement>(null);
-
-  const pwStrength = evaluatePasswordStrength(roomPassphrase);
-  const strengthColor =
-    pwStrength === 'very_strong'
-      ? 'text-emerald-400'
-      : pwStrength === 'strong'
-      ? 'text-cyan-400'
-      : pwStrength === 'medium'
-      ? 'text-amber-300'
-      : 'text-red-400';
-
-  const strengthLabelText =
-    pwStrength === 'very_strong'
-      ? kdfUi.strengthVeryStrong
-      : pwStrength === 'strong'
-      ? kdfUi.strengthStrong
-      : pwStrength === 'medium'
-      ? kdfUi.strengthMedium
-      : kdfUi.strengthWeak;
+  const joinCodeInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     transportModeRef.current = transportMode;
@@ -142,13 +108,7 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
       zeroizeBuffer(mySecretKeyRef.current);
       mySecretKeyRef.current = null;
     }
-    if (roomPassphraseKeyRef.current) {
-      zeroizeBuffer(roomPassphraseKeyRef.current);
-      roomPassphraseKeyRef.current = null;
-    }
-    setIsHybridPassphraseActive(false);
     seenMessageIdsRef.current.clear();
-    wireMessagesRef.current.clear();
   }, []);
 
   const decryptIncomingWireMessage = useCallback(
@@ -172,7 +132,6 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
           wireMessage: wireMsg,
           myPeerId: activePeerId,
           mySecretKeyBytes: skBytes,
-          roomPassphraseKeyBytes: roomPassphraseKeyRef.current,
         });
         return {
           id: wireMsg.id,
@@ -190,7 +149,7 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
           senderId: wireMsg.senderPeerId,
           senderName: wireMsg.senderName,
           content: hasEnvelope
-            ? `[${kdfUi.chatPassphraseMissingErr}]`
+            ? '[Impossibile decifrare questo messaggio con la chiave locale corrente]'
             : '[Messaggio cifrato prima del tuo ingresso: Forward Secrecy attiva, chiave non incapsulata per questo dispositivo]',
           isEncrypted: true,
           decryptError: err?.message || 'Decapsulamento ML-KEM fallito',
@@ -198,7 +157,7 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
         };
       }
     },
-    [kdfUi.chatPassphraseMissingErr]
+    []
   );
 
   // Real-time Socket.IO connection
@@ -237,7 +196,6 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
     sock.on('new-message', async (wireMsg: EncryptedWireMessage) => {
       if (!wireMsg?.id || seenMessageIdsRef.current.has(wireMsg.id)) return;
       seenMessageIdsRef.current.add(wireMsg.id);
-      wireMessagesRef.current.set(wireMsg.id, wireMsg);
       const uiMsg = await decryptIncomingWireMessage(wireMsg);
       setMessages((prev) => (prev.some((m) => m.id === uiMsg.id) ? prev : [...prev, uiMsg]));
     });
@@ -289,7 +247,6 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
         onMessage: async (wireMsg) => {
           if (!wireMsg?.id || seenMessageIdsRef.current.has(wireMsg.id)) return;
           seenMessageIdsRef.current.add(wireMsg.id);
-          wireMessagesRef.current.set(wireMsg.id, wireMsg);
           const uiMsg = await decryptIncomingWireMessage(wireMsg);
           setMessages((prev) => (prev.some((m) => m.id === uiMsg.id) ? prev : [...prev, uiMsg]));
         },
@@ -301,52 +258,6 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
     [decryptIncomingWireMessage]
   );
 
-  const activatePassphraseForRoom = async (targetRoomId: string, pass: string) => {
-    if (roomPassphraseKeyRef.current) {
-      zeroizeBuffer(roomPassphraseKeyRef.current);
-      roomPassphraseKeyRef.current = null;
-    }
-    const cleanPass = pass.trim();
-    if (!cleanPass) {
-      setIsHybridPassphraseActive(false);
-      return;
-    }
-    roomPassphraseKeyRef.current = await deriveChatRoomPassphraseKey({
-      roomId: targetRoomId,
-      passphrase: cleanPass,
-    });
-    setIsHybridPassphraseActive(true);
-  };
-
-  const reDecryptCachedHistory = async () => {
-    if (wireMessagesRef.current.size === 0) return;
-    const updated: UiChatMessage[] = [];
-    for (const msg of messages) {
-      const wire = wireMessagesRef.current.get(msg.id);
-      if (wire) {
-        updated.push(await decryptIncomingWireMessage(wire));
-      } else {
-        updated.push(msg);
-      }
-    }
-    setMessages(updated);
-  };
-
-  const handleApplyInRoomPassphrase = async () => {
-    if (!roomId) return;
-    await activatePassphraseForRoom(roomId, inRoomPassphraseInput);
-    await reDecryptCachedHistory();
-    setInRoomPassphraseInput('');
-    setShowInRoomKeyBar(false);
-  };
-
-  const handleClearInRoomPassphrase = async () => {
-    if (!roomId) return;
-    await activatePassphraseForRoom(roomId, '');
-    await reDecryptCachedHistory();
-    setShowInRoomKeyBar(false);
-  };
-
   const createRoom = async () => {
     setLobbyError(null);
     setRoomError(null);
@@ -357,8 +268,8 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
     setIsCreating(true);
     try {
       scrubLocalSessionKeys();
-      // Generate real FIPS 203 ML-KEM-768 keypair purely in browser RAM (mixed with passphrase KDF if provided)
-      const kp = await generateClientMlKemKeyPair(roomPassphrase.trim() || undefined);
+      // Generate real FIPS 203 ML-KEM-768 keypair purely in browser RAM
+      const kp = await generateClientMlKemKeyPair();
       mySecretKeyRef.current = kp.secretKeyBytes;
 
       let useFirestoreFallback = false;
@@ -368,7 +279,6 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
           '/api/pqc/chat/create-room',
           {
             publicKey: kp.publicKeyHex,
-            displayName: displayName.trim() || undefined,
           },
           { timeout: 5000 }
         );
@@ -394,8 +304,6 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
           peers: initialPeers,
         } = serverData;
 
-        await activatePassphraseForRoom(newRoomId, roomPassphrase);
-
         setTransportMode('socket');
         transportModeRef.current = 'socket';
         myPeerIdRef.current = newPeerId;
@@ -409,6 +317,9 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
         setPeers(initialPeers || []);
         setView('chat');
 
+        if (socketRef.current && !socketRef.current.connected) {
+          socketRef.current.connect();
+        }
         socketRef.current?.emit('join-room', {
           roomId: newRoomId,
           peerId: newPeerId,
@@ -422,9 +333,7 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
             senderName: 'SYSTEM',
             systemKind: 'created',
             roomCode: newInviteCode,
-            content: `Sessione E2EE creata (ID #${newRoomId}). Codice invito: ${newInviteCode}.${
-              roomPassphrase.trim() ? ' Doppia protezione Ibrida ML-KEM-768 + Password PBKDF2-SHA512 attiva.' : ''
-            }`,
+            content: `Sessione E2EE creata (ID #${newRoomId}). Condividi il codice invito: ${newInviteCode}.`,
             isEncrypted: false,
           },
         ]);
@@ -433,10 +342,7 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
 
       const fsRoom = await createFirestorePqcRoom({
         publicKeyHex: kp.publicKeyHex,
-        displayName: displayName.trim() || undefined,
       });
-
-      await activatePassphraseForRoom(fsRoom.roomId, roomPassphrase);
 
       setTransportMode('firestore');
       transportModeRef.current = 'firestore';
@@ -463,9 +369,7 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
           senderName: 'SYSTEM',
           systemKind: 'created',
           roomCode: fsRoom.inviteCode,
-          content: `Sessione E2EE Cloud Firestore creata (ID #${fsRoom.roomId}). Codice invito: ${fsRoom.inviteCode}.${
-            roomPassphrase.trim() ? ' Doppia protezione Ibrida ML-KEM-768 + Password PBKDF2-SHA512 attiva.' : ''
-          }`,
+          content: `Sessione E2EE Cloud Firestore creata (ID #${fsRoom.roomId}). Condividi il codice invito: ${fsRoom.inviteCode}.`,
           isEncrypted: false,
         },
       ]);
@@ -490,7 +394,7 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
 
     try {
       scrubLocalSessionKeys();
-      const kp = await generateClientMlKemKeyPair(roomPassphrase.trim() || undefined);
+      const kp = await generateClientMlKemKeyPair();
       mySecretKeyRef.current = kp.secretKeyBytes;
 
       let useFirestoreFallback = false;
@@ -501,7 +405,6 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
           {
             code: cleanCode,
             publicKey: kp.publicKeyHex,
-            displayName: displayName.trim() || undefined,
           },
           { timeout: 5000 }
         );
@@ -528,8 +431,6 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
           encryptedHistory,
         } = serverData;
 
-        await activatePassphraseForRoom(joinedRoomId, roomPassphrase);
-
         setTransportMode('socket');
         transportModeRef.current = 'socket';
         myPeerIdRef.current = newPeerId;
@@ -543,6 +444,9 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
         setPeers(currentPeers || []);
         setView('chat');
 
+        if (socketRef.current && !socketRef.current.connected) {
+          socketRef.current.connect();
+        }
         socketRef.current?.emit('join-room', {
           roomId: joinedRoomId,
           peerId: newPeerId,
@@ -564,7 +468,6 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
         if (Array.isArray(encryptedHistory)) {
           for (const wireMsg of encryptedHistory as EncryptedWireMessage[]) {
             seenMessageIdsRef.current.add(wireMsg.id);
-            wireMessagesRef.current.set(wireMsg.id, wireMsg);
             historyUi.push(await decryptIncomingWireMessage(wireMsg));
           }
         }
@@ -576,10 +479,7 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
       const fsJoined = await joinFirestorePqcRoom({
         inviteCode: cleanCode,
         publicKeyHex: kp.publicKeyHex,
-        displayName: displayName.trim() || undefined,
       });
-
-      await activatePassphraseForRoom(fsJoined.roomId, roomPassphrase);
 
       setTransportMode('firestore');
       transportModeRef.current = 'firestore';
@@ -611,7 +511,6 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
 
       for (const wireMsg of fsJoined.encryptedHistory) {
         seenMessageIdsRef.current.add(wireMsg.id);
-        wireMessagesRef.current.set(wireMsg.id, wireMsg);
         historyUi.push(await decryptIncomingWireMessage(wireMsg));
       }
 
@@ -663,7 +562,13 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
     }
     socketRef.current?.emit('leave-room');
     scrubLocalSessionKeys();
+    setTransportMode('socket');
+    transportModeRef.current = 'socket';
+    setSocketConnected(Boolean(socketRef.current?.connected));
     setView('lobby');
+    setWizardStep('choose');
+    setJoinCode('');
+    setLobbyError(null);
     setRoomId(null);
     setInviteCode(null);
     setMyPeerId(null);
@@ -671,7 +576,6 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
     setPeers([]);
     setMessages([]);
     setRoomError(null);
-    setShowInRoomKeyBar(false);
   };
 
   const handleSend = async () => {
@@ -694,7 +598,6 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
         messageId,
         senderPeerId: myPeerId,
         peers: targetPeers,
-        roomPassphraseKeyBytes: roomPassphraseKeyRef.current,
       });
 
       if (transportMode === 'firestore') {
@@ -703,7 +606,7 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
           roomId,
           messageId,
           senderPeerId: myPeerId,
-          senderName: myPeer?.name || displayName.trim() || `Nodo_${myPeerId.slice(0, 4).toUpperCase()}`,
+          senderName: myPeer?.name || `Nodo_${myPeerId.slice(0, 4).toUpperCase()}`,
           iv,
           ciphertext,
           envelopes,
@@ -735,9 +638,26 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
 
   if (view === 'lobby') {
     const isCloudReady = cloudRelayReady || isFirestoreChatAvailable();
+    const goToStep = (next: 'choose' | 'join') => {
+      setLobbyError(null);
+      if (next === 'choose') {
+        setJoinCode('');
+      }
+      setWizardStep(next);
+    };
+
+    const handleJoinAttempt = () => {
+      if (!joinCode.trim()) {
+        setLobbyError('Inserisci il codice invito della stanza per partecipare.');
+        joinCodeInputRef.current?.focus();
+        return;
+      }
+      void joinWithCode();
+    };
+
     return (
-      <div className="flex-1 min-h-0 w-full max-w-5xl mx-auto flex flex-col justify-center overflow-y-auto scrollbar-hide px-1 py-2">
-        <div className="w-full space-y-4">
+      <div className="flex-1 min-h-0 w-full max-w-4xl mx-auto flex flex-col overflow-y-auto scrollbar-hide px-1 py-2">
+        <div className="w-full space-y-5 my-auto">
           {/* Compact Top Header */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-white/10">
             <div className="flex items-center gap-3.5 min-w-0">
@@ -749,7 +669,7 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
                   Quantum <span className="text-quantum-primary">{t('chat_title')}</span>
                 </h2>
                 <p className="text-[11px] text-gray-400 font-mono mt-1 break-words">
-                  E2EE Reale · NIST FIPS 203 ML-KEM-768 · PBKDF2-SHA512 · AES-256-GCM
+                  E2EE Reale · NIST FIPS 203 ML-KEM-768 · AES-256-GCM
                 </p>
               </div>
             </div>
@@ -781,138 +701,145 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
             </div>
           )}
 
-          {/* Balanced 2-Column Lobby Workspace */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5 items-stretch">
-            {/* Left Column: Session Identity & Passphrase */}
-            <div className="min-w-0 bg-black/50 border border-white/10 rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 overflow-hidden">
-              <div className="space-y-4 min-w-0">
+          {/* Step 1: Choose Create (1-click) vs Join with Code */}
+          {wizardStep === 'choose' && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2 text-xs font-mono text-gray-400">
+                <span>Scegli come iniziare</span>
+                <span className="hidden sm:inline text-gray-500">
+                  Zero Plaintext Relay · Chiave in RAM locale
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch">
+                <button
+                  type="button"
+                  onClick={createRoom}
+                  disabled={isCreating}
+                  className="min-w-0 bg-black/60 border border-quantum-primary/30 hover:border-quantum-primary/70 disabled:opacity-60 rounded-2xl p-6 flex flex-col justify-between gap-6 text-left transition-all group cursor-pointer"
+                >
+                  <div className="space-y-3">
+                    <div className="w-12 h-12 rounded-xl bg-quantum-primary/10 border border-quantum-primary/25 flex items-center justify-center group-hover:scale-105 transition-transform">
+                      {isCreating ? (
+                        <Loader2 className="w-6 h-6 text-quantum-primary animate-spin" />
+                      ) : (
+                        <Plus className="w-6 h-6 text-quantum-primary" />
+                      )}
+                    </div>
+                    <div>
+                      <h3 className="text-base sm:text-lg font-display font-bold text-white uppercase tracking-wide">
+                        {t('chat_new_session')}
+                      </h3>
+                      <p className="text-xs sm:text-sm text-gray-400 mt-1.5 leading-relaxed">
+                        Apri subito una nuova stanza cifrata e ottieni il codice invito da inviare a chi vuoi invitare.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="pt-3 border-t border-white/10 flex items-center justify-between text-xs font-mono font-bold text-quantum-primary uppercase tracking-wider">
+                    <span className="whitespace-nowrap">
+                      {isCreating ? 'Creazione in corso...' : 'Crea nuova chat'}
+                    </span>
+                    <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform shrink-0" />
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => goToStep('join')}
+                  disabled={isCreating}
+                  className="min-w-0 bg-black/60 border border-white/15 hover:border-cyan-400/60 disabled:opacity-60 rounded-2xl p-6 flex flex-col justify-between gap-6 text-left transition-all group cursor-pointer"
+                >
+                  <div className="space-y-3">
+                    <div className="w-12 h-12 rounded-xl bg-white/5 border border-white/15 flex items-center justify-center group-hover:scale-105 transition-transform">
+                      <KeyIcon className="w-6 h-6 text-cyan-300" />
+                    </div>
+                    <div>
+                      <h3 className="text-base sm:text-lg font-display font-bold text-white uppercase tracking-wide">
+                        Partecipa con codice
+                      </h3>
+                      <p className="text-xs sm:text-sm text-gray-400 mt-1.5 leading-relaxed">
+                        Hai ricevuto un codice invito? Ti basta inserire solo il codice per entrare nella chat.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="pt-3 border-t border-white/10 flex items-center justify-between text-xs font-mono font-bold text-cyan-300 uppercase tracking-wider">
+                    <span className="whitespace-nowrap">Inserisci codice</span>
+                    <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform shrink-0" />
+                  </div>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Step 2: Join Room with Code Only */}
+          {wizardStep === 'join' && (
+            <div className="bg-black/60 border border-white/15 rounded-2xl p-5 sm:p-6 space-y-5 overflow-hidden">
+              <div className="flex items-center justify-between gap-3 pb-3 border-b border-white/10">
                 <div className="min-w-0">
-                  <label className="text-[11px] font-mono text-gray-300 uppercase tracking-wider font-bold block mb-1.5">
-                    Nome Nodo / Alias Sessione (opzionale)
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={32}
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder="Es. Alice_Lab"
-                    className="w-full bg-white/[0.03] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white font-mono focus:ring-2 focus:ring-quantum-primary/50 outline-none"
-                  />
+                  <p className="text-[11px] font-mono text-cyan-300">
+                    Accesso rapido · Solo codice invito
+                  </p>
+                  <h3 className="text-base sm:text-lg font-display font-bold text-white uppercase tracking-wide mt-0.5">
+                    Inserisci il codice ricevuto
+                  </h3>
                 </div>
-
-                <div className="pt-3 border-t border-white/10 space-y-2 min-w-0">
-                  <div className="space-y-1 min-w-0">
-                    <label className="text-[11px] font-mono text-emerald-300 uppercase tracking-wider font-bold flex items-start gap-1.5 leading-snug">
-                      <KeyRound className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                      <span className="break-words">{kdfUi.chatPassphraseLabel}</span>
-                    </label>
-                    <p className="text-[10px] font-mono text-emerald-400/80 break-words">
-                      {kdfUi.kdfBadge}
-                    </p>
-                  </div>
-
-                  <div className="relative flex items-center">
-                    <input
-                      type={showPassphrase ? 'text' : 'password'}
-                      value={roomPassphrase}
-                      onChange={(e) => setRoomPassphrase(e.target.value)}
-                      placeholder={kdfUi.chatPassphrasePlaceholder}
-                      className="w-full bg-black/60 border border-white/15 rounded-xl pl-3.5 pr-24 py-2.5 text-xs text-white font-mono placeholder:text-gray-600 focus:ring-2 focus:ring-emerald-400/40 outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassphrase((v) => !v)}
-                      className="absolute right-3 text-[10px] font-mono text-gray-400 hover:text-white flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                    >
-                      {showPassphrase ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                      <span>{showPassphrase ? kdfUi.hidePassword : kdfUi.showPassword}</span>
-                    </button>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-0.5 min-w-0">
-                    <p className="text-[11px] text-gray-400 leading-snug flex-1 min-w-[200px]">
-                      {kdfUi.chatPassphraseHint}
-                    </p>
-                    {roomPassphrase && (
-                      <span className={`text-[10px] font-mono font-bold shrink-0 ${strengthColor}`}>
-                        {kdfUi.strengthLabel}: {strengthLabelText}
-                      </span>
-                    )}
-                  </div>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => goToStep('choose')}
+                  disabled={isJoining}
+                  className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-mono text-gray-300 hover:text-white flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 min-h-[40px]"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Indietro</span>
+                </button>
               </div>
 
-              <div className="pt-3 border-t border-white/10 flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] font-mono text-gray-500">
-                <span>Zero Plaintext Relay</span>
-                <span aria-hidden="true">·</span>
-                <span>Chiave in RAM volatile</span>
+              <div>
+                <label className="text-xs font-mono text-gray-200 font-bold block mb-1.5">
+                  Codice invito stanza
+                </label>
+                <input
+                  ref={joinCodeInputRef}
+                  type="text"
+                  autoFocus
+                  placeholder="Es. A7K9P2"
+                  value={joinCode}
+                  onChange={(e) => {
+                    setJoinCode(e.target.value.toUpperCase());
+                    if (lobbyError) setLobbyError(null);
+                  }}
+                  onKeyDown={(e) => e.key === 'Enter' && handleJoinAttempt()}
+                  className="w-full bg-white/[0.03] border border-white/15 rounded-xl px-4 py-3.5 text-base sm:text-lg text-white uppercase tracking-[0.28em] font-mono focus:ring-2 focus:ring-quantum-primary/50 outline-none transition-all placeholder:text-gray-600 placeholder:tracking-normal"
+                />
               </div>
-            </div>
 
-            {/* Right Column: Create Room & Join Room Actions */}
-            <div className="min-w-0 flex flex-col gap-4">
-              <button
-                type="button"
-                onClick={createRoom}
-                disabled={isCreating}
-                className="bg-black/60 border border-quantum-primary/25 hover:border-quantum-primary/60 rounded-2xl transition-all group p-5 flex items-center justify-between gap-4 relative overflow-hidden cursor-pointer disabled:opacity-50 text-left"
-              >
-                <div className="flex items-center gap-4 min-w-0">
-                  <div className="w-12 h-12 rounded-xl bg-quantum-primary/10 flex items-center justify-center border border-quantum-primary/25 group-hover:scale-105 transition-transform shrink-0">
-                    {isCreating ? (
-                      <Loader2 className="w-6 h-6 text-quantum-primary animate-spin" />
-                    ) : (
-                      <Plus className="w-6 h-6 text-quantum-primary" />
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <h3 className="text-white font-display font-bold uppercase tracking-wider text-sm">
-                      {t('chat_new_session')}
-                    </h3>
-                    <p className="text-xs text-gray-400 mt-1 leading-snug">
-                      Genera coppia ML-KEM-768 locale e ottieni un codice stanza reale
-                    </p>
-                  </div>
-                </div>
-                <ChevronRight className="w-5 h-5 text-gray-500 group-hover:text-quantum-primary group-hover:translate-x-1 transition-all shrink-0" />
-              </button>
-
-              <div className="flex-1 min-w-0 bg-black/60 border border-white/10 rounded-2xl p-5 flex flex-col justify-between gap-4 overflow-hidden">
-                <div className="flex items-center gap-4 min-w-0">
-                  <div className="w-12 h-12 rounded-xl bg-white/5 flex items-center justify-center border border-white/10 shrink-0">
-                    <KeyIcon className="w-6 h-6 text-gray-400" />
-                  </div>
-                  <div className="min-w-0">
-                    <h3 className="text-white font-display font-bold uppercase tracking-wider text-sm">
-                      {t('chat_quick_access')}
-                    </h3>
-                    <p className="text-xs text-gray-400 mt-1 leading-snug">
-                      Inserisci il codice stanza generato da un altro dispositivo o scheda
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex flex-col sm:flex-row gap-2.5 min-w-0">
-                  <input
-                    type="text"
-                    placeholder={t('chat_code_placeholder')}
-                    value={joinCode}
-                    onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                    onKeyDown={(e) => e.key === 'Enter' && joinWithCode()}
-                    className="min-w-0 flex-1 bg-white/[0.03] border border-white/10 rounded-xl px-4 py-3 text-sm text-white uppercase tracking-[0.2em] font-mono focus:ring-2 focus:ring-quantum-primary/50 outline-none transition-all placeholder:text-gray-600 placeholder:tracking-normal"
-                  />
-                  <button
-                    type="button"
-                    onClick={joinWithCode}
-                    disabled={!joinCode.trim() || isJoining}
-                    className="px-6 py-3 bg-quantum-primary text-black text-xs font-black uppercase rounded-xl hover:bg-quantum-secondary hover:text-white transition-all disabled:opacity-30 flex items-center justify-center shadow-[0_0_20px_rgba(0,242,255,0.2)] cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    {isJoining ? <Loader2 className="w-4 h-4 animate-spin" /> : t('chat_enter_btn')}
-                  </button>
-                </div>
+              <div className="pt-3 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p className="text-[11px] font-mono text-gray-400">
+                  La chiave E2EE locale viene generata automaticamente al tuo ingresso.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleJoinAttempt}
+                  disabled={!joinCode.trim() || isJoining}
+                  className="px-6 py-3 bg-quantum-primary text-black text-xs font-black uppercase tracking-wider rounded-xl hover:bg-cyan-300 transition-all disabled:opacity-30 flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(0,242,255,0.25)] cursor-pointer whitespace-nowrap shrink-0 min-h-[44px]"
+                >
+                  {isJoining ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Connessione...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>{t('chat_enter_btn')} nella chat</span>
+                      <ChevronRight className="w-4 h-4" />
+                    </>
+                  )}
+                </button>
               </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
     );
@@ -950,18 +877,10 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
                 <span className="px-1.5 py-0.5 bg-quantum-primary/15 text-quantum-primary text-[10px] font-mono font-bold rounded border border-quantum-primary/20 tracking-wider">
                   #{roomId}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setShowInRoomKeyBar((v) => !v)}
-                  className={`px-2 py-0.5 rounded border text-[10px] font-mono font-bold flex items-center gap-1 cursor-pointer transition-all whitespace-nowrap shrink-0 ${
-                    isHybridPassphraseActive
-                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'
-                      : 'bg-white/5 text-gray-400 border-white/15 hover:text-white'
-                  }`}
-                >
-                  <KeyRound className="w-3 h-3" />
-                  <span>{isHybridPassphraseActive ? kdfUi.chatRoomHybridBadge : kdfUi.chatRoomStdBadge}</span>
-                </button>
+                <span className="px-2 py-0.5 rounded border text-[10px] font-mono font-bold flex items-center gap-1 bg-white/5 text-cyan-300 border-white/15 whitespace-nowrap shrink-0">
+                  <ShieldCheck className="w-3 h-3 text-emerald-400" />
+                  <span>ML-KEM-768</span>
+                </span>
               </div>
               <div className="flex items-center gap-2 mt-0.5 text-[10px] font-mono min-w-0">
                 <span className="inline-flex items-center gap-1 text-emerald-400 uppercase font-bold whitespace-nowrap shrink-0">
@@ -1003,38 +922,6 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
           </div>
         )}
       </div>
-
-      {/* Collapsible In-Room Hybrid Passphrase Configurator */}
-      {showInRoomKeyBar && (
-        <div className="shrink-0 mx-3 sm:mx-4 mt-2.5 p-3 bg-emerald-950/30 border border-emerald-500/35 rounded-xl flex flex-col sm:flex-row items-stretch sm:items-center gap-2 z-20">
-          <input
-            type="password"
-            value={inRoomPassphraseInput}
-            onChange={(e) => setInRoomPassphraseInput(e.target.value)}
-            placeholder={kdfUi.chatPassphrasePlaceholder}
-            className="flex-1 bg-black/60 border border-white/15 rounded-lg px-3 py-2 text-xs font-mono text-white placeholder:text-gray-500 outline-none"
-          />
-          <div className="flex gap-2">
-            <button
-              type="button"
-              disabled={!inRoomPassphraseInput.trim()}
-              onClick={handleApplyInRoomPassphrase}
-              className="px-3 py-2 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-black text-[10px] font-black uppercase rounded-lg cursor-pointer whitespace-nowrap"
-            >
-              {kdfUi.chatPassphraseSetBtn}
-            </button>
-            {isHybridPassphraseActive && (
-              <button
-                type="button"
-                onClick={handleClearInRoomPassphrase}
-                className="px-3 py-2 bg-red-500/20 hover:bg-red-500/30 text-red-300 border border-red-500/30 text-[10px] font-bold uppercase rounded-lg cursor-pointer whitespace-nowrap"
-              >
-                {kdfUi.chatPassphraseClearBtn}
-              </button>
-            )}
-          </div>
-        </div>
-      )}
 
       {roomError && (
         <div className="shrink-0 mx-3 sm:mx-4 mt-2.5 p-2.5 bg-red-500/10 border border-red-500/30 rounded-xl flex items-center gap-2 text-xs font-mono text-red-300">
@@ -1082,7 +969,7 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
                     <div className="mb-2.5 p-2 bg-black/60 border border-white/10 rounded-xl flex items-center gap-2.5">
                       <div className="flex-1 min-w-0">
                         <span className="text-[9px] font-mono text-quantum-primary uppercase tracking-wider font-bold block">
-                          ML-KEM-768 {isHybridPassphraseActive ? '+ PBKDF2-SHA512 ' : ''}CIPHERTEXT HEADER
+                          ML-KEM-768 CIPHERTEXT HEADER
                         </span>
                         <span className="text-[10px] font-mono text-quantum-primary/60 break-all">
                           0x{msg.kemCipherPreview}...
@@ -1101,7 +988,7 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
                       <div className="flex items-center gap-2">
                         <div className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                         <span className="text-[9px] font-mono text-emerald-400 uppercase font-bold tracking-wider">
-                          Decifrato E2EE in locale ({isHybridPassphraseActive ? 'FIPS 203 + KDF' : 'FIPS 203'})
+                          Decifrato E2EE in locale (FIPS 203)
                         </span>
                       </div>
                       <Lock className="w-3 h-3 text-quantum-primary/60" />
@@ -1148,7 +1035,7 @@ export default function QuantumChat({ onBack }: { onBack?: (forceHome?: boolean)
           </div>
           <div className="flex items-center gap-1.5">
             <Zap className="w-3.5 h-3.5 text-quantum-primary" />
-            <span>ML-KEM-768 {isHybridPassphraseActive ? '+ PBKDF2-SHA512 ' : ''}Per-Peer Envelopes</span>
+            <span>ML-KEM-768 Per-Peer Envelopes</span>
           </div>
         </div>
       </div>

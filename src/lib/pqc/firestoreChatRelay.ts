@@ -168,7 +168,9 @@ export async function joinFirestorePqcRoom(params: {
       throw new Error('Stanza associata non trovata.');
     }
   } catch (error: any) {
-    if (error?.message?.includes('Codice invito')) throw error;
+    if (error?.message?.includes('Codice invito') || error?.message?.includes('Stanza associata')) {
+      throw error;
+    }
     handleFirestoreError(error, OperationType.GET, invitePath);
   }
 
