@@ -19,7 +19,8 @@ import {
   HelpCircle,
   LucideIcon,
   ArrowLeft,
-  Globe
+  Globe,
+  FileSearch
 } from 'lucide-react';
 import { SECTORS, SectorId, Sector } from '../types';
 import { useTranslation } from '../lib/TranslationContext';
@@ -46,6 +47,7 @@ const ICON_MAP: Record<string, LucideIcon> = {
   MessageSquare,
   HelpCircle,
   Globe,
+  FileSearch,
 };
 
 interface Props {
@@ -97,7 +99,7 @@ export default function SectorSelector({
   }, [initialSubMenu]);
 
   // Grouping logic
-  const pqcGroupIds: SectorId[] = ['pqc_locker', 'pqc_keygen', 'pqc_chat'];
+  const pqcGroupIds: SectorId[] = ['pqc_locker', 'pqc_keygen', 'pqc_chat', 'pqc_cbom'];
   const excludedSectors = ['energy', 'manufacturing', 'telecom', 'logistics', 'insurance', 'finance', 'quantumbi', 'various', 'large', 'quantum_code'];
   const mainSectors = SECTORS.filter(s => 
     !pqcGroupIds.includes(s.id) && 
@@ -415,8 +417,8 @@ export default function SectorSelector({
             </section>
           )}
 
-          {/* Sub-menu Service Cards (PQC Crypto-Locker, PQC Key Generator, PQC Chat) */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5 w-full">
+          {/* Sub-menu Service Cards (PQC Crypto-Locker, PQC Key Generator, PQC Chat, CBOM Scanner) */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5 w-full">
             {displayedSectors.map((sector, index) => {
               const Icon = ICON_MAP[sector.icon] || Cpu;
               const isPqcSub = activeSubMenu === 'pqc_group';

@@ -332,7 +332,7 @@ function AppContent({
     const isReturningToPqcSubMenu =
       !forceHome &&
       Boolean(selectedSectorId) &&
-      ['pqc_locker', 'pqc_keygen', 'pqc_chat'].includes(selectedSectorId as string);
+      ['pqc_locker', 'pqc_keygen', 'pqc_chat', 'pqc_cbom'].includes(selectedSectorId as string);
     logUserAccess({
       userId: currentUser.id,
       username: currentUser.username,
@@ -340,7 +340,7 @@ function AppContent({
       type: 'view_page',
       actionName: isReturningToPqcSubMenu ? 'Ritorno al Menu Crittografia PQC' : 'Ritorno alla Schermata Principale',
       viewDetail: isReturningToPqcSubMenu
-        ? 'Visualizzazione Menu PQC (Scelta tra Quantum Locker, Key-Gen e E2EE Chat)'
+        ? 'Visualizzazione Menu PQC (Scelta tra Quantum Locker, Key-Gen, E2EE Chat e CBOM Scanner)'
         : 'Visualizzazione Dashboard Home (Panoramica Moduli Quantistici)',
       targetId: isReturningToPqcSubMenu ? 'pqc_group' : 'home',
       allowedIconsSnapshot: currentUser.allowedIcons,

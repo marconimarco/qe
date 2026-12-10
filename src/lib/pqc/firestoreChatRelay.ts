@@ -64,6 +64,7 @@ export async function ensureFirestoreChatSession() {
 
 export async function createFirestorePqcRoom(params: {
   publicKeyHex: string;
+  signingPublicKeyHex?: string;
   displayName?: string;
 }): Promise<{
   roomId: string;
@@ -76,6 +77,10 @@ export async function createFirestorePqcRoom(params: {
   const cleanPk = params.publicKeyHex.trim().toLowerCase();
   if (!/^[0-9a-f]{2368}$/.test(cleanPk)) {
     throw new Error('Chiave pubblica ML-KEM-768 non valida (richiesti 1184 byte esadecimali).');
+  }
+  const cleanSigningPk = params.signingPublicKeyHex?.trim().toLowerCase();
+  if (cleanSigningPk && !/^[0-9a-f]{3904}$/.test(cleanSigningPk)) {
+    throw new Error('Chiave pubblica di firma ML-DSA-65 non valida.');
   }
 
   const roomId = randomHex(6).toUpperCase();
@@ -111,6 +116,7 @@ export async function createFirestorePqcRoom(params: {
       uid: fbUser.uid,
       name: cleanName,
       publicKey: cleanPk,
+      ...(cleanSigningPk ? { signingPublicKey: cleanSigningPk } : {}),
       online: true,
       joinedAt: serverTimestamp(),
     });
@@ -124,6 +130,7 @@ export async function createFirestorePqcRoom(params: {
           peerId,
           name: cleanName,
           publicKey: cleanPk,
+          ...(cleanSigningPk ? { signingPublicKey: cleanSigningPk } : {}),
           online: true,
         },
       ],
@@ -136,6 +143,7 @@ export async function createFirestorePqcRoom(params: {
 export async function joinFirestorePqcRoom(params: {
   inviteCode: string;
   publicKeyHex: string;
+  signingPublicKeyHex?: string;
   displayName?: string;
 }): Promise<{
   roomId: string;
@@ -154,6 +162,10 @@ export async function joinFirestorePqcRoom(params: {
   const cleanPk = params.publicKeyHex.trim().toLowerCase();
   if (!/^[0-9a-f]{2368}$/.test(cleanPk)) {
     throw new Error('Chiave pubblica ML-KEM-768 non valida.');
+  }
+  const cleanSigningPk = params.signingPublicKeyHex?.trim().toLowerCase();
+  if (cleanSigningPk && !/^[0-9a-f]{3904}$/.test(cleanSigningPk)) {
+    throw new Error('Chiave pubblica di firma ML-DSA-65 non valida.');
   }
 
   const invitePath = `pqc_invites/${cleanCode}`;
@@ -188,6 +200,7 @@ export async function joinFirestorePqcRoom(params: {
       uid: fbUser.uid,
       name: cleanName,
       publicKey: cleanPk,
+      ...(cleanSigningPk ? { signingPublicKey: cleanSigningPk } : {}),
       online: true,
       joinedAt: serverTimestamp(),
     });
@@ -201,6 +214,9 @@ export async function joinFirestorePqcRoom(params: {
         peerId: String(data.peerId),
         name: String(data.name),
         publicKey: String(data.publicKey),
+        ...(typeof data.signingPublicKey === 'string' && data.signingPublicKey
+          ? { signingPublicKey: data.signingPublicKey }
+          : {}),
         online: Boolean(data.online),
       };
     });
@@ -219,6 +235,9 @@ export async function joinFirestorePqcRoom(params: {
           iv: String(data.iv),
           ciphertext: String(data.ciphertext),
           envelopes: (data.envelopes || {}) as Record<string, PeerKemEnvelope>,
+          ...(typeof data.signature === 'string' && data.signature
+            ? { signature: data.signature }
+            : {}),
           timestamp: toIso(data.timestamp || data.createdAt),
         };
       })
@@ -274,6 +293,7 @@ export async function sendFirestoreEncryptedMessage(params: {
   iv: string;
   ciphertext: string;
   envelopes: Record<string, PeerKemEnvelope>;
+  signature?: string;
 }): Promise<void> {
   const fbUser = await ensureFirestoreChatSession();
 
@@ -290,6 +310,7 @@ export async function sendFirestoreEncryptedMessage(params: {
       iv: params.iv,
       ciphertext: params.ciphertext,
       envelopes: params.envelopes,
+      ...(params.signature ? { signature: params.signature } : {}),
       timestamp: new Date().toISOString(),
       createdAt: serverTimestamp(),
     });
@@ -326,6 +347,9 @@ export function subscribeFirestorePqcRoom(params: {
           peerId: String(data.peerId),
           name: String(data.name),
           publicKey: String(data.publicKey),
+          ...(typeof data.signingPublicKey === 'string' && data.signingPublicKey
+            ? { signingPublicKey: data.signingPublicKey }
+            : {}),
           online: Boolean(data.online),
         };
       });
@@ -352,6 +376,9 @@ export function subscribeFirestorePqcRoom(params: {
             iv: String(data.iv),
             ciphertext: String(data.ciphertext),
             envelopes: (data.envelopes || {}) as Record<string, PeerKemEnvelope>,
+            ...(typeof data.signature === 'string' && data.signature
+              ? { signature: data.signature }
+              : {}),
             timestamp: toIso(data.timestamp || data.createdAt),
           });
         }

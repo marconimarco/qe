@@ -5,6 +5,7 @@ import OptimizeDenoise from './OptimizeDenoise';
 import QuantumLocker from './pqc/QuantumLocker';
 import QuantumKeyGen from './pqc/QuantumKeyGen';
 import QuantumChat from './pqc/QuantumChat';
+import CbomScanner from './pqc/CbomScanner';
 import { Sector, SectorId } from '../types';
 import { useTranslation } from '../lib/TranslationContext';
 
@@ -42,7 +43,7 @@ export default function QuantumDashboard({ sector, onBack, onSectorChange, onOpe
             <ArrowLeft className="w-4 h-4 sm:w-5 h-5" />
             <span className="font-mono text-[10px] sm:text-sm tracking-widest uppercase">{t('dash_back_home')}</span>
           </button>
-          {['pqc_locker', 'pqc_keygen', 'pqc_chat'].includes(sector.id) && (
+          {['pqc_locker', 'pqc_keygen', 'pqc_chat', 'pqc_cbom'].includes(sector.id) && (
             <button
               onClick={() => onBack(false)}
               className="flex items-center gap-2 text-emerald-400 hover:text-emerald-300 transition-colors py-1 px-3 bg-emerald-500/10 rounded-lg border border-emerald-500/20 cursor-pointer"
@@ -111,6 +112,15 @@ export default function QuantumDashboard({ sector, onBack, onSectorChange, onOpe
                 className="flex-1 min-h-0 flex flex-col overflow-hidden"
               >
                 <QuantumChat onBack={onBack} />
+              </motion.div>
+            ) : sector.id === 'pqc_cbom' ? (
+              <motion.div
+                key="pqc_cbom"
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+              >
+                <CbomScanner onBack={onBack} />
               </motion.div>
             ) : null}
           </AnimatePresence>

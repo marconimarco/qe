@@ -1,6 +1,11 @@
 import React, { useState } from 'react';
-import { Key, Lock, User, ArrowRight, AlertCircle, Eye, EyeOff, Cpu } from 'lucide-react';
-import { loginUserAsync, CurrentUserSession } from '../services/authService';
+import { Key, Lock, User, ArrowRight, AlertCircle, Eye, EyeOff, Cpu, ShieldCheck } from 'lucide-react';
+import {
+  loginUserAsync,
+  hasRegisteredUsers,
+  registerInitialAdmin,
+  CurrentUserSession,
+} from '../services/authService';
 import QuantumParticleCanvas from './QuantumParticleCanvas';
 
 interface LoginScreenProps {
@@ -8,8 +13,10 @@ interface LoginScreenProps {
 }
 
 export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
+  const [needsInitialSetup, setNeedsInitialSetup] = useState<boolean>(() => !hasRegisteredUsers());
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -19,21 +26,35 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
     setErrorMessage(null);
 
     if (!username.trim()) {
-      setErrorMessage('Please enter your username.');
+      setErrorMessage('Inserisci lo username.');
       return;
     }
     if (!password) {
-      setErrorMessage('Please enter your password.');
+      setErrorMessage('Inserisci la password.');
       return;
+    }
+
+    if (needsInitialSetup) {
+      if (password.length < 6) {
+        setErrorMessage('La password iniziale deve contenere almeno 6 caratteri.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setErrorMessage('Le due password non coincidono.');
+        return;
+      }
     }
 
     setIsLoading(true);
     try {
-      const result = await loginUserAsync(username, password);
+      const result = needsInitialSetup
+        ? await registerInitialAdmin({ username, password })
+        : await loginUserAsync(username, password);
       if (result.success && result.user) {
+        setNeedsInitialSetup(false);
         onLoginSuccess(result.user);
       } else {
-        setErrorMessage(result.message || 'Invalid credentials.');
+        setErrorMessage(result.message || 'Credenziali non valide.');
       }
     } finally {
       setIsLoading(false);
@@ -68,14 +89,25 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
 
         {/* Login Box */}
         <div className="bg-gradient-to-b from-[#0f172a]/95 to-[#0b0f19]/95 border border-quantum-primary/50 rounded-3xl p-6 sm:p-8 shadow-2xl backdrop-blur-xl relative overflow-hidden login-pulse-border">
-          <div className="flex items-center border-b border-white/10 pb-4 mb-6">
+          <div className="flex items-center justify-between border-b border-white/10 pb-4 mb-6">
             <div className="flex items-center gap-2">
-              <Lock className="w-4 h-4 text-quantum-primary" />
+              {needsInitialSetup ? (
+                <ShieldCheck className="w-4 h-4 text-emerald-400" />
+              ) : (
+                <Lock className="w-4 h-4 text-quantum-primary" />
+              )}
               <span className="text-xs font-display font-bold uppercase tracking-wider text-white">
-                Secure Authentication
+                {needsInitialSetup ? 'Configurazione Iniziale Admin' : 'Secure Authentication'}
               </span>
             </div>
+            <span className="text-[10px] font-mono text-gray-400">PBKDF2-SHA512</span>
           </div>
+
+          {needsInitialSetup && (
+            <p className="mb-4 text-xs text-gray-300 leading-relaxed">
+              Primo avvio rilevato: crea il tuo account Amministratore personale. La password viene cifrata localmente con PBKDF2-HMAC-SHA512 (600.000 round).
+            </p>
+          )}
 
           {errorMessage && (
             <div className="mb-5 p-3.5 bg-red-500/10 border border-red-500/30 rounded-2xl flex items-center gap-2.5 text-red-200 text-xs font-mono animate-fadeIn">
@@ -95,7 +127,7 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="Enter your username..."
+                placeholder={needsInitialSetup ? 'Scegli username admin...' : 'Enter your username...'}
                 className="w-full bg-white/[0.03] border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:ring-2 focus:ring-quantum-primary/50 focus:border-transparent transition-all font-mono"
                 autoComplete="username"
                 autoFocus
@@ -115,9 +147,9 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password..."
+                  placeholder={needsInitialSetup ? 'Password (min. 6 caratteri)...' : 'Enter your password...'}
                   className="w-full bg-white/[0.03] border border-white/10 rounded-xl px-4 py-3 pr-11 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:ring-2 focus:ring-quantum-primary/50 focus:border-transparent transition-all font-mono"
-                  autoComplete="current-password"
+                  autoComplete={needsInitialSetup ? 'new-password' : 'current-password'}
                 />
                 <button
                   type="button"
@@ -129,6 +161,24 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
               </div>
             </div>
 
+            {needsInitialSetup && (
+              <div>
+                <label className="block text-[11px] font-mono uppercase tracking-wider text-gray-400 mb-1.5 flex items-center gap-1.5">
+                  <Key className="w-3.5 h-3.5 text-quantum-primary" />
+                  <span>Conferma Password</span>
+                </label>
+                <input
+                  id="login-confirm-password-input"
+                  type={showPassword ? 'text' : 'password'}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Ripeti password..."
+                  className="w-full bg-white/[0.03] border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:ring-2 focus:ring-quantum-primary/50 focus:border-transparent transition-all font-mono"
+                  autoComplete="new-password"
+                />
+              </div>
+            )}
+
             <button
               id="submit-login-button"
               type="submit"
@@ -138,11 +188,11 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
               {isLoading ? (
                 <>
                   <div className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin" />
-                  <span>Verifying Credentials...</span>
+                  <span>{needsInitialSetup ? 'Derivazione PBKDF2...' : 'Verifying Credentials...'}</span>
                 </>
               ) : (
                 <>
-                  <span>Access Dashboard</span>
+                  <span>{needsInitialSetup ? 'Crea Account Admin e Accedi' : 'Access Dashboard'}</span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}

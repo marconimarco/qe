@@ -76,6 +76,7 @@ interface ChatPeer {
   peerTokenHash: string;
   name: string;
   publicKey: string; // ML-KEM-768 public key hex (1184 bytes = 2368 hex chars)
+  signingPublicKey?: string; // ML-DSA-65 public key hex (1952 bytes = 3904 hex chars)
   online: boolean;
   socketId?: string;
   joinedAt: string;
@@ -95,6 +96,7 @@ interface EncryptedChatMessage {
   iv: string;
   ciphertext: string;
   envelopes: Record<string, EncryptedChatEnvelope>;
+  signature?: string;
   timestamp: string;
 }
 
@@ -134,11 +136,16 @@ function isValidMlKem768PublicKeyHex(hex: unknown): hex is string {
   return typeof hex === "string" && /^[0-9a-fA-F]{2368}$/.test(hex.trim());
 }
 
+function isValidMlDsa65PublicKeyHex(hex: unknown): hex is string {
+  return typeof hex === "string" && /^[0-9a-fA-F]{3904}$/.test(hex.trim());
+}
+
 function serializeRoomPeers(room: Room) {
   return Array.from(room.peers.values()).map((p) => ({
     peerId: p.peerId,
     name: p.name,
     publicKey: p.publicKey,
+    ...(p.signingPublicKey ? { signingPublicKey: p.signingPublicKey } : {}),
     online: p.online,
   }));
 }
@@ -255,9 +262,12 @@ async function startServer() {
   // Create a new E2EE room anchored with the creator's browser-generated ML-KEM-768 publicKey
   app.post("/api/pqc/chat/create-room", (req, res) => {
     try {
-      const { publicKey, displayName } = req.body || {};
+      const { publicKey, signingPublicKey, displayName } = req.body || {};
       if (!isValidMlKem768PublicKeyHex(publicKey)) {
         return res.status(400).json({ error: "Chiave pubblica ML-KEM-768 non valida (richiesti 1184 byte esadecimali)." });
+      }
+      if (signingPublicKey !== undefined && !isValidMlDsa65PublicKeyHex(signingPublicKey)) {
+        return res.status(400).json({ error: "Chiave pubblica ML-DSA-65 non valida (richiesti 1952 byte esadecimali)." });
       }
 
       const roomId = crypto.randomBytes(6).toString("hex").toUpperCase();
@@ -283,6 +293,7 @@ async function startServer() {
               peerTokenHash: hashPeerToken(peerToken),
               name: cleanName,
               publicKey: publicKey.trim().toLowerCase(),
+              ...(signingPublicKey ? { signingPublicKey: signingPublicKey.trim().toLowerCase() } : {}),
               online: false,
               joinedAt: new Date().toISOString(),
             },
@@ -331,7 +342,7 @@ async function startServer() {
 
   // Join an existing E2EE room using invite code and browser-generated ML-KEM-768 publicKey
   app.post("/api/pqc/chat/validate-code", (req, res) => {
-    const { code, publicKey, displayName } = req.body || {};
+    const { code, publicKey, signingPublicKey, displayName } = req.body || {};
     const cleanCode = typeof code === "string" ? code.trim().toUpperCase() : "";
     const roomId = inviteCodes.get(cleanCode);
     if (!roomId || !activeRooms.has(roomId)) {
@@ -339,6 +350,9 @@ async function startServer() {
     }
     if (!isValidMlKem768PublicKeyHex(publicKey)) {
       return res.status(400).json({ error: "Chiave pubblica ML-KEM-768 del partecipante non valida." });
+    }
+    if (signingPublicKey !== undefined && !isValidMlDsa65PublicKeyHex(signingPublicKey)) {
+      return res.status(400).json({ error: "Chiave pubblica ML-DSA-65 del partecipante non valida." });
     }
 
     const room = activeRooms.get(roomId)!;
@@ -353,6 +367,7 @@ async function startServer() {
       peerTokenHash: hashPeerToken(peerToken),
       name: cleanName,
       publicKey: publicKey.trim().toLowerCase(),
+      ...(signingPublicKey ? { signingPublicKey: signingPublicKey.trim().toLowerCase() } : {}),
       online: false,
       joinedAt: new Date().toISOString(),
     });
@@ -406,7 +421,7 @@ async function startServer() {
     });
 
     socket.on("send-message", (data) => {
-      const { roomId, id, iv, ciphertext, envelopes } = data || {};
+      const { roomId, id, iv, ciphertext, envelopes, signature } = data || {};
       if (!roomId || socket.data.roomId !== roomId || !socket.data.peerId) {
         socket.emit("room-error", { error: "Non autorizzato a inviare in questa stanza." });
         return;
@@ -434,6 +449,11 @@ async function startServer() {
         return;
       }
 
+      const cleanSignature =
+        typeof signature === "string" && signature.length >= 100 && signature.length <= 8192
+          ? signature
+          : undefined;
+
       const wireMsg: EncryptedChatMessage = {
         id,
         roomId: room.id,
@@ -442,6 +462,7 @@ async function startServer() {
         iv,
         ciphertext,
         envelopes,
+        ...(cleanSignature ? { signature: cleanSignature } : {}),
         timestamp: new Date().toISOString(),
       };
 

@@ -147,12 +147,13 @@ service cloud.firestore {
 
     function isValidPqcPeer(data) {
       return data.keys().hasAll(['peerId', 'roomId', 'uid', 'name', 'publicKey', 'online', 'joinedAt']) &&
-        data.keys().hasOnly(['peerId', 'roomId', 'uid', 'name', 'publicKey', 'online', 'joinedAt']) &&
+        data.keys().hasOnly(['peerId', 'roomId', 'uid', 'name', 'publicKey', 'signingPublicKey', 'online', 'joinedAt']) &&
         isValidId(data.peerId) && data.peerId.size() >= 6 && data.peerId.size() <= 64 &&
         isValidId(data.roomId) && data.roomId.size() >= 6 && data.roomId.size() <= 32 &&
         data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 32 &&
         data.publicKey is string && data.publicKey.size() == 2368 && data.publicKey.matches('^[0-9a-fA-F]+$') &&
+        (!('signingPublicKey' in data) || (data.signingPublicKey is string && data.signingPublicKey.size() == 3904 && data.signingPublicKey.matches('^[0-9a-fA-F]+$'))) &&
         data.online is bool &&
         data.joinedAt is timestamp;
     }
@@ -164,7 +165,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'id', 'roomId', 'senderUid', 'senderPeerId', 'senderName',
-          'iv', 'ciphertext', 'envelopes', 'timestamp', 'createdAt'
+          'iv', 'ciphertext', 'envelopes', 'signature', 'timestamp', 'createdAt'
         ]) &&
         isValidId(data.id) && data.id.size() >= 4 && data.id.size() <= 128 &&
         isValidId(data.roomId) && data.roomId.size() >= 6 && data.roomId.size() <= 32 &&
@@ -174,6 +175,7 @@ service cloud.firestore {
         data.iv is string && data.iv.size() >= 12 && data.iv.size() <= 64 &&
         data.ciphertext is string && data.ciphertext.size() >= 16 && data.ciphertext.size() <= 32768 &&
         data.envelopes is map && data.envelopes.size() >= 1 && data.envelopes.size() <= 50 &&
+        (!('signature' in data) || (data.signature is string && data.signature.size() >= 100 && data.signature.size() <= 8192)) &&
         data.timestamp is string && data.timestamp.size() >= 1 && data.timestamp.size() <= 64 &&
         data.createdAt is timestamp;
     }
@@ -318,6 +320,7 @@ service cloud.firestore {
           incoming().roomId == existing().roomId &&
           incoming().uid == existing().uid &&
           incoming().publicKey == existing().publicKey &&
+          (!('signingPublicKey' in existing()) || incoming().signingPublicKey == existing().signingPublicKey) &&
           incoming().joinedAt == existing().joinedAt &&
           (
             isAdmin() ||

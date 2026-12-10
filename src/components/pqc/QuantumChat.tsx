@@ -20,6 +20,8 @@ import {
   RefreshCcw,
   Users,
   AlertTriangle,
+  Fingerprint,
+  X,
 } from 'lucide-react';
 import axios from 'axios';
 import { io, Socket } from 'socket.io-client';
@@ -28,8 +30,12 @@ import {
   generateClientMlKemKeyPair,
   encryptE2EERoomMessage,
   decryptE2EERoomMessage,
+  signEncryptedChatMessage,
+  verifyEncryptedChatMessage,
+  computeSafetyVerificationCode,
   ChatPeerPublic,
   EncryptedWireMessage,
+  SafetyVerificationResult,
 } from '../../lib/pqc/e2eeChatCrypto';
 import { zeroizeBuffer } from '../../lib/pqc/zeroTraceMemory';
 import { isBackendUnavailableError } from '../../lib/pqc/clientPqcFallback';
@@ -53,6 +59,7 @@ interface UiChatMessage {
   roomCode?: string;
   kemCipherPreview?: string;
   isEncrypted?: boolean;
+  signatureVerified?: boolean | null;
   decryptError?: string;
   timestamp?: string;
 }
@@ -76,6 +83,10 @@ export default function QuantumChat({ onBack: _onBack }: { onBack?: (forceHome?:
   const [isRotatingCode, setIsRotatingCode] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedSafetyCode, setCopiedSafetyCode] = useState(false);
+  const [showSafetyModal, setShowSafetyModal] = useState(false);
+  const [safetyCode, setSafetyCode] = useState<SafetyVerificationResult | null>(null);
+  const [verifiedPeerIds, setVerifiedPeerIds] = useState<Record<string, boolean>>({});
   const [lobbyError, setLobbyError] = useState<string | null>(null);
   const [roomError, setRoomError] = useState<string | null>(null);
   const [socketConnected, setSocketConnected] = useState(false);
@@ -86,9 +97,12 @@ export default function QuantumChat({ onBack: _onBack }: { onBack?: (forceHome?:
   const firestoreUnsubRef = useRef<(() => void) | null>(null);
   const transportModeRef = useRef<'socket' | 'firestore'>('socket');
   const mySecretKeyRef = useRef<Uint8Array | null>(null);
+  const mySigningSecretKeyRef = useRef<Uint8Array | null>(null);
   const myPeerIdRef = useRef<string | null>(null);
   const roomIdRef = useRef<string | null>(null);
   const peerTokenRef = useRef<string | null>(null);
+  const peersRef = useRef<ChatPeerPublic[]>([]);
+  const wireMessagesRef = useRef<Map<string, EncryptedWireMessage>>(new Map());
   const seenMessageIdsRef = useRef<Set<string>>(new Set());
   const scrollRef = useRef<HTMLDivElement>(null);
   const joinCodeInputRef = useRef<HTMLInputElement>(null);
@@ -103,16 +117,60 @@ export default function QuantumChat({ onBack: _onBack }: { onBack?: (forceHome?:
     peerTokenRef.current = myPeerToken;
   }, [myPeerId, roomId, myPeerToken]);
 
+  useEffect(() => {
+    peersRef.current = peers;
+    if (peers.length === 0) {
+      setSafetyCode(null);
+      return;
+    }
+    let cancelled = false;
+    void computeSafetyVerificationCode(peers).then((res) => {
+      if (!cancelled) setSafetyCode(res);
+    });
+    // Re-evaluate ML-DSA-65 signature verification for previously arrived messages when peer list updates
+    setMessages((prev) =>
+      prev.map((m) => {
+        if (!m.isEncrypted || m.signatureVerified !== null) return m;
+        const wire = wireMessagesRef.current.get(m.id);
+        const sender = peers.find((p) => p.peerId === m.senderId);
+        if (!wire?.signature || !sender?.signingPublicKey) return m;
+        return {
+          ...m,
+          signatureVerified: verifyEncryptedChatMessage({
+            wireMessage: wire,
+            senderSigningPublicKeyHex: sender.signingPublicKey,
+          }),
+        };
+      })
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [peers]);
+
   const scrubLocalSessionKeys = useCallback(() => {
     if (mySecretKeyRef.current) {
       zeroizeBuffer(mySecretKeyRef.current);
       mySecretKeyRef.current = null;
     }
+    if (mySigningSecretKeyRef.current) {
+      zeroizeBuffer(mySigningSecretKeyRef.current);
+      mySigningSecretKeyRef.current = null;
+    }
+    wireMessagesRef.current.clear();
     seenMessageIdsRef.current.clear();
   }, []);
 
   const decryptIncomingWireMessage = useCallback(
-    async (wireMsg: EncryptedWireMessage): Promise<UiChatMessage> => {
+    async (wireMsg: EncryptedWireMessage, peerListOverride?: ChatPeerPublic[]): Promise<UiChatMessage> => {
+      wireMessagesRef.current.set(wireMsg.id, wireMsg);
+      const activePeers = peerListOverride ?? peersRef.current;
+      const senderPeer = activePeers.find((p) => p.peerId === wireMsg.senderPeerId);
+      const signatureVerified = verifyEncryptedChatMessage({
+        wireMessage: wireMsg,
+        senderSigningPublicKeyHex: senderPeer?.signingPublicKey,
+      });
+
       const activePeerId = myPeerIdRef.current;
       const skBytes = mySecretKeyRef.current;
       if (!activePeerId || !skBytes) {
@@ -122,6 +180,7 @@ export default function QuantumChat({ onBack: _onBack }: { onBack?: (forceHome?:
           senderName: wireMsg.senderName,
           content: '[Chiave privata locale non disponibile]',
           isEncrypted: true,
+          signatureVerified,
           decryptError: 'Chiave privata assente',
           timestamp: wireMsg.timestamp,
         };
@@ -140,6 +199,7 @@ export default function QuantumChat({ onBack: _onBack }: { onBack?: (forceHome?:
           content: plaintext,
           kemCipherPreview: kemCiphertextHexPreview,
           isEncrypted: true,
+          signatureVerified,
           timestamp: wireMsg.timestamp,
         };
       } catch (err: any) {
@@ -152,6 +212,7 @@ export default function QuantumChat({ onBack: _onBack }: { onBack?: (forceHome?:
             ? '[Impossibile decifrare questo messaggio con la chiave locale corrente]'
             : '[Messaggio cifrato prima del tuo ingresso: Forward Secrecy attiva, chiave non incapsulata per questo dispositivo]',
           isEncrypted: true,
+          signatureVerified,
           decryptError: err?.message || 'Decapsulamento ML-KEM fallito',
           timestamp: wireMsg.timestamp,
         };
@@ -268,9 +329,10 @@ export default function QuantumChat({ onBack: _onBack }: { onBack?: (forceHome?:
     setIsCreating(true);
     try {
       scrubLocalSessionKeys();
-      // Generate real FIPS 203 ML-KEM-768 keypair purely in browser RAM
+      // Generate real FIPS 203 ML-KEM-768 + FIPS 204 ML-DSA-65 identity keys purely in browser RAM
       const kp = await generateClientMlKemKeyPair();
       mySecretKeyRef.current = kp.secretKeyBytes;
+      mySigningSecretKeyRef.current = kp.signingSecretKeyBytes;
 
       let useFirestoreFallback = false;
       let serverData: any = null;
@@ -279,6 +341,7 @@ export default function QuantumChat({ onBack: _onBack }: { onBack?: (forceHome?:
           '/api/pqc/chat/create-room',
           {
             publicKey: kp.publicKeyHex,
+            signingPublicKey: kp.signingPublicKeyHex,
           },
           { timeout: 5000 }
         );
@@ -342,6 +405,7 @@ export default function QuantumChat({ onBack: _onBack }: { onBack?: (forceHome?:
 
       const fsRoom = await createFirestorePqcRoom({
         publicKeyHex: kp.publicKeyHex,
+        signingPublicKeyHex: kp.signingPublicKeyHex,
       });
 
       setTransportMode('firestore');
@@ -396,6 +460,7 @@ export default function QuantumChat({ onBack: _onBack }: { onBack?: (forceHome?:
       scrubLocalSessionKeys();
       const kp = await generateClientMlKemKeyPair();
       mySecretKeyRef.current = kp.secretKeyBytes;
+      mySigningSecretKeyRef.current = kp.signingSecretKeyBytes;
 
       let useFirestoreFallback = false;
       let serverData: any = null;
@@ -405,6 +470,7 @@ export default function QuantumChat({ onBack: _onBack }: { onBack?: (forceHome?:
           {
             code: cleanCode,
             publicKey: kp.publicKeyHex,
+            signingPublicKey: kp.signingPublicKeyHex,
           },
           { timeout: 5000 }
         );
@@ -468,7 +534,7 @@ export default function QuantumChat({ onBack: _onBack }: { onBack?: (forceHome?:
         if (Array.isArray(encryptedHistory)) {
           for (const wireMsg of encryptedHistory as EncryptedWireMessage[]) {
             seenMessageIdsRef.current.add(wireMsg.id);
-            historyUi.push(await decryptIncomingWireMessage(wireMsg));
+            historyUi.push(await decryptIncomingWireMessage(wireMsg, currentPeers || []));
           }
         }
 
@@ -479,6 +545,7 @@ export default function QuantumChat({ onBack: _onBack }: { onBack?: (forceHome?:
       const fsJoined = await joinFirestorePqcRoom({
         inviteCode: cleanCode,
         publicKeyHex: kp.publicKeyHex,
+        signingPublicKeyHex: kp.signingPublicKeyHex,
       });
 
       setTransportMode('firestore');
@@ -511,7 +578,7 @@ export default function QuantumChat({ onBack: _onBack }: { onBack?: (forceHome?:
 
       for (const wireMsg of fsJoined.encryptedHistory) {
         seenMessageIdsRef.current.add(wireMsg.id);
-        historyUi.push(await decryptIncomingWireMessage(wireMsg));
+        historyUi.push(await decryptIncomingWireMessage(wireMsg, fsJoined.peers));
       }
 
       setMessages(historyUi);
@@ -575,6 +642,9 @@ export default function QuantumChat({ onBack: _onBack }: { onBack?: (forceHome?:
     setMyPeerToken(null);
     setPeers([]);
     setMessages([]);
+    setShowSafetyModal(false);
+    setVerifiedPeerIds({});
+    setSafetyCode(null);
     setRoomError(null);
   };
 
@@ -600,6 +670,17 @@ export default function QuantumChat({ onBack: _onBack }: { onBack?: (forceHome?:
         peers: targetPeers,
       });
 
+      const signature = mySigningSecretKeyRef.current
+        ? signEncryptedChatMessage({
+            roomId,
+            messageId,
+            senderPeerId: myPeerId,
+            iv,
+            ciphertext,
+            signingSecretKeyBytes: mySigningSecretKeyRef.current,
+          })
+        : undefined;
+
       if (transportMode === 'firestore') {
         const myPeer = targetPeers.find((p) => p.peerId === myPeerId);
         await sendFirestoreEncryptedMessage({
@@ -610,6 +691,7 @@ export default function QuantumChat({ onBack: _onBack }: { onBack?: (forceHome?:
           iv,
           ciphertext,
           envelopes,
+          signature,
         });
       } else {
         socketRef.current?.emit('send-message', {
@@ -618,6 +700,7 @@ export default function QuantumChat({ onBack: _onBack }: { onBack?: (forceHome?:
           iv,
           ciphertext,
           envelopes,
+          signature,
         });
       }
 
@@ -669,7 +752,7 @@ export default function QuantumChat({ onBack: _onBack }: { onBack?: (forceHome?:
                   Quantum <span className="text-quantum-primary">{t('chat_title')}</span>
                 </h2>
                 <p className="text-[11px] text-gray-400 font-mono mt-1 break-words">
-                  E2EE Reale · NIST FIPS 203 ML-KEM-768 · AES-256-GCM
+                  E2EE Reale · ML-KEM-768 + ML-DSA-65 (FIPS 204) · AES-256-GCM
                 </p>
               </div>
             </div>
@@ -879,17 +962,35 @@ export default function QuantumChat({ onBack: _onBack }: { onBack?: (forceHome?:
                 </span>
                 <span className="px-2 py-0.5 rounded border text-[10px] font-mono font-bold flex items-center gap-1 bg-white/5 text-cyan-300 border-white/15 whitespace-nowrap shrink-0">
                   <ShieldCheck className="w-3 h-3 text-emerald-400" />
-                  <span>ML-KEM-768</span>
+                  <span>ML-KEM-768 + ML-DSA-65</span>
                 </span>
               </div>
-              <div className="flex items-center gap-2 mt-0.5 text-[10px] font-mono min-w-0">
+              <div className="flex flex-wrap items-center gap-2 mt-1 text-[10px] font-mono min-w-0">
                 <span className="inline-flex items-center gap-1 text-emerald-400 uppercase font-bold whitespace-nowrap shrink-0">
                   <Users className="w-3 h-3" />
                   {peers.length} {peers.length === 1 ? 'Nodo attivo' : 'Nodi attivi'}
                 </span>
-                <span className="text-gray-500 truncate">
+                <span className="text-gray-500 truncate max-w-[200px] sm:max-w-[260px]">
                   ({peers.map((p) => (p.peerId === myPeerId ? `${p.name} (Tu)` : p.name)).join(', ')})
                 </span>
+                <button
+                  id="chat-verify-safety-code-btn"
+                  type="button"
+                  onClick={() => setShowSafetyModal(true)}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-mono font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                    peers.some((p) => p.peerId !== myPeerId && verifiedPeerIds[p.peerId])
+                      ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
+                      : 'bg-white/5 hover:bg-quantum-primary/15 border-white/15 hover:border-quantum-primary/40 text-cyan-300'
+                  }`}
+                  title="Confronta il codice di sicurezza o le emoji con i partecipanti per verificare l'identità reale"
+                >
+                  <Fingerprint className="w-3 h-3" />
+                  <span>
+                    {peers.some((p) => p.peerId !== myPeerId && verifiedPeerIds[p.peerId])
+                      ? 'Identità verificata'
+                      : 'Verifica codice di sicurezza'}
+                  </span>
+                </button>
               </div>
             </div>
           </div>
@@ -984,14 +1085,28 @@ export default function QuantumChat({ onBack: _onBack }: { onBack?: (forceHome?:
                   </p>
 
                   {msg.isEncrypted && !msg.decryptError && (
-                    <div className="mt-2.5 pt-2 border-t border-white/10 flex items-center justify-between gap-4">
+                    <div className="mt-2.5 pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <div className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                         <span className="text-[9px] font-mono text-emerald-400 uppercase font-bold tracking-wider">
                           Decifrato E2EE in locale (FIPS 203)
                         </span>
                       </div>
-                      <Lock className="w-3 h-3 text-quantum-primary/60" />
+                      <div className="flex items-center gap-2">
+                        {msg.signatureVerified === true && (
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-[9px] font-mono font-bold text-emerald-300 flex items-center gap-1">
+                            <ShieldCheck className="w-2.5 h-2.5" />
+                            ML-DSA-65 OK
+                          </span>
+                        )}
+                        {msg.signatureVerified === false && (
+                          <span className="px-1.5 py-0.5 rounded bg-red-500/20 border border-red-400/45 text-[9px] font-mono font-bold text-red-300 flex items-center gap-1">
+                            <AlertTriangle className="w-2.5 h-2.5" />
+                            Firma ML-DSA-65 non valida
+                          </span>
+                        )}
+                        <Lock className="w-3 h-3 text-quantum-primary/60" />
+                      </div>
                     </div>
                   )}
                 </div>
@@ -1035,10 +1150,126 @@ export default function QuantumChat({ onBack: _onBack }: { onBack?: (forceHome?:
           </div>
           <div className="flex items-center gap-1.5">
             <Zap className="w-3.5 h-3.5 text-quantum-primary" />
-            <span>ML-KEM-768 Per-Peer Envelopes</span>
+            <span>ML-KEM-768 + Firma ML-DSA-65 (FIPS 204)</span>
           </div>
         </div>
       </div>
+
+      {/* Out-of-Band Safety Verification Modal (contained inside chat card, zero outer scroll) */}
+      {showSafetyModal && (
+        <div className="absolute inset-0 z-30 bg-black/85 backdrop-blur-xl flex items-center justify-center p-4">
+          <div className="w-full max-w-lg max-h-full overflow-y-auto bg-zinc-950 border border-quantum-primary/35 rounded-2xl p-5 sm:p-6 space-y-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-3 pb-3 border-b border-white/10">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-quantum-primary/10 border border-quantum-primary/30 text-quantum-primary">
+                  <Fingerprint className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="text-sm sm:text-base font-display font-black text-white uppercase tracking-wide">
+                    Verifica Codice di Sicurezza
+                  </h4>
+                  <p className="text-[11px] text-gray-400 font-sans mt-0.5">
+                    Confronta le emoji o il codice numerico a voce o su un altro canale con gli altri partecipanti.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSafetyModal(false)}
+                className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-gray-400 hover:text-white cursor-pointer"
+                aria-label="Chiudi verifica sicurezza"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {safetyCode && (
+              <div className="p-4 rounded-xl bg-black/70 border border-emerald-500/30 space-y-3 text-center">
+                <span className="text-[10px] font-mono uppercase tracking-widest text-emerald-300 font-bold block">
+                  Impronta Crittografica della Stanza (ML-KEM-768 + ML-DSA-65)
+                </span>
+                <div className="flex items-center justify-center gap-2.5 text-2xl sm:text-3xl py-1 select-all">
+                  {safetyCode.emojiSequence.map((emoji, idx) => (
+                    <span key={`${emoji}-${idx}`} className="p-1.5 rounded-lg bg-white/5 border border-white/10">
+                      {emoji}
+                    </span>
+                  ))}
+                </div>
+                <div className="flex items-center justify-center gap-2">
+                  <span className="text-base sm:text-lg font-mono font-black tracking-[0.22em] text-white tabular-nums">
+                    {safetyCode.numericCode}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(`${safetyCode.emojiSequence.join(' ')} | ${safetyCode.numericCode}`);
+                      setCopiedSafetyCode(true);
+                      setTimeout(() => setCopiedSafetyCode(false), 2000);
+                    }}
+                    className="p-1.5 rounded-lg bg-white/5 hover:bg-white/15 text-quantum-primary cursor-pointer"
+                    title="Copia codice di sicurezza"
+                  >
+                    {copiedSafetyCode ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+                <p className="text-[10px] font-mono text-gray-500">
+                  SHA-512 ID: {safetyCode.hexFingerprint}
+                </p>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400 font-bold">
+                Identità dei partecipanti ({peers.length})
+              </p>
+              <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                {safetyCode?.peerFingerprints.map((fp) => {
+                  const isSelf = fp.peerId === myPeerId;
+                  const isVerified = Boolean(verifiedPeerIds[fp.peerId]);
+                  return (
+                    <div
+                      key={fp.peerId}
+                      className="p-3 rounded-xl bg-white/[0.03] border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-mono font-bold text-white">
+                            {isSelf ? `${fp.name} (Tu)` : fp.name}
+                          </span>
+                          <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/25">
+                            {fp.hasSigningKey ? 'ML-KEM-768 + ML-DSA-65' : 'ML-KEM-768'}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 text-xs font-mono text-gray-300">
+                          <span>{fp.emojiCode.join(' ')}</span>
+                          <span className="text-gray-500">•</span>
+                          <span className="tabular-nums text-[11px]">{fp.numericCode}</span>
+                        </div>
+                      </div>
+                      {!isSelf && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setVerifiedPeerIds((prev) => ({ ...prev, [fp.peerId]: !prev[fp.peerId] }))
+                          }
+                          className={`px-3 py-1.5 rounded-lg text-[10px] font-mono font-bold uppercase transition-all cursor-pointer shrink-0 flex items-center gap-1.5 ${
+                            isVerified
+                              ? 'bg-emerald-500 text-black'
+                              : 'bg-white/10 hover:bg-white/20 text-white border border-white/15'
+                          }`}
+                        >
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                          <span>{isVerified ? 'Verificato' : 'Segna verificato'}</span>
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

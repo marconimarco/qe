@@ -190,117 +190,26 @@ export interface CurrentUserSession {
 const USERS_STORAGE_KEY = 'spark_quantum_users_db_v1';
 const SESSION_STORAGE_KEY = 'spark_quantum_auth_session_v1';
 
-// =====================================================================
-// TIMESTAMP COORDINATI PER SESSIONI DI AUDIT DETERMINISTICHE E COERENTI
-// =====================================================================
-// Riferimenti temporali reali:
-// 1) Admin: sessione attiva OGGI (login 45 minuti fa, visualizzazione gestione utenti 35 min fa)
-// 2) Demo: sessione di consultazione effettuata 14 GIORNI FA (2 settimane fa)
-// 3) Quantum Analyst: sessione di analisi effettuata 30 GIORNI FA (1 mese fa)
-const _BASE_SEED_TIME = Date.now();
-
-// 1. ADMIN (Sessione di Oggi)
-export const SEED_ADMIN_LOGIN_TIME = new Date(_BASE_SEED_TIME - 45 * 60 * 1000).toISOString();
-export const SEED_ADMIN_VIEW_TIME = new Date(_BASE_SEED_TIME - 35 * 60 * 1000).toISOString();
-
-// 2. DEMO (Sessione di 14 Giorni Fa - 2 Settimane Fa)
-const DEMO_SESSION_OFFSET_MS = 14 * 86400 * 1000;
-export const SEED_DEMO_LOGIN_TIME = new Date(_BASE_SEED_TIME - DEMO_SESSION_OFFSET_MS).toISOString();
-
-// 3. ANALYST (Sessione di 30 Giorni Fa - 1 Mese Fa)
-const ANALYST_SESSION_OFFSET_MS = 30 * 86400 * 1000;
-export const SEED_ANALYST_LOGIN_TIME = new Date(_BASE_SEED_TIME - ANALYST_SESSION_OFFSET_MS).toISOString();
-export const SEED_ANALYST_VIEW1_TIME = new Date(_BASE_SEED_TIME - ANALYST_SESSION_OFFSET_MS + 3 * 60 * 1000).toISOString();
-export const SEED_ANALYST_ACTION_TIME = new Date(_BASE_SEED_TIME - ANALYST_SESSION_OFFSET_MS + 10 * 60 * 1000).toISOString();
-export const SEED_ANALYST_DENIED_TIME = new Date(_BASE_SEED_TIME - ANALYST_SESSION_OFFSET_MS + 15 * 60 * 1000).toISOString();
-
-export const DEFAULT_USERS: AuthUser[] = [
-  {
-    id: 'usr_admin_001',
-    username: 'admin',
-    password: 'AdminPassword2026!',
-    name: 'Chief Security Officer (Admin)',
-    email: 'admin@sparkquantum.internal',
-    role: 'admin',
-    status: 'active',
-    createdAt: new Date(_BASE_SEED_TIME - 90 * 86400 * 1000).toISOString(),
-    lastLogin: SEED_ADMIN_LOGIN_TIME,
-    hasAcceptedAgreements: true,
-    allowedIcons: ALL_APP_ICON_IDS,
-    allowedAgentAiCategories: ALL_AGENT_AI_CATEGORY_IDS
-  },
-  {
-    id: 'usr_demo_003',
-    username: 'demo',
-    password: 'DemoPassword2026!',
-    name: 'Demo Account',
-    email: 'demo@sparkquantum.internal',
-    role: 'user',
-    status: 'active',
-    createdAt: new Date(_BASE_SEED_TIME - 60 * 86400 * 1000).toISOString(),
-    lastLogin: SEED_DEMO_LOGIN_TIME,
-    hasAcceptedAgreements: false,
-    allowedIcons: ALL_APP_ICON_IDS,
-    allowedAgentAiCategories: ALL_AGENT_AI_CATEGORY_IDS
-  },
-  {
-    id: 'usr_user_002',
-    username: 'quantum_user',
-    password: 'UserPassword2026!',
-    name: 'Quantum Risk Analyst (User)',
-    email: 'analyst@sparkquantum.internal',
-    role: 'user',
-    status: 'active',
-    createdAt: new Date(_BASE_SEED_TIME - 45 * 86400 * 1000).toISOString(),
-    lastLogin: SEED_ANALYST_LOGIN_TIME,
-    hasAcceptedAgreements: false,
-    allowedIcons: ALL_APP_ICON_IDS,
-    allowedAgentAiCategories: ALL_AGENT_AI_CATEGORY_IDS
-  }
-];
+const pendingHashJobs = new Map<string, Promise<void>>();
 
 export function getStoredUsers(): AuthUser[] {
   try {
     reconcileAndSanitizeStorage();
     const raw = localStorage.getItem(USERS_STORAGE_KEY);
     if (!raw) {
-      localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(DEFAULT_USERS));
-      return DEFAULT_USERS;
+      return [];
     }
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed) || parsed.length === 0) {
-      localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(DEFAULT_USERS));
-      return DEFAULT_USERS;
+      return [];
     }
 
     let needsSave = false;
-
-    // Ensure backwards compatibility: populate allowedAgentAiCategories if not set yet
     for (const u of parsed) {
       if (u.allowedAgentAiCategories === undefined) {
         u.allowedAgentAiCategories = ALL_AGENT_AI_CATEGORY_IDS;
         needsSave = true;
       }
-    }
-
-    // Ensure demo account is always available in storage
-    const hasDemo = parsed.some((u: AuthUser) => u.username?.trim().toLowerCase() === 'demo');
-    if (!hasDemo) {
-      parsed.push({
-        id: 'usr_demo_003',
-        username: 'demo',
-        password: 'DemoPassword2026!',
-        name: 'Demo Account',
-        email: 'demo@sparkquantum.internal',
-        role: 'user',
-        status: 'active',
-        createdAt: new Date(_BASE_SEED_TIME - 60 * 86400 * 1000).toISOString(),
-        lastLogin: SEED_DEMO_LOGIN_TIME,
-        hasAcceptedAgreements: false,
-        allowedIcons: ALL_APP_ICON_IDS,
-        allowedAgentAiCategories: ALL_AGENT_AI_CATEGORY_IDS
-      });
-      needsSave = true;
     }
 
     if (needsSave) {
@@ -309,12 +218,20 @@ export function getStoredUsers(): AuthUser[] {
 
     return parsed;
   } catch {
-    return DEFAULT_USERS;
+    return [];
   }
 }
 
+export function hasRegisteredUsers(): boolean {
+  return getStoredUsers().length > 0;
+}
+
 export function saveStoredUsers(users: AuthUser[]): void {
-  localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
+  const sanitized = users.map((u) => ({
+    ...u,
+    password: '', // Never persist plaintext passwords in localStorage or Firestore
+  }));
+  localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(sanitized));
 }
 
 export function getCurrentSession(): CurrentUserSession | null {
@@ -433,71 +350,150 @@ export function acceptAgreementsForUser(userId: string): { success: boolean; ses
   };
 }
 
-export function loginUser(usernameInput: string, passwordInput: string): { success: boolean; message?: string; user?: CurrentUserSession } {
-  const users = getStoredUsers();
+export async function registerInitialAdmin(params: {
+  username: string;
+  password: string;
+  name?: string;
+  email?: string;
+}): Promise<{ success: boolean; message?: string; user?: CurrentUserSession }> {
+  const existingUsers = getStoredUsers();
+  if (existingUsers.length > 0) {
+    return {
+      success: false,
+      message: 'Esiste già almeno un account configurato. Accedi con username e password.',
+    };
+  }
+
+  const username = params.username.trim();
+  const cleanPassword = params.password;
+  if (!username || username.length < 2) {
+    return { success: false, message: 'Lo username deve contenere almeno 2 caratteri.' };
+  }
+  if (!cleanPassword || cleanPassword.length < 6) {
+    return { success: false, message: 'La password iniziale deve contenere almeno 6 caratteri.' };
+  }
+
+  const { passwordHash, passwordSalt } = await hashPasswordWithSalt(cleanPassword);
+  const nowIso = new Date().toISOString();
+  const newAdmin: AuthUser = {
+    id: `usr_admin_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+    username,
+    password: '',
+    passwordHash,
+    passwordSalt,
+    hasCloudPassword: true,
+    name: (params.name || '').trim() || 'Amministratore',
+    email: ((params.email || '').trim() || `${username}@sparkquantum.internal`).toLowerCase(),
+    role: 'admin',
+    status: 'active',
+    createdAt: nowIso,
+    lastLogin: nowIso,
+    hasAcceptedAgreements: true,
+    allowedIcons: ALL_APP_ICON_IDS,
+    allowedAgentAiCategories: ALL_AGENT_AI_CATEGORY_IDS,
+    appLicenseDays: 3650,
+    appLicenseExpiresAt: new Date(Date.now() + 3650 * 24 * 60 * 60 * 1000).toISOString(),
+    appLicenseSecret: generateLicenseSecret(),
+    appLockScope: 'downloaded_only',
+    appUnlockCounter: 0,
+    allowLocalApp: true,
+  };
+
+  saveStoredUsers([newAdmin]);
+  setCurrentSession(newAdmin);
+  void ensureAnonymousFirebaseSession();
+  void syncCreateOrUpdateAppUser(newAdmin).catch((err) =>
+    console.error('Firestore initial admin sync failed:', err)
+  );
+
+  logUserAccess({
+    userId: newAdmin.id,
+    username: newAdmin.username,
+    userRole: 'admin',
+    type: 'login',
+    actionName: 'Configurazione Iniziale Amministratore (PBKDF2-SHA512)',
+    viewDetail: 'Creazione primo account amministratore locale protetto con PBKDF2-HMAC-SHA512 (600.000 iterazioni)',
+    targetId: 'auth_initial_admin',
+    allowedIconsSnapshot: ALL_APP_ICON_IDS,
+    allowedCategoriesSnapshot: ALL_AGENT_AI_CATEGORY_IDS,
+  });
+
+  return {
+    success: true,
+    user: getCurrentSession() ?? undefined,
+  };
+}
+
+export async function loginUserAsync(
+  usernameInput: string,
+  passwordInput: string
+): Promise<{ success: boolean; message?: string; user?: CurrentUserSession }> {
   const normalizedUsername = usernameInput.trim().toLowerCase();
-  
-  const userIndex = users.findIndex(u => u.username.trim().toLowerCase() === normalizedUsername);
+  if (pendingHashJobs.size > 0) {
+    await Promise.allSettled(Array.from(pendingHashJobs.values()));
+  }
+
+  const users = getStoredUsers();
+  if (users.length === 0) {
+    return {
+      success: false,
+      message: 'Nessun account registrato: completa la configurazione iniziale amministratore.',
+    };
+  }
+
+  const userIndex = users.findIndex(
+    (u) =>
+      u.username.trim().toLowerCase() === normalizedUsername ||
+      (u.email && u.email.trim().toLowerCase() === normalizedUsername)
+  );
+
   if (userIndex === -1) {
-    return { 
-      success: false, 
-      message: `Username "${usernameInput.trim()}" non trovato nel sistema. Verifica lo username o accedi con uno degli account predefiniti (admin / demo / quantum_user).` 
+    return {
+      success: false,
+      message: `Username "${usernameInput.trim()}" non trovato nel sistema.`,
     };
   }
 
   const user = users[userIndex];
-  const rawPassword = passwordInput;
-  const trimmedInput = passwordInput.trim();
-  const savedPassword = user.password || '';
-  const trimmedSaved = savedPassword.trim();
+  let verified = false;
 
-  const isExactMatch = savedPassword === rawPassword;
-  const isTrimmedMatch = trimmedSaved === trimmedInput;
-  const isCaseInsensitiveMatch = trimmedSaved.toLowerCase() === trimmedInput.toLowerCase();
-  
-  // Specific fallback for demo user: accept 'demo', 'demo123', 'demo2026', 'DemoPassword2026!'
-  const isDemoFallback = 
-    normalizedUsername === 'demo' && 
-    ['demo', 'demopassword2026!', 'demopassword', 'demo123', 'demo2026', 'demo!'].includes(trimmedInput.toLowerCase());
+  if (user.passwordHash && user.passwordSalt) {
+    verified =
+      (await verifyPasswordAgainstHash(passwordInput, user.passwordHash, user.passwordSalt)) ||
+      (await verifyPasswordAgainstHash(passwordInput.trim(), user.passwordHash, user.passwordSalt));
+  }
 
-  // Specific fallback for admin: case-insensitive
-  const isAdminFallback =
-    normalizedUsername === 'admin' &&
-    ['adminpassword2026!', 'admin', 'admin2026'].includes(trimmedInput.toLowerCase());
-
-  if (!isExactMatch && !isTrimmedMatch && !isCaseInsensitiveMatch && !isDemoFallback && !isAdminFallback) {
-    return { 
-      success: false, 
-      message: `Password errata per l'utente "${user.username}". Riprova prestando attenzione a maiuscole, minuscole o spazi.` 
+  if (!verified) {
+    return {
+      success: false,
+      message: `Password errata per l'utente "${user.username}". Riprova prestando attenzione a maiuscole e minuscole.`,
     };
   }
 
   if (user.status === 'suspended') {
-    return { success: false, message: 'Questo account è stato sospeso dall\'amministratore.' };
+    return { success: false, message: "Questo account è stato sospeso dall'amministratore." };
   }
 
-  // Update last login
   const now = new Date().toISOString();
-  users[userIndex] = {
-    ...user,
-    lastLogin: now
-  };
+  users[userIndex] = { ...user, password: '', lastLogin: now };
   saveStoredUsers(users);
-
   setCurrentSession(users[userIndex]);
   void ensureAnonymousFirebaseSession();
 
-  // Registra automaticamente il log di accesso per l'audit dell'amministratore
   logUserAccess({
     userId: user.id,
     username: user.username,
     userRole: user.role,
     type: 'login',
-    actionName: 'Accesso al Portale (Login Riuscito)',
-    viewDetail: `Accesso autorizzato alla piattaforma. Permessi attivi: ${user.role === 'admin' ? 'Amministratore Totale' : `${user.allowedIcons?.length ?? ALL_APP_ICON_IDS.length} Icone e ${user.allowedAgentAiCategories?.length ?? ALL_AGENT_AI_CATEGORY_IDS.length} Categorie AI`}`,
+    actionName: 'Accesso al Portale (PBKDF2-SHA512 Verificato)',
+    viewDetail: `Accesso autorizzato alla piattaforma. Permessi attivi: ${
+      user.role === 'admin'
+        ? 'Amministratore Totale'
+        : `${user.allowedIcons?.length ?? ALL_APP_ICON_IDS.length} Icone e ${user.allowedAgentAiCategories?.length ?? ALL_AGENT_AI_CATEGORY_IDS.length} Categorie AI`
+    }`,
     targetId: 'auth_login',
     allowedIconsSnapshot: user.allowedIcons ?? (user.role === 'admin' ? ALL_APP_ICON_IDS : []),
-    allowedCategoriesSnapshot: user.allowedAgentAiCategories ?? ALL_AGENT_AI_CATEGORY_IDS
+    allowedCategoriesSnapshot: user.allowedAgentAiCategories ?? ALL_AGENT_AI_CATEGORY_IDS,
   });
 
   return {
@@ -521,89 +517,8 @@ export function loginUser(usernameInput: string, passwordInput: string): { succe
       appLockScope: user.appLockScope,
       appUnlockCounter: user.appUnlockCounter,
       allowLocalApp: user.role === 'admin' ? true : user.allowLocalApp !== false,
-    }
+    },
   };
-}
-
-export async function loginUserAsync(
-  usernameInput: string,
-  passwordInput: string
-): Promise<{ success: boolean; message?: string; user?: CurrentUserSession }> {
-  const syncResult = loginUser(usernameInput, passwordInput);
-  if (syncResult.success) {
-    return syncResult;
-  }
-
-  // Fallback verification against salted SHA-256 hash (for Firestore-synced accounts)
-  const users = getStoredUsers();
-  const normalizedUsername = usernameInput.trim().toLowerCase();
-  const userIndex = users.findIndex(
-    (u) =>
-      u.username.trim().toLowerCase() === normalizedUsername ||
-      u.email.trim().toLowerCase() === normalizedUsername
-  );
-
-  if (userIndex === -1) {
-    return syncResult;
-  }
-
-  const user = users[userIndex];
-  if (user.passwordHash && user.passwordSalt) {
-    const hashOk = await verifyPasswordAgainstHash(
-      passwordInput.trim(),
-      user.passwordHash,
-      user.passwordSalt
-    );
-    const exactHashOk = hashOk || (await verifyPasswordAgainstHash(passwordInput, user.passwordHash, user.passwordSalt));
-    if (exactHashOk) {
-      if (user.status === 'suspended') {
-        return { success: false, message: 'Questo account è stato sospeso dall\'amministratore.' };
-      }
-      const now = new Date().toISOString();
-      users[userIndex] = { ...user, lastLogin: now };
-      saveStoredUsers(users);
-      setCurrentSession(users[userIndex]);
-      void ensureAnonymousFirebaseSession();
-
-      logUserAccess({
-        userId: user.id,
-        username: user.username,
-        userRole: user.role,
-        type: 'login',
-        actionName: 'Accesso al Portale (Login Riuscito)',
-        viewDetail: `Accesso autorizzato (verifica hash Firestore SHA-256). Permessi attivi: ${user.role === 'admin' ? 'Amministratore Totale' : `${user.allowedIcons?.length ?? ALL_APP_ICON_IDS.length} Icone e ${user.allowedAgentAiCategories?.length ?? ALL_AGENT_AI_CATEGORY_IDS.length} Categorie AI`}`,
-        targetId: 'auth_login',
-        allowedIconsSnapshot: user.allowedIcons ?? (user.role === 'admin' ? ALL_APP_ICON_IDS : []),
-        allowedCategoriesSnapshot: user.allowedAgentAiCategories ?? ALL_AGENT_AI_CATEGORY_IDS,
-      });
-
-      return {
-        success: true,
-        user: {
-          id: user.id,
-          username: user.username,
-          name: user.name,
-          email: user.email,
-          role: user.role,
-          status: user.status,
-          createdAt: user.createdAt,
-          lastLogin: now,
-          hasAcceptedAgreements: user.role === 'admin' ? true : Boolean(user.hasAcceptedAgreements),
-          acceptedAgreementsTimestamp: user.acceptedAgreementsTimestamp,
-          allowedIcons: user.allowedIcons ?? ALL_APP_ICON_IDS,
-          allowedAgentAiCategories: user.allowedAgentAiCategories ?? ALL_AGENT_AI_CATEGORY_IDS,
-          appLicenseDays: user.appLicenseDays,
-          appLicenseExpiresAt: user.appLicenseExpiresAt,
-          appLicenseSecret: user.appLicenseSecret,
-          appLockScope: user.appLockScope,
-          appUnlockCounter: user.appUnlockCounter,
-          allowLocalApp: user.role === 'admin' ? true : user.allowLocalApp !== false,
-        },
-      };
-    }
-  }
-
-  return syncResult;
 }
 
 export async function loginWithGoogle(): Promise<{
@@ -736,11 +651,13 @@ export function createNewUser(
   const existingIndex = users.findIndex(u => u.username.trim().toLowerCase() === username.toLowerCase());
   
   if (existingIndex !== -1) {
-    // If user already exists (e.g. created previously), update password and attributes directly
+    // If user already exists, update attributes and hash new password with PBKDF2-SHA512
+    const targetId = users[existingIndex].id;
     users[existingIndex] = {
       ...users[existingIndex],
       username,
-      password: cleanPassword,
+      password: '',
+      hasCloudPassword: true,
       name: data.name.trim() || users[existingIndex].name,
       email: data.email.trim() || users[existingIndex].email,
       role: data.role,
@@ -760,13 +677,28 @@ export function createNewUser(
       allowLocalApp,
     };
     saveStoredUsers(users);
-    void syncCreateOrUpdateAppUser(users[existingIndex], cleanPassword).catch((err) =>
-      console.error('Firestore user update sync failed:', err)
-    );
+    const updateJob = hashPasswordWithSalt(cleanPassword)
+      .then(({ passwordHash, passwordSalt }) => {
+        const latestUsers = getStoredUsers();
+        const idx = latestUsers.findIndex((u) => u.id === targetId);
+        if (idx !== -1) {
+          latestUsers[idx].password = '';
+          latestUsers[idx].passwordHash = passwordHash;
+          latestUsers[idx].passwordSalt = passwordSalt;
+          latestUsers[idx].hasCloudPassword = true;
+          saveStoredUsers(latestUsers);
+          void syncCreateOrUpdateAppUser(latestUsers[idx]).catch((err) =>
+            console.error('Firestore user update sync failed:', err)
+          );
+        }
+      })
+      .finally(() => {
+        pendingHashJobs.delete(targetId);
+      });
+    pendingHashJobs.set(targetId, updateJob);
 
-    // If active session belongs to this user, update active session immediately
     const session = getCurrentSession();
-    if (session && (session.id === users[existingIndex].id || session.username.trim().toLowerCase() === username.toLowerCase())) {
+    if (session && (session.id === targetId || session.username.trim().toLowerCase() === username.toLowerCase())) {
       setCurrentSession(users[existingIndex]);
     }
 
@@ -774,13 +706,13 @@ export function createNewUser(
       window.dispatchEvent(new CustomEvent('quantum_user_permissions_updated', { detail: { username } }));
     }
 
-    return { success: true, message: `Utente "${username}" già presente: credenziali e permessi aggiornati con successo!`, user: users[existingIndex] };
+    return { success: true, message: `Utente "${username}" già presente: credenziali PBKDF2 e permessi aggiornati!`, user: users[existingIndex] };
   }
 
   const newUser: AuthUser = {
     id: `usr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
     username,
-    password: cleanPassword,
+    password: '',
     hasCloudPassword: true,
     name: data.name.trim() || username,
     email: (data.email.trim() || `${username}@sparkquantum.internal`).toLowerCase(),
@@ -804,19 +736,25 @@ export function createNewUser(
 
   users.push(newUser);
   saveStoredUsers(users);
-  void hashPasswordWithSalt(cleanPassword).then(({ passwordHash, passwordSalt }) => {
-    const latestUsers = getStoredUsers();
-    const idx = latestUsers.findIndex((u) => u.id === newUser.id);
-    if (idx !== -1) {
-      latestUsers[idx].passwordHash = passwordHash;
-      latestUsers[idx].passwordSalt = passwordSalt;
-      latestUsers[idx].hasCloudPassword = true;
-      saveStoredUsers(latestUsers);
-    }
-    void syncCreateOrUpdateAppUser({ ...newUser, passwordHash, passwordSalt, hasCloudPassword: true }, cleanPassword).catch(
-      (err) => console.error('Firestore new user sync failed:', err)
-    );
-  });
+  const hashJob = hashPasswordWithSalt(cleanPassword)
+    .then(({ passwordHash, passwordSalt }) => {
+      const latestUsers = getStoredUsers();
+      const idx = latestUsers.findIndex((u) => u.id === newUser.id);
+      if (idx !== -1) {
+        latestUsers[idx].password = '';
+        latestUsers[idx].passwordHash = passwordHash;
+        latestUsers[idx].passwordSalt = passwordSalt;
+        latestUsers[idx].hasCloudPassword = true;
+        saveStoredUsers(latestUsers);
+      }
+      void syncCreateOrUpdateAppUser({ ...newUser, passwordHash, passwordSalt, hasCloudPassword: true }).catch(
+        (err) => console.error('Firestore new user sync failed:', err)
+      );
+    })
+    .finally(() => {
+      pendingHashJobs.delete(newUser.id);
+    });
+  pendingHashJobs.set(newUser.id, hashJob);
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('quantum_user_permissions_updated', { detail: { username } }));
@@ -892,13 +830,16 @@ export function updateExistingUser(
     }
   }
 
+  const changedPlainPassword =
+    updates.password && updates.password.trim().length >= 3 ? updates.password.trim() : undefined;
+
   users[index] = {
     ...prev,
     ...updates,
     username: updates.username ? updates.username.trim() : prev.username,
     name: updates.name ? updates.name.trim() : prev.name,
     email: updates.email ? updates.email.trim() : prev.email,
-    password: updates.password && updates.password.trim().length >= 3 ? updates.password.trim() : prev.password,
+    password: '',
     allowedIcons: updates.allowedIcons !== undefined
       ? updates.allowedIcons
       : (prev.allowedIcons !== undefined ? prev.allowedIcons : (newRole === 'admin' ? ALL_APP_ICON_IDS : [])),
@@ -914,11 +855,31 @@ export function updateExistingUser(
   };
 
   saveStoredUsers(users);
-  const changedPlainPassword =
-    updates.password && updates.password.trim().length >= 3 ? updates.password.trim() : undefined;
-  void syncCreateOrUpdateAppUser(users[index], changedPlainPassword).catch((err) =>
-    console.error('Firestore updateExistingUser sync failed:', err)
-  );
+  if (changedPlainPassword) {
+    const updatePwJob = hashPasswordWithSalt(changedPlainPassword)
+      .then(({ passwordHash, passwordSalt }) => {
+        const latest = getStoredUsers();
+        const idx = latest.findIndex((u) => u.id === userId);
+        if (idx !== -1) {
+          latest[idx].password = '';
+          latest[idx].passwordHash = passwordHash;
+          latest[idx].passwordSalt = passwordSalt;
+          latest[idx].hasCloudPassword = true;
+          saveStoredUsers(latest);
+          void syncCreateOrUpdateAppUser(latest[idx]).catch((err) =>
+            console.error('Firestore updateExistingUser sync failed:', err)
+          );
+        }
+      })
+      .finally(() => {
+        pendingHashJobs.delete(userId);
+      });
+    pendingHashJobs.set(userId, updatePwJob);
+  } else {
+    void syncCreateOrUpdateAppUser(users[index]).catch((err) =>
+      console.error('Firestore updateExistingUser sync failed:', err)
+    );
+  }
 
   // If the updated user is the current logged-in user, refresh session
   const session = getCurrentSession();
@@ -949,7 +910,7 @@ export function isIconAllowedForUser(user: CurrentUserSession | AuthUser | null,
       if (freshUser.allowedIcons !== undefined) {
         const allowed = freshUser.allowedIcons;
         if (allowed.includes(iconId)) return true;
-        if (['pqc_locker', 'pqc_keygen', 'pqc_chat'].includes(iconId)) {
+        if (['pqc_locker', 'pqc_keygen', 'pqc_chat', 'pqc_cbom'].includes(iconId)) {
           return allowed.includes('pqc_group');
         }
         return false;
@@ -962,7 +923,7 @@ export function isIconAllowedForUser(user: CurrentUserSession | AuthUser | null,
   // If allowedIcons is not defined on user, default to false (restrict by default)
   if (!user.allowedIcons || !Array.isArray(user.allowedIcons)) return false;
   if (user.allowedIcons.includes(iconId)) return true;
-  if (['pqc_locker', 'pqc_keygen', 'pqc_chat'].includes(iconId)) {
+  if (['pqc_locker', 'pqc_keygen', 'pqc_chat', 'pqc_cbom'].includes(iconId)) {
     return user.allowedIcons.includes('pqc_group');
   }
   return false;
@@ -1315,7 +1276,12 @@ export function deleteExistingUser(
 }
 
 export function resetUsersDatabase(): void {
-  saveStoredUsers(DEFAULT_USERS);
+  const session = getCurrentSession();
+  const currentUsers = getStoredUsers();
+  const preservedAdmins = currentUsers.filter(
+    (u) => u.role === 'admin' && (session ? u.id === session.id : true)
+  );
+  saveStoredUsers(preservedAdmins);
 }
 
 // =====================================================================
@@ -1342,207 +1308,82 @@ export interface UserAccessLog {
 }
 
 const ACCESS_LOGS_STORAGE_KEY = 'spark_quantum_user_access_logs_v1';
+const ACCESS_LOGS_SYNC_KEY = 'spark_quantum_logs_synced_v6';
 
-export const SEED_ACCESS_LOGS: UserAccessLog[] = [
-  // Sessione Admin (oggi - 35 minuti fa)
-  {
-    id: 'log_seed_001',
-    userId: 'usr_admin_001',
-    username: 'admin',
-    userRole: 'admin',
-    timestamp: SEED_ADMIN_LOGIN_TIME,
-    type: 'login',
-    actionName: 'Accesso al Portale (Login Riuscito)',
-    viewDetail: 'Autenticazione amministrativa con visibilità completa su tutti i moduli e 108 scenari',
-    targetId: 'auth_login',
-    ipAddress: '192.168.1.10 (Rete Sicura)',
-    deviceInfo: 'Console Admin • Chrome / Desktop',
-    allowedIconsSnapshot: ALL_APP_ICON_IDS,
-    allowedCategoriesSnapshot: ALL_AGENT_AI_CATEGORY_IDS
-  },
-  {
-    id: 'log_seed_002',
-    userId: 'usr_admin_001',
-    username: 'admin',
-    userRole: 'admin',
-    timestamp: SEED_ADMIN_VIEW_TIME,
-    type: 'view_page',
-    actionName: 'Visualizzazione Console Gestione Utenti',
-    viewDetail: 'Pannello di controllo utenti, ruoli RBAC e permessi granulari',
-    targetId: 'user_management',
-    ipAddress: '192.168.1.10 (Rete Sicura)',
-    deviceInfo: 'Console Admin • Chrome / Desktop'
-  },
-  // Sessione Demo (oggi - 3 ore fa)
-  {
-    id: 'log_seed_003',
-    userId: 'usr_demo_003',
-    username: 'demo',
-    userRole: 'user',
-    timestamp: SEED_DEMO_LOGIN_TIME,
-    type: 'login',
-    actionName: 'Accesso al Portale (Login Riuscito)',
-    viewDetail: 'Accesso utente demo con permessi di consultazione standard',
-    targetId: 'auth_login',
-    ipAddress: '10.0.4.88 (VPN Ospite)',
-    deviceInfo: 'Sessione Utente • Firefox / Desktop',
-    allowedIconsSnapshot: ALL_APP_ICON_IDS,
-    allowedCategoriesSnapshot: ALL_AGENT_AI_CATEGORY_IDS
-  },
-  // Sessione Analyst (ieri - 25 ore fa)
-  {
-    id: 'log_seed_006',
-    userId: 'usr_user_002',
-    username: 'quantum_user',
-    userRole: 'user',
-    timestamp: SEED_ANALYST_LOGIN_TIME,
-    type: 'login',
-    actionName: 'Accesso al Portale (Login Riuscito)',
-    viewDetail: 'Accesso Quantum Risk Analyst',
-    targetId: 'auth_login',
-    ipAddress: '172.16.20.15 (LAN Ricerca)',
-    deviceInfo: 'Workstation Analisi • Safari / Mac',
-    allowedIconsSnapshot: ALL_APP_ICON_IDS,
-    allowedCategoriesSnapshot: ALL_AGENT_AI_CATEGORY_IDS
-  },
-  {
-    id: 'log_seed_007',
-    userId: 'usr_user_002',
-    username: 'quantum_user',
-    userRole: 'user',
-    timestamp: SEED_ANALYST_VIEW1_TIME,
-    type: 'view_page',
-    actionName: 'Visualizzazione Agent AI (Finanza e Mercati)',
-    viewDetail: 'Modulo Quantistico: Calcolo Probabilità di Default su Mutui Subprime (Strategia Prudente)',
-    targetId: 'agent_ai_finanza',
-    ipAddress: '172.16.20.15 (LAN Ricerca)',
-    deviceInfo: 'Workstation Analisi • Safari / Mac'
-  },
-  {
-    id: 'log_seed_008',
-    userId: 'usr_user_002',
-    username: 'quantum_user',
-    userRole: 'user',
-    timestamp: SEED_ANALYST_ACTION_TIME,
-    type: 'action',
-    actionName: 'Compilazione Circuito Quantistico Qiskit',
-    viewDetail: 'Generazione codice Qiskit 1.x con 4 Qubit, rotazioni Ry pure e Sfera di Bloch pre-entanglement',
-    targetId: 'qiskit_compilation',
-    ipAddress: '172.16.20.15 (LAN Ricerca)',
-    deviceInfo: 'Workstation Analisi • Safari / Mac'
-  },
-  {
-    id: 'log_seed_009',
-    userId: 'usr_user_002',
-    username: 'quantum_user',
-    userRole: 'user',
-    timestamp: SEED_ANALYST_DENIED_TIME,
-    type: 'access_denied',
-    actionName: 'Tentativo di Accesso Bloccato (Permesso Mancante)',
-    viewDetail: 'Tentativo bloccato su: Configurazione Google API Key (Modulo riservato ad Amministratori)',
-    targetId: 'api_key',
-    ipAddress: '172.16.20.15 (LAN Ricerca)',
-    deviceInfo: 'Workstation Analisi • Safari / Mac'
-  }
-];
-
-const ACCESS_LOGS_SYNC_KEY = 'spark_quantum_logs_synced_v5';
+let legacyMigrationStarted = false;
 
 export function reconcileAndSanitizeStorage(): void {
   try {
     const rawLogs = localStorage.getItem(ACCESS_LOGS_STORAGE_KEY);
     const rawUsers = localStorage.getItem(USERS_STORAGE_KEY);
 
-    let logs: UserAccessLog[] = rawLogs ? JSON.parse(rawLogs) : [...SEED_ACCESS_LOGS];
-    if (!Array.isArray(logs) || logs.length === 0) logs = [...SEED_ACCESS_LOGS];
+    let logs: UserAccessLog[] = rawLogs ? JSON.parse(rawLogs) : [];
+    if (!Array.isArray(logs)) logs = [];
 
-    let users: AuthUser[] = rawUsers ? JSON.parse(rawUsers) : [...DEFAULT_USERS];
-    if (!Array.isArray(users) || users.length === 0) users = [...DEFAULT_USERS];
+    let users: AuthUser[] = rawUsers ? JSON.parse(rawUsers) : [];
+    if (!Array.isArray(users)) users = [];
 
     let logsChanged = false;
     let usersChanged = false;
 
-    // Rimuove eventuali vecchi seed log del modulo Medical Screening dismesso
+    // Remove legacy demo/seed accounts and seed logs
     const prevLogLen = logs.length;
-    logs = logs.filter(l => l.id !== 'log_seed_004' && l.id !== 'log_seed_005' && l.targetId !== 'medical_screening' && l.targetId !== 'domino_map');
+    logs = logs.filter(
+      (l) => !String(l.id || '').startsWith('log_seed_') && l.targetId !== 'medical_screening' && l.targetId !== 'domino_map'
+    );
     if (logs.length !== prevLogLen) logsChanged = true;
 
-    // Riallinea i seed log storici affinché ogni utente abbia i suoi log esattamente nella sessione di accesso
-    logs = logs.map(l => {
-      // Demo (14 giorni fa - 2 settimane fa)
-      if (l.id === 'log_seed_003' && l.timestamp !== SEED_DEMO_LOGIN_TIME) { logsChanged = true; return { ...l, timestamp: SEED_DEMO_LOGIN_TIME }; }
-      // Analyst (30 giorni fa - 1 mese fa)
-      if (l.id === 'log_seed_006' && l.timestamp !== SEED_ANALYST_LOGIN_TIME) { logsChanged = true; return { ...l, timestamp: SEED_ANALYST_LOGIN_TIME }; }
-      if (l.id === 'log_seed_007' && l.timestamp !== SEED_ANALYST_VIEW1_TIME) { logsChanged = true; return { ...l, timestamp: SEED_ANALYST_VIEW1_TIME }; }
-      if (l.id === 'log_seed_008' && l.timestamp !== SEED_ANALYST_ACTION_TIME) { logsChanged = true; return { ...l, timestamp: SEED_ANALYST_ACTION_TIME }; }
-      if (l.id === 'log_seed_009' && l.timestamp !== SEED_ANALYST_DENIED_TIME) { logsChanged = true; return { ...l, timestamp: SEED_ANALYST_DENIED_TIME }; }
-      // Admin (oggi)
-      if (l.id === 'log_seed_001' && l.timestamp !== SEED_ADMIN_LOGIN_TIME) { logsChanged = true; return { ...l, timestamp: SEED_ADMIN_LOGIN_TIME }; }
-      if (l.id === 'log_seed_002' && l.timestamp !== SEED_ADMIN_VIEW_TIME) { logsChanged = true; return { ...l, timestamp: SEED_ADMIN_VIEW_TIME }; }
-      return l;
-    });
+    const prevUsersLen = users.length;
+    users = users.filter((u) => u.id !== 'usr_demo_003' && u.username?.trim().toLowerCase() !== 'demo');
+    if (users.length !== prevUsersLen) usersChanged = true;
 
-    // Controllo coerenza per ciascun utente in users
+    const legacyUsersToHash: Array<{ id: string; plain: string }> = [];
     for (const u of users) {
       if (u.role === 'admin' && !u.hasAcceptedAgreements) {
         u.hasAcceptedAgreements = true;
         usersChanged = true;
       }
       if (Array.isArray(u.allowedIcons) && u.allowedIcons.includes('medical_screening')) {
-        u.allowedIcons = u.allowedIcons.filter(id => id !== 'medical_screening');
+        u.allowedIcons = u.allowedIcons.filter((id) => id !== 'medical_screening');
         usersChanged = true;
       }
-      if (u.id === 'usr_demo_003') {
-        const manualRecentLogin = logs.find(l => l.userId === u.id && !l.id.startsWith('log_seed_') && l.type === 'login' && (Date.now() - new Date(l.timestamp).getTime()) < 86400000);
-        if (manualRecentLogin) {
-          if (u.lastLogin !== manualRecentLogin.timestamp) {
-            u.lastLogin = manualRecentLogin.timestamp;
-            usersChanged = true;
-          }
-        } else if (u.lastLogin !== SEED_DEMO_LOGIN_TIME) {
-          u.lastLogin = SEED_DEMO_LOGIN_TIME;
-          usersChanged = true;
-        }
-      } else if (u.id === 'usr_user_002') {
-        const manualRecentLogin = logs.find(l => l.userId === u.id && !l.id.startsWith('log_seed_') && l.type === 'login' && (Date.now() - new Date(l.timestamp).getTime()) < 86400000);
-        if (manualRecentLogin) {
-          if (u.lastLogin !== manualRecentLogin.timestamp) {
-            u.lastLogin = manualRecentLogin.timestamp;
-            usersChanged = true;
-          }
-        } else if (u.lastLogin !== SEED_ANALYST_LOGIN_TIME) {
-          u.lastLogin = SEED_ANALYST_LOGIN_TIME;
-          usersChanged = true;
-        }
-      } else if (u.id === 'usr_admin_001') {
-        if (!u.lastLogin || u.lastLogin.includes('2026-08-18')) {
-          u.lastLogin = SEED_ADMIN_LOGIN_TIME;
-          usersChanged = true;
-        }
-      } else {
-        const userLogs = logs.filter(l => l.userId === u.id);
-        if (userLogs.length > 0) {
-          const userLogin = userLogs.find(l => l.type === 'login');
-          if (userLogin && u.lastLogin !== userLogin.timestamp) {
-            u.lastLogin = userLogin.timestamp;
-            usersChanged = true;
-          }
-        }
+      // If a legacy local user record still holds plaintext password without PBKDF2 hash, schedule background upgrade
+      if (u.password && (!u.passwordHash || !u.passwordHash.startsWith('pbkdf2_sha512$'))) {
+        legacyUsersToHash.push({ id: u.id, plain: u.password });
       }
     }
 
-    // Assicura l'ordinamento decrescente cronologico per tutti i log
+    if (legacyUsersToHash.length > 0 && !legacyMigrationStarted && typeof window !== 'undefined' && window.crypto?.subtle) {
+      legacyMigrationStarted = true;
+      void (async () => {
+        for (const item of legacyUsersToHash) {
+          const { passwordHash, passwordSalt } = await hashPasswordWithSalt(item.plain);
+          const cur = localStorage.getItem(USERS_STORAGE_KEY);
+          if (!cur) continue;
+          const parsed: AuthUser[] = JSON.parse(cur);
+          const idx = parsed.findIndex((x) => x.id === item.id);
+          if (idx !== -1) {
+            parsed[idx].passwordHash = passwordHash;
+            parsed[idx].passwordSalt = passwordSalt;
+            parsed[idx].password = '';
+            parsed[idx].hasCloudPassword = true;
+            localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(parsed));
+          }
+        }
+      })();
+    }
+
     logs.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
     if (logsChanged || !rawLogs) {
       localStorage.setItem(ACCESS_LOGS_STORAGE_KEY, JSON.stringify(logs));
     }
-    if (usersChanged || !rawUsers) {
-      localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
+    if (usersChanged) {
+      saveStoredUsers(users);
     }
     localStorage.setItem(ACCESS_LOGS_SYNC_KEY, 'true');
   } catch (e) {
-    console.error("Errore reconcileAndSanitizeStorage:", e);
+    console.error('Errore reconcileAndSanitizeStorage:', e);
   }
 }
 
@@ -1551,28 +1392,24 @@ export function getStoredUserAccessLogs(): UserAccessLog[] {
     reconcileAndSanitizeStorage();
     const raw = localStorage.getItem(ACCESS_LOGS_STORAGE_KEY);
     if (!raw) {
-      localStorage.setItem(ACCESS_LOGS_STORAGE_KEY, JSON.stringify(SEED_ACCESS_LOGS));
-      return SEED_ACCESS_LOGS;
+      return [];
     }
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed) || parsed.length === 0) {
-      localStorage.setItem(ACCESS_LOGS_STORAGE_KEY, JSON.stringify(SEED_ACCESS_LOGS));
-      return SEED_ACCESS_LOGS;
+    if (!Array.isArray(parsed)) {
+      return [];
     }
-    // Ordina sempre rigorosamente decrescente (più recente in cima)
     return parsed.sort((a: UserAccessLog, b: UserAccessLog) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
   } catch {
-    return SEED_ACCESS_LOGS;
+    return [];
   }
 }
 
 export function saveStoredUserAccessLogs(logs: UserAccessLog[]): void {
   try {
-    // Conserva fino a un massimo di 500 log per sicurezza e performance
     const capped = logs.slice(0, 500);
     localStorage.setItem(ACCESS_LOGS_STORAGE_KEY, JSON.stringify(capped));
   } catch (e) {
-    console.error("Errore salvataggio log accessi:", e);
+    console.error('Errore salvataggio log accessi:', e);
   }
 }
 
@@ -1593,20 +1430,19 @@ export function logUserAccess(entry: Omit<UserAccessLog, 'id' | 'timestamp'>): U
     console.error('Firestore access log sync failed:', err)
   );
 
-  // Sincronizza lo stato utente per garantire che lastLogin rispecchi la sessione
   try {
     const rawUsers = localStorage.getItem(USERS_STORAGE_KEY);
     if (rawUsers) {
       const users: AuthUser[] = JSON.parse(rawUsers);
-      const uIdx = users.findIndex(u => u.id === entry.userId);
+      const uIdx = users.findIndex((u) => u.id === entry.userId);
       if (uIdx !== -1) {
         if (entry.type === 'login' || !users[uIdx].lastLogin) {
           users[uIdx].lastLogin = nowIso;
-          localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
+          saveStoredUsers(users);
         }
       }
     }
-  } catch (e) {
+  } catch {
     // ignore
   }
 
@@ -1618,7 +1454,7 @@ export function getUserAccessLogs(userId?: string): UserAccessLog[] {
   if (!userId || userId === 'all') {
     return allLogs;
   }
-  return allLogs.filter(log => log.userId === userId);
+  return allLogs.filter((log) => log.userId === userId);
 }
 
 export function clearUserAccessLogs(userId?: string): void {
@@ -1626,7 +1462,7 @@ export function clearUserAccessLogs(userId?: string): void {
     saveStoredUserAccessLogs([]);
   } else {
     const current = getStoredUserAccessLogs();
-    const filtered = current.filter(l => l.userId !== userId);
+    const filtered = current.filter((l) => l.userId !== userId);
     saveStoredUserAccessLogs(filtered);
   }
   void syncDeleteAccessLogs(userId === 'all' ? undefined : userId).catch((err) =>
@@ -1635,22 +1471,7 @@ export function clearUserAccessLogs(userId?: string): void {
 }
 
 export function resetDefaultAccessLogs(): void {
-  saveStoredUserAccessLogs(SEED_ACCESS_LOGS);
-  // Sincronizza anche il campo lastLogin degli utenti predefiniti
-  try {
-    const raw = localStorage.getItem(USERS_STORAGE_KEY);
-    if (raw) {
-      const users: AuthUser[] = JSON.parse(raw);
-      for (const u of users) {
-        if (u.id === 'usr_admin_001') u.lastLogin = SEED_ADMIN_LOGIN_TIME;
-        if (u.id === 'usr_demo_003') u.lastLogin = SEED_DEMO_LOGIN_TIME;
-        if (u.id === 'usr_user_002') u.lastLogin = SEED_ANALYST_LOGIN_TIME;
-      }
-      localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
-    }
-  } catch (e) {
-    // ignore
-  }
+  saveStoredUserAccessLogs([]);
 }
 
 export function exportUserAccessLogsAsJson(userId?: string): string {
@@ -1661,8 +1482,8 @@ export function exportUserAccessLogsAsJson(userId?: string): string {
 export function exportUserAccessLogsAsCsv(userId?: string): string {
   const logs = getUserAccessLogs(userId);
   const headers = ['Data_Ora_ISO', 'Data_Ora_Formattata', 'ID_Utente', 'Username', 'Ruolo', 'Tipo_Evento', 'Azione_Effettuata', 'Cosa_Vede_Nell_App', 'Target_ID', 'IP_Dispositivo'];
-  
-  const rows = logs.map(l => {
+
+  const rows = logs.map((l) => {
     const d = new Date(l.timestamp);
     const formattedDate = `${d.toLocaleDateString('it-IT')} ${d.toLocaleTimeString('it-IT')}`;
     return [
@@ -1699,14 +1520,13 @@ export function initFirebaseAuthSync(): () => void {
       const localById = new Map(localUsers.map((u) => [u.id, u]));
 
       if (isFullDirectory) {
-        // One-time seed of local accounts into Firestore when database has not been seeded yet
         const alreadyMigrated = localStorage.getItem(FIRESTORE_MIGRATED_KEY) === 'true';
         const cloudIds = new Set(cloudUsers.map((u) => u.id));
         if (!alreadyMigrated) {
           localStorage.setItem(FIRESTORE_MIGRATED_KEY, 'true');
           for (const localU of localUsers) {
             if (!cloudIds.has(localU.id)) {
-              void syncCreateOrUpdateAppUser(localU, localU.password || undefined).catch(() => {});
+              void syncCreateOrUpdateAppUser(localU).catch(() => {});
             }
           }
         }
@@ -1716,10 +1536,11 @@ export function initFirebaseAuthSync(): () => void {
             const existingLocal = localById.get(cu.id);
             return {
               ...cu,
-              password: existingLocal?.password || '',
+              passwordHash: cu.passwordHash || existingLocal?.passwordHash || '',
+              passwordSalt: cu.passwordSalt || existingLocal?.passwordSalt || '',
+              password: '',
             };
           });
-          // Retain local defaults not yet uploaded if first migration cycle is in flight
           if (!alreadyMigrated) {
             for (const lu of localUsers) {
               if (!merged.some((m) => m.id === lu.id)) {

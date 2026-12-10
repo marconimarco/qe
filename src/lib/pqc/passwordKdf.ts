@@ -87,7 +87,7 @@ export async function derivePasswordKeyBytes(params: {
 
   const pwBytes = new TextEncoder().encode(password);
   try {
-    const baseKey = await window.crypto.subtle.importKey(
+    const baseKey = await globalThis.crypto.subtle.importKey(
       'raw',
       toArrayBuffer(pwBytes),
       { name: 'PBKDF2' },
@@ -95,7 +95,7 @@ export async function derivePasswordKeyBytes(params: {
       ['deriveBits']
     );
 
-    const derivedBits = await window.crypto.subtle.deriveBits(
+    const derivedBits = await globalThis.crypto.subtle.deriveBits(
       {
         name: 'PBKDF2',
         hash: 'SHA-512',
@@ -137,7 +137,7 @@ export async function deriveHybridAesGcmKey(params: {
   ikm.set(passwordSecret, mlKemSecret.length);
 
   try {
-    const hkdfKey = await window.crypto.subtle.importKey(
+    const hkdfKey = await globalThis.crypto.subtle.importKey(
       'raw',
       toArrayBuffer(ikm),
       { name: 'HKDF' },
@@ -145,7 +145,7 @@ export async function deriveHybridAesGcmKey(params: {
       ['deriveKey']
     );
 
-    return await window.crypto.subtle.deriveKey(
+    return await globalThis.crypto.subtle.deriveKey(
       {
         name: 'HKDF',
         hash: 'SHA-512',
@@ -162,9 +162,14 @@ export async function deriveHybridAesGcmKey(params: {
   }
 }
 
+export type PqcCryptoMode = 'pqc_only' | 'hybrid_x25519_mlkem768';
+
 export interface ProtectedPrivateKeyBackup {
   format: 'MLKEM768-KDF-V1';
   algorithm: string;
+  cryptoMode?: PqcCryptoMode;
+  scheme?: string;
+  standard?: string;
   kdf: 'PBKDF2-HMAC-SHA512';
   iterations: number;
   saltHex: string;
@@ -183,13 +188,15 @@ export async function encryptPrivateKeyBackup(params: {
   publicKeyHex: string;
   password: string;
   algorithm: string;
+  cryptoMode?: PqcCryptoMode;
+  scheme?: string;
   iterations?: number;
 }): Promise<ProtectedPrivateKeyBackup> {
   const iterations = params.iterations ?? DEFAULT_PBKDF2_ITERATIONS;
   const salt = new Uint8Array(32);
   const iv = new Uint8Array(12);
-  window.crypto.getRandomValues(salt);
-  window.crypto.getRandomValues(iv);
+  globalThis.crypto.getRandomValues(salt);
+  globalThis.crypto.getRandomValues(iv);
 
   const pwKeyBytes = await derivePasswordKeyBytes({
     password: params.password,
@@ -200,7 +207,7 @@ export async function encryptPrivateKeyBackup(params: {
 
   const privBytes = hexToBytes(params.privateKeyHex);
   try {
-    const aesKey = await window.crypto.subtle.importKey(
+    const aesKey = await globalThis.crypto.subtle.importKey(
       'raw',
       toArrayBuffer(pwKeyBytes),
       { name: 'AES-GCM', length: 256 },
@@ -209,7 +216,7 @@ export async function encryptPrivateKeyBackup(params: {
     );
 
     const aad = new TextEncoder().encode(`MLKEM768-KDF-V1|${params.publicKeyHex.toLowerCase()}`);
-    const encBuf = await window.crypto.subtle.encrypt(
+    const encBuf = await globalThis.crypto.subtle.encrypt(
       {
         name: 'AES-GCM',
         iv: toArrayBuffer(iv),
@@ -223,6 +230,8 @@ export async function encryptPrivateKeyBackup(params: {
     return {
       format: 'MLKEM768-KDF-V1',
       algorithm: params.algorithm,
+      ...(params.cryptoMode ? { cryptoMode: params.cryptoMode } : {}),
+      ...(params.scheme ? { scheme: params.scheme } : {}),
       kdf: 'PBKDF2-HMAC-SHA512',
       iterations,
       saltHex: bytesToHex(salt),
@@ -262,7 +271,7 @@ export async function decryptPrivateKeyBackup(params: {
   });
 
   try {
-    const aesKey = await window.crypto.subtle.importKey(
+    const aesKey = await globalThis.crypto.subtle.importKey(
       'raw',
       toArrayBuffer(pwKeyBytes),
       { name: 'AES-GCM', length: 256 },
@@ -271,7 +280,7 @@ export async function decryptPrivateKeyBackup(params: {
     );
 
     const aad = new TextEncoder().encode(`MLKEM768-KDF-V1|${backup.publicKeyHex.toLowerCase()}`);
-    const decBuf = await window.crypto.subtle.decrypt(
+    const decBuf = await globalThis.crypto.subtle.decrypt(
       {
         name: 'AES-GCM',
         iv: toArrayBuffer(iv),

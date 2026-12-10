@@ -1,4 +1,4 @@
-export type SectorId = 'finance' | 'insurance' | 'logistics' | 'energy' | 'telecom' | 'manufacturing' | 'mitigation' | 'quantumbi' | 'quantum_code' | 'pqc_group' | 'pqc_locker' | 'pqc_keygen' | 'pqc_chat' | 'realq' | 'large' | 'various' | 'send_to_ibm';
+export type SectorId = 'finance' | 'insurance' | 'logistics' | 'energy' | 'telecom' | 'manufacturing' | 'mitigation' | 'quantumbi' | 'quantum_code' | 'pqc_group' | 'pqc_locker' | 'pqc_keygen' | 'pqc_chat' | 'pqc_cbom' | 'realq' | 'large' | 'various' | 'send_to_ibm';
 
 export interface Sector {
   id: SectorId;
@@ -179,6 +179,16 @@ export const SECTORS: Sector[] = [
     focus: 'Secure Communication',
     variablesLabel: 'Session Entropy',
     stressEvent: 'Man-in-the-middle',
+    isSpecial: true,
+  },
+  {
+    id: 'pqc_cbom',
+    name: 'CBOM Scanner',
+    icon: 'FileSearch',
+    description: 'Cryptographic Bill of Materials scanner to detect vulnerable algorithms and plan PQC migration.',
+    focus: 'PQC Audit & CBOM Inventory',
+    variablesLabel: 'Dependencies & Keys',
+    stressEvent: 'Harvest Now, Decrypt Later',
     isSpecial: true,
   },
   {

@@ -1,0 +1,549 @@
+import React, { useState, useRef, useMemo } from 'react';
+import {
+  FileSearch,
+  Upload,
+  Download,
+  AlertTriangle,
+  ShieldCheck,
+  ShieldAlert,
+  Search,
+  Trash2,
+  FileCode2,
+  CheckCircle2,
+  Sparkles,
+  FileJson,
+  Lock,
+} from 'lucide-react';
+import {
+  scanCbomFiles,
+  toCycloneDxCbomJson,
+  CBOM_SAMPLE_PRESETS,
+  CbomRiskLevel,
+  CbomScanReport,
+} from '../../lib/pqc/cbomAnalyzer';
+
+interface LoadedSourceFile {
+  name: string;
+  content: string;
+}
+
+const RISK_ORDER: Record<CbomRiskLevel, number> = {
+  critical: 0,
+  high: 1,
+  medium: 2,
+  safe: 3,
+};
+
+export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?: boolean) => void }) {
+  const [loadedFiles, setLoadedFiles] = useState<LoadedSourceFile[]>([]);
+  const [pasteFileName, setPasteFileName] = useState('package.json');
+  const [pasteContent, setPasteContent] = useState('');
+  const [riskFilter, setRiskFilter] = useState<'all' | 'critical' | 'high_med' | 'safe'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [inputMode, setInputMode] = useState<'upload' | 'paste'>('upload');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const report: CbomScanReport | null = useMemo(() => {
+    if (loadedFiles.length === 0) return null;
+    return scanCbomFiles(loadedFiles);
+  }, [loadedFiles]);
+
+  const filteredFindings = useMemo(() => {
+    if (!report) return [];
+    return [...report.findings]
+      .sort((a, b) => RISK_ORDER[a.riskLevel] - RISK_ORDER[b.riskLevel])
+      .filter((f) => {
+        if (riskFilter === 'critical' && f.riskLevel !== 'critical') return false;
+        if (riskFilter === 'high_med' && f.riskLevel !== 'high' && f.riskLevel !== 'medium') return false;
+        if (riskFilter === 'safe' && f.riskLevel !== 'safe') return false;
+        if (searchQuery.trim()) {
+          const q = searchQuery.toLowerCase();
+          return (
+            f.fileName.toLowerCase().includes(q) ||
+            f.detectedAlgorithm.toLowerCase().includes(q) ||
+            f.recommendedPqc.toLowerCase().includes(q) ||
+            f.snippet.toLowerCase().includes(q)
+          );
+        }
+        return true;
+      });
+  }, [report, riskFilter, searchQuery]);
+
+  const handleFileUpload = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setErrorMsg(null);
+    const nextBatch: LoadedSourceFile[] = [];
+    for (const file of Array.from(files)) {
+      if (file.size > 5 * 1024 * 1024) {
+        setErrorMsg(`Il file "${file.name}" supera il limite locale di 5 MB.`);
+        continue;
+      }
+      const text = await file.text();
+      nextBatch.push({ name: file.name, content: text });
+    }
+    if (nextBatch.length > 0) {
+      setLoadedFiles((prev) => {
+        const map = new Map(prev.map((item) => [item.name, item]));
+        for (const item of nextBatch) map.set(item.name, item);
+        return Array.from(map.values());
+      });
+    }
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleAnalyzePasted = () => {
+    if (!pasteContent.trim()) return;
+    setErrorMsg(null);
+    const name = pasteFileName.trim() || 'snippet.ts';
+    setLoadedFiles((prev) => {
+      const map = new Map(prev.map((item) => [item.name, item]));
+      map.set(name, { name, content: pasteContent });
+      return Array.from(map.values());
+    });
+  };
+
+  const handleLoadPreset = (presetId: string) => {
+    const preset = CBOM_SAMPLE_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    setErrorMsg(null);
+    setRiskFilter('all');
+    setSearchQuery('');
+    setLoadedFiles(preset.files);
+  };
+
+  const handleExportCycloneDx = () => {
+    if (!report) return;
+    const json = toCycloneDxCbomJson(report);
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cbom_inventory_${new Date().toISOString().slice(0, 10)}.cdx.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleClear = () => {
+    setLoadedFiles([]);
+    setPasteContent('');
+    setSearchQuery('');
+    setRiskFilter('all');
+    setErrorMsg(null);
+  };
+
+  return (
+    <div className="max-w-6xl mx-auto space-y-6 py-2 sm:py-4">
+      {/* Top Workspace Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-white/10">
+        <div className="flex items-center gap-3.5">
+          <div className="w-12 h-12 rounded-xl bg-quantum-primary/10 border border-quantum-primary/30 flex items-center justify-center shrink-0">
+            <FileSearch className="w-6 h-6 text-quantum-primary" />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-xl sm:text-2xl font-display font-black text-white uppercase tracking-tight">
+                Scanner &amp; Inventario <span className="text-quantum-primary">CBOM</span>
+              </h2>
+              <span className="px-2 py-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 text-[10px] font-mono font-bold text-emerald-300">
+                CycloneDX 1.6 · Offline Browser
+              </span>
+            </div>
+            <p className="text-xs text-gray-400 font-sans mt-1">
+              Analizza in locale <span className="font-mono text-gray-300">package.json</span>, certificati PEM/X.509 o codice sorgente per rilevare RSA, ECDSA, SHA-1/MD5 e pianificare la migrazione Post-Quantum.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5 shrink-0">
+          <button
+            id="cbom-export-json-btn"
+            type="button"
+            disabled={!report}
+            onClick={handleExportCycloneDx}
+            className="px-4 py-2.5 rounded-xl bg-quantum-primary hover:bg-cyan-300 disabled:opacity-35 text-black text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap"
+          >
+            <Download className="w-4 h-4" />
+            <span>Esporta CBOM JSON</span>
+          </button>
+          {loadedFiles.length > 0 && (
+            <button
+              id="cbom-clear-btn"
+              type="button"
+              onClick={handleClear}
+              className="px-3.5 py-2.5 rounded-xl bg-white/5 hover:bg-red-500/15 border border-white/10 hover:border-red-500/35 text-gray-300 hover:text-red-300 text-xs font-mono font-bold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Azzera</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Input Workbench: Upload / Paste + 1-Click Presets */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-8 bg-black/60 border border-white/10 rounded-2xl p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/10">
+            <div className="inline-flex p-1 rounded-xl bg-white/5 border border-white/10">
+              <button
+                type="button"
+                onClick={() => setInputMode('upload')}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  inputMode === 'upload' ? 'bg-quantum-primary text-black' : 'text-gray-400 hover:text-white'
+                }`}
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Carica File Progetto</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setInputMode('paste')}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  inputMode === 'paste' ? 'bg-quantum-primary text-black' : 'text-gray-400 hover:text-white'
+                }`}
+              >
+                <FileCode2 className="w-3.5 h-3.5" />
+                <span>Incolla Codice / PEM</span>
+              </button>
+            </div>
+            <span className="text-[11px] font-mono text-emerald-300 flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5" />
+              Scansione 100% locale in RAM
+            </span>
+          </div>
+
+          {inputMode === 'upload' ? (
+            <div
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                void handleFileUpload(e.dataTransfer.files);
+              }}
+              onClick={() => fileInputRef.current?.click()}
+              className="border-2 border-dashed border-white/15 hover:border-quantum-primary/50 hover:bg-quantum-primary/[0.03] rounded-2xl p-7 text-center transition-all cursor-pointer space-y-2.5"
+            >
+              <input
+                ref={fileInputRef}
+                id="cbom-file-input"
+                type="file"
+                multiple
+                accept=".json,.pem,.crt,.cer,.csr,.key,.pub,.ts,.tsx,.js,.jsx,.py,.java,.go,.rs,.yaml,.yml,.conf,.env,.txt"
+                onChange={(e) => void handleFileUpload(e.target.files)}
+                className="hidden"
+              />
+              <div className="w-12 h-12 mx-auto rounded-xl bg-quantum-primary/10 border border-quantum-primary/25 flex items-center justify-center">
+                <Upload className="w-6 h-6 text-quantum-primary" />
+              </div>
+              <p className="text-sm font-sans font-bold text-white">
+                Trascina qui o seleziona uno o più file del progetto
+              </p>
+              <p className="text-xs font-mono text-gray-400">
+                Supporta: package.json · .pem / .crt / .csr · .ts / .js / .py / .java / .go · .conf / .yaml
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <div className="sm:col-span-4">
+                  <label className="text-[10px] font-mono uppercase text-gray-400 block mb-1">
+                    Nome File Virtuale
+                  </label>
+                  <input
+                    type="text"
+                    value={pasteFileName}
+                    onChange={(e) => setPasteFileName(e.target.value)}
+                    placeholder="es. package.json o cert.pem"
+                    className="w-full bg-black/70 border border-white/15 rounded-xl px-3 py-2 text-xs font-mono text-white outline-none focus:border-quantum-primary"
+                  />
+                </div>
+                <div className="sm:col-span-8 flex items-end justify-end">
+                  <button
+                    id="cbom-scan-pasted-btn"
+                    type="button"
+                    disabled={!pasteContent.trim()}
+                    onClick={handleAnalyzePasted}
+                    className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-quantum-primary hover:bg-cyan-300 disabled:opacity-35 text-black text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2"
+                  >
+                    <FileSearch className="w-4 h-4" />
+                    <span>Avvia Scansione CBOM</span>
+                  </button>
+                </div>
+              </div>
+              <textarea
+                id="cbom-paste-textarea"
+                value={pasteContent}
+                onChange={(e) => setPasteContent(e.target.value)}
+                placeholder='Incolla qui il contenuto di package.json, un certificato PEM (-----BEGIN CERTIFICATE-----), oppure un file sorgente con chiamate RSA/ECDSA/AES...'
+                className="w-full h-36 bg-black/70 border border-white/15 rounded-xl p-3 text-xs font-mono text-gray-200 placeholder:text-gray-600 outline-none focus:border-quantum-primary resize-none"
+              />
+            </div>
+          )}
+
+          {errorMsg && (
+            <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs font-mono text-red-300 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          {loadedFiles.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <span className="text-[10px] font-mono uppercase text-gray-400">
+                File analizzati ({loadedFiles.length}):
+              </span>
+              {loadedFiles.map((f) => (
+                <span
+                  key={f.name}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-[11px] font-mono text-gray-200"
+                >
+                  <FileJson className="w-3 h-3 text-quantum-primary" />
+                  <span>{f.name}</span>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Sample Presets Sidebar */}
+        <div className="lg:col-span-4 bg-black/60 border border-white/10 rounded-2xl p-5 space-y-3">
+          <div className="flex items-center gap-2 pb-2 border-b border-white/10">
+            <Sparkles className="w-4 h-4 text-quantum-primary" />
+            <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-white">
+              Progetti di Prova Rapidi
+            </h3>
+          </div>
+          <div className="space-y-2.5">
+            {CBOM_SAMPLE_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => handleLoadPreset(preset.id)}
+                className="w-full text-left p-3 rounded-xl bg-white/[0.03] hover:bg-quantum-primary/10 border border-white/10 hover:border-quantum-primary/40 transition-all cursor-pointer space-y-1"
+              >
+                <div className="text-xs font-sans font-bold text-white">{preset.label}</div>
+                <p className="text-[11px] font-sans text-gray-400 leading-snug">{preset.description}</p>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Results Section */}
+      {!report ? (
+        <div className="bg-black/45 border border-white/10 rounded-2xl p-10 text-center space-y-4">
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center">
+            <FileSearch className="w-7 h-7 text-quantum-primary/70" />
+          </div>
+          <div className="max-w-lg mx-auto space-y-1.5">
+            <h3 className="text-base font-display font-bold text-white uppercase">
+              Nessun inventario CBOM generato
+            </h3>
+            <p className="text-xs sm:text-sm font-sans text-gray-400 leading-relaxed">
+              Carica un file di progetto o usa uno dei progetti di prova rapidi per identificare algoritmi vulnerabili ai computer quantistici e generare il piano di migrazione NIST PQC.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="px-4 py-2.5 rounded-xl bg-quantum-primary text-black text-xs font-black uppercase tracking-wider hover:bg-cyan-300 transition-all cursor-pointer"
+            >
+              Carica File Progetto
+            </button>
+            <button
+              type="button"
+              onClick={() => handleLoadPreset('legacy_node')}
+              className="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-white text-xs font-mono font-bold transition-all cursor-pointer"
+            >
+              Prova Esempio Legacy
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-5">
+          {/* 4 Summary KPI Cards (single elevation, tabular-nums) */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="p-4 rounded-2xl bg-black/60 border border-white/10 space-y-1">
+              <span className="text-[11px] font-mono uppercase text-gray-400 block">
+                Asset Rilevati
+              </span>
+              <span className="text-2xl font-mono font-black text-white tabular-nums">
+                {report.summary.totalAssets}
+              </span>
+              <span className="text-[11px] font-mono text-gray-500 block">
+                su {report.summary.totalFilesScanned} file
+              </span>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-black/60 border border-red-500/30 space-y-1">
+              <span className="text-[11px] font-mono uppercase text-red-300 block">
+                Critici (RSA / MD5 / SHA-1)
+              </span>
+              <span className="text-2xl font-mono font-black text-red-400 tabular-nums">
+                {report.summary.criticalCount}
+              </span>
+              <span className="text-[11px] font-mono text-red-300/70 block">
+                Sostituzione immediata
+              </span>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-black/60 border border-amber-500/30 space-y-1">
+              <span className="text-[11px] font-mono uppercase text-amber-300 block">
+                Da Migrare (Alto / Medio)
+              </span>
+              <span className="text-2xl font-mono font-black text-amber-400 tabular-nums">
+                {report.summary.highCount + report.summary.mediumCount}
+              </span>
+              <span className="text-[11px] font-mono text-amber-300/70 block">
+                Transizione PQC ibrida
+              </span>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-black/60 border border-emerald-500/30 space-y-1">
+              <span className="text-[11px] font-mono uppercase text-emerald-300 block">
+                Quantum-Safe Verificati
+              </span>
+              <span className="text-2xl font-mono font-black text-emerald-400 tabular-nums">
+                {report.summary.safeCount}
+              </span>
+              <span className="text-[11px] font-mono text-emerald-300/70 block tabular-nums">
+                Readiness asset: {report.summary.pqcReadinessPercent}%
+              </span>
+            </div>
+          </div>
+
+          {/* Filter & Search Bar */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-black/60 border border-white/10 rounded-2xl p-3.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { id: 'all', label: `Tutti (${report.summary.totalAssets})` },
+                { id: 'critical', label: `Critici (${report.summary.criticalCount})` },
+                {
+                  id: 'high_med',
+                  label: `Alto/Medio (${report.summary.highCount + report.summary.mediumCount})`,
+                },
+                { id: 'safe', label: `Quantum-Safe (${report.summary.safeCount})` },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setRiskFilter(tab.id as typeof riskFilter)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer tabular-nums ${
+                    riskFilter === tab.id
+                      ? 'bg-quantum-primary text-black'
+                      : 'bg-white/5 text-gray-300 hover:bg-white/10'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative w-full sm:w-72">
+              <Search className="w-4 h-4 text-gray-500 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Filtra per algoritmo o file..."
+                className="w-full bg-black/70 border border-white/15 rounded-xl pl-9 pr-3 py-2 text-xs font-mono text-white placeholder:text-gray-600 outline-none focus:border-quantum-primary"
+              />
+            </div>
+          </div>
+
+          {/* Findings Inventory Table */}
+          <div className="bg-black/60 border border-white/10 rounded-2xl overflow-hidden">
+            {filteredFindings.length === 0 ? (
+              <div className="p-8 text-center space-y-2">
+                <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
+                <p className="text-sm font-sans font-bold text-white">
+                  {report.findings.length === 0
+                    ? 'Nessuna primitiva crittografica legacy rilevata nei file caricati.'
+                    : 'Nessun risultato corrisponde ai filtri attuali.'}
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-white/10 bg-white/[0.03] text-[10px] font-mono uppercase tracking-wider text-gray-400">
+                      <th className="py-3 px-4">Rischio</th>
+                      <th className="py-3 px-4">File / Riga</th>
+                      <th className="py-3 px-4">Algoritmo Rilevato</th>
+                      <th className="py-3 px-4">Azione Post-Quantum Raccomandata</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/10 text-xs">
+                    {filteredFindings.map((f) => {
+                      const badgeClass =
+                        f.riskLevel === 'critical'
+                          ? 'bg-red-500/15 text-red-300 border-red-500/40'
+                          : f.riskLevel === 'high'
+                          ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                          : f.riskLevel === 'medium'
+                          ? 'bg-yellow-500/15 text-yellow-200 border-yellow-500/35'
+                          : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40';
+
+                      const riskLabel =
+                        f.riskLevel === 'critical'
+                          ? 'CRITICO'
+                          : f.riskLevel === 'high'
+                          ? 'ALTO'
+                          : f.riskLevel === 'medium'
+                          ? 'MEDIO'
+                          : 'SICURO';
+
+                      return (
+                        <tr key={f.id} className="hover:bg-white/[0.02] align-top">
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-mono font-bold ${badgeClass}`}>
+                              {f.riskLevel === 'safe' ? (
+                                <ShieldCheck className="w-3 h-3" />
+                              ) : (
+                                <ShieldAlert className="w-3 h-3" />
+                              )}
+                              {riskLabel}
+                            </span>
+                            <span className="block text-[10px] font-mono text-gray-500 mt-1">
+                              {f.quantumThreat}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 font-mono text-gray-300 whitespace-nowrap">
+                            <div className="font-bold text-white">{f.fileName}</div>
+                            <div className="text-[11px] text-gray-500 tabular-nums">
+                              {f.lineNumber ? `Riga ${f.lineNumber}` : f.category}
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-4 space-y-1 max-w-xs">
+                            <div className="font-mono font-bold text-white">{f.detectedAlgorithm}</div>
+                            <code className="block text-[10px] font-mono text-gray-400 bg-black/60 px-2 py-1 rounded border border-white/5 break-all">
+                              {f.snippet}
+                            </code>
+                          </td>
+                          <td className="py-3.5 px-4 space-y-1 max-w-md">
+                            <div
+                              className={`font-sans font-bold ${
+                                f.riskLevel === 'safe' ? 'text-emerald-300' : 'text-quantum-primary'
+                              }`}
+                            >
+                              {f.recommendedPqc}
+                            </div>
+                            <p className="text-[11px] font-sans text-gray-400 leading-relaxed">
+                              {f.rationale}
+                            </p>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

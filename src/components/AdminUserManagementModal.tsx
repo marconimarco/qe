@@ -124,7 +124,7 @@ export default function AdminUserManagementModal({
 
   const handleCopyPassword = (user: AuthUser) => {
     if (!user.password) {
-      showToast('error', 'Password protetta con hash SHA-256 su Firestore: usa Modifica per impostarne una nuova.');
+      showToast('error', 'Password protetta con PBKDF2-SHA512: usa Modifica per impostarne una nuova.');
       return;
     }
     if (navigator.clipboard) {
@@ -704,7 +704,7 @@ export default function AdminUserManagementModal({
 
   // Handle Reset to Default
   const handleResetFactory = () => {
-    if (window.confirm('Vuoi ripristinare il database degli utenti agli account predefiniti (Admin e User)?')) {
+    if (window.confirm('Vuoi azzerare il database locale degli utenti? Al prossimo accesso verrà chiesto di configurare un nuovo Amministratore (salvo utenti presenti su Cloud Firestore).')) {
       resetUsersDatabase();
       loadUsers();
       showToast('success', 'Database utenti ripristinato con successo.');
@@ -960,7 +960,7 @@ export default function AdminUserManagementModal({
                                 <Key className="w-3 h-3 text-amber-400 shrink-0" />
                                 <span className="text-[10px] text-gray-400 font-sans">Password:</span>
                                 <span className="text-white font-bold">
-                                  {visiblePasswords[user.id] ? (user.password || 'Cifrata SHA-256 (Cloud)') : '••••••••'}
+                                  {visiblePasswords[user.id] ? (user.password || 'Protetta PBKDF2-SHA512 (Locale/Cloud)') : '••••••••'}
                                 </span>
                                 <button
                                   type="button"
@@ -2492,7 +2492,7 @@ export default function AdminUserManagementModal({
                   </label>
                   {editingUser && (
                     <span className="text-[9px] text-gray-400 font-mono">
-                      Password Attuale: <strong className="text-amber-300 font-bold">{editingUser.password || 'Cifrata SHA-256 (Cloud)'}</strong>
+                      Password Attuale: <strong className="text-amber-300 font-bold">{editingUser.password || 'Protetta PBKDF2-SHA512 (Locale/Cloud)'}</strong>
                     </span>
                   )}
                 </div>

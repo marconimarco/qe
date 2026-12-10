@@ -29,7 +29,7 @@
     },
     "AppUser": {
       "title": "AppUser",
-      "description": "Application user account with RBAC role, salted SHA-256 password hash (zero plaintext), and granular icon/category permissions.",
+      "description": "Application user account with RBAC role, salted PBKDF2-HMAC-SHA512 password hash (zero plaintext), and granular icon/category permissions.",
       "type": "object",
       "properties": {
         "id": {
@@ -304,7 +304,7 @@
     },
     "PqcPeer": {
       "title": "PqcPeer",
-      "description": "Participant inside an E2EE PQC chat room holding only public ML-KEM-768 key and node alias.",
+      "description": "Participant inside an E2EE PQC chat room holding public ML-KEM-768 encryption key, optional ML-DSA-65 signing key, and node alias.",
       "type": "object",
       "properties": {
         "peerId": {
@@ -333,6 +333,12 @@
           "type": "string",
           "minLength": 2368,
           "maxLength": 2368,
+          "pattern": "^[0-9a-fA-F]+$"
+        },
+        "signingPublicKey": {
+          "type": "string",
+          "minLength": 3904,
+          "maxLength": 3904,
           "pattern": "^[0-9a-fA-F]+$"
         },
         "online": {
@@ -390,6 +396,11 @@
         },
         "envelopes": {
           "type": "object"
+        },
+        "signature": {
+          "type": "string",
+          "minLength": 100,
+          "maxLength": 8192
         },
         "timestamp": {
           "type": "string",

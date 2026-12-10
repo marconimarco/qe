@@ -24,7 +24,11 @@ import {
 import { useTranslation } from '../../lib/TranslationContext';
 import { prepareClientEntropyContribution, EntropySourceType, EntropyReport } from '../../lib/pqc/qrng';
 import { zeroizeBuffer } from '../../lib/pqc/zeroTraceMemory';
-import { clientGenerateMlKem768Keypair } from '../../lib/pqc/clientPqcFallback';
+import {
+  clientGenerateMlKem768Keypair,
+  PqcCryptoMode,
+  resolvePqcSchemeLabel,
+} from '../../lib/pqc/clientPqcFallback';
 import {
   decryptPrivateKeyBackup,
   encryptPrivateKeyBackup,
@@ -39,6 +43,7 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
 
   const [isGenerating, setIsGenerating] = useState(false);
   const [entropySource, setEntropySource] = useState<EntropySourceType>('hybrid_nist');
+  const [cryptoMode, setCryptoMode] = useState<PqcCryptoMode>('pqc_only');
   const [keyPassword, setKeyPassword] = useState('');
   const [showKeyPassword, setShowKeyPassword] = useState(false);
   const [protectBackupJson, setProtectBackupJson] = useState(true);
@@ -47,6 +52,8 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
     publicKey: string;
     privateKey: string;
     algorithm: string;
+    cryptoMode?: PqcCryptoMode;
+    scheme?: string;
     verifiedRoundTrip?: boolean;
     passwordKdfMixed?: boolean;
     entropyTelemetry?: {
@@ -104,12 +111,13 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
       entropyBytes = entropy;
       setLiveEntropy(report);
 
-      // 2. 100% Zero-Knowledge & Offline-ready: always generate FIPS 203 ML-KEM-768 keys
+      // 2. 100% Zero-Knowledge & Offline-ready: always generate FIPS 203 ML-KEM-768 or Hybrid X25519+ML-KEM-768 keys
       // strictly in browser RAM so private keys and passwords never leave the device.
       const localKeys = await clientGenerateMlKem768Keypair({
         entropySource,
         clientEntropyHex: report.clientEntropyHex,
         password: keyPassword || undefined,
+        cryptoMode,
       });
       setKeys(localKeys);
     } catch (error: any) {
@@ -133,9 +141,17 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
   const downloadKeyPairJson = async () => {
     if (!keys) return;
 
+    const resolvedMode: PqcCryptoMode = keys.cryptoMode ?? cryptoMode;
+    const resolvedScheme = keys.scheme || resolvePqcSchemeLabel(resolvedMode);
+    const filePrefix = resolvedMode === 'hybrid_x25519_mlkem768' ? 'x25519_mlkem768' : 'ml_kem_768';
+    const baseStandard =
+      resolvedMode === 'hybrid_x25519_mlkem768'
+        ? 'Hybrid ECDH X25519 + NIST FIPS 203 (ML-KEM-768)'
+        : 'NIST FIPS 203 (ML-KEM-768)';
+
     const shouldProtect = Boolean(keyPassword && protectBackupJson);
     let payload: Record<string, unknown>;
-    let filename = `ml_kem_768_keypair_${Date.now()}.json`;
+    let filename = `${filePrefix}_keypair_${Date.now()}.json`;
 
     if (shouldProtect) {
       const wrapped = await encryptPrivateKeyBackup({
@@ -143,18 +159,22 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
         publicKeyHex: keys.publicKey,
         password: keyPassword,
         algorithm: keys.algorithm,
+        cryptoMode: resolvedMode,
+        scheme: resolvedScheme,
       });
       payload = {
         ...wrapped,
-        standard: 'NIST FIPS 203 (ML-KEM-768) + PBKDF2-SHA512',
+        standard: `${baseStandard} + PBKDF2-SHA512`,
         verifiedRoundTrip: keys.verifiedRoundTrip ?? true,
         entropyTelemetry: keys.entropyTelemetry,
       };
-      filename = `ml_kem_768_protected_keypair_${Date.now()}.json`;
+      filename = `${filePrefix}_protected_keypair_${Date.now()}.json`;
     } else {
       payload = {
         algorithm: keys.algorithm,
-        standard: 'NIST FIPS 203 (ML-KEM-768)',
+        cryptoMode: resolvedMode,
+        scheme: resolvedScheme,
+        standard: baseStandard,
         verifiedRoundTrip: keys.verifiedRoundTrip ?? true,
         generatedAt: new Date().toISOString(),
         entropyTelemetry: keys.entropyTelemetry,
@@ -280,6 +300,47 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
             <Cpu className="w-3 h-3" />
             Hardware CSPRNG (SP 800-90B)
           </button>
+        </div>
+
+        {/* Cryptographic Mode Selector: Solo Post-Quantum vs Hybrid X25519 + ML-KEM-768 */}
+        <div className="pt-3 flex flex-col items-center gap-2">
+          <div
+            role="group"
+            aria-label="Modalità Crittografica Key-Gen"
+            className="inline-flex flex-wrap items-center justify-center gap-1.5 p-1 bg-black/70 border border-white/15 rounded-xl"
+          >
+            <button
+              id="keygen-mode-pqc-only"
+              type="button"
+              onClick={() => setCryptoMode('pqc_only')}
+              className={`px-3.5 py-2 rounded-lg text-[10px] font-mono font-bold uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer ${
+                cryptoMode === 'pqc_only'
+                  ? 'bg-quantum-primary text-black shadow-[0_0_14px_rgba(0,242,255,0.3)]'
+                  : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              Solo Post-Quantum (ML-KEM-768)
+            </button>
+            <button
+              id="keygen-mode-hybrid"
+              type="button"
+              onClick={() => setCryptoMode('hybrid_x25519_mlkem768')}
+              className={`px-3.5 py-2 rounded-lg text-[10px] font-mono font-bold uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer ${
+                cryptoMode === 'hybrid_x25519_mlkem768'
+                  ? 'bg-emerald-400 text-black shadow-[0_0_14px_rgba(52,211,153,0.35)]'
+                  : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              Modalità Ibrida (X25519 + ML-KEM-768)
+            </button>
+          </div>
+          <p className="text-[10px] text-gray-400 font-sans">
+            {cryptoMode === 'hybrid_x25519_mlkem768'
+              ? 'Doppia protezione (Classica ECDH X25519 + Post-Quantum ML-KEM-768) raccomandata da ENISA, BSI e ANSSI.'
+              : 'Puro standard post-quantistico NIST FIPS 203 ML-KEM-768 (sicurezza a reticolo MLWE).'}
+          </p>
         </div>
       </div>
 
@@ -410,7 +471,7 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
             )}
             {keys?.verifiedRoundTrip && (
               <span className="flex items-center gap-1 text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-                <ShieldCheck className="w-3 h-3" /> FIPS 203 Encapsulate/Decapsulate OK
+                <ShieldCheck className="w-3 h-3" /> {keys.scheme || 'ML-KEM-768'} Encapsulate/Decapsulate OK
               </span>
             )}
             <span className="flex items-center gap-1 text-cyan-300 bg-cyan-500/10 px-2 py-0.5 rounded border border-cyan-500/20">
@@ -438,8 +499,8 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
                     {t('keygen_public_key_title')}
                   </h3>
                 </div>
-                <span className="text-[8px] font-mono text-gray-500 bg-white/5 px-2 py-0.5 rounded border border-white/5 uppercase">
-                  1184 Bytes ({keys.publicKey.length / 2} B)
+                <span className="text-[8px] font-mono text-gray-400 bg-white/5 px-2 py-0.5 rounded border border-white/10 uppercase">
+                  {keys.scheme || 'ML-KEM-768'} • {keys.publicKey.length / 2} Bytes
                 </span>
               </div>
 
@@ -476,8 +537,8 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
                     {t('keygen_private_key_title')}
                   </h3>
                 </div>
-                <span className="text-[8px] font-mono text-gray-500 bg-white/5 px-2 py-0.5 rounded border border-white/5 uppercase">
-                  2400 Bytes ({keys.privateKey.length / 2} B)
+                <span className="text-[8px] font-mono text-gray-400 bg-white/5 px-2 py-0.5 rounded border border-white/10 uppercase">
+                  {keys.cryptoMode === 'hybrid_x25519_mlkem768' ? 'Hybrid Seed' : 'ML-KEM Seed/SK'} • {keys.privateKey.length / 2} Bytes
                 </span>
               </div>
 
@@ -515,7 +576,7 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
           </h4>
           {loadedBackupName && (
             <span className="text-[10px] font-mono text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-0.5 rounded">
-              {loadedBackupName}
+              {loadedBackupName} {loadedBackup?.scheme ? `(${loadedBackup.scheme})` : ''}
             </span>
           )}
         </div>

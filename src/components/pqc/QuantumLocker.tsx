@@ -27,6 +27,8 @@ import {
   clientDecryptVaultResult,
   packVaultPayload,
   DecryptedVaultResult,
+  PqcCryptoMode,
+  resolvePqcSchemeLabel,
 } from '../../lib/pqc/clientPqcFallback';
 import { zeroizeBuffer } from '../../lib/pqc/zeroTraceMemory';
 import {
@@ -55,6 +57,7 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
   const [activeMode, setActiveMode] = useState<'encrypt' | 'decrypt'>('encrypt');
 
   // Encryption state
+  const [cryptoMode, setCryptoMode] = useState<PqcCryptoMode>('pqc_only');
   const [inputText, setInputText] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [selectedFilePreviewUrl, setSelectedFilePreviewUrl] = useState<string | null>(null);
@@ -66,6 +69,8 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
     encapsulatedKey: string;
     unlockKey: string;
     algorithm: string;
+    cryptoMode?: PqcCryptoMode;
+    scheme?: string;
     hasPasswordKdf?: boolean;
   } | null>(null);
 
@@ -219,15 +224,16 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
 
     try {
       // 100% Zero-Knowledge & Offline: files, associated text, and passwords stay exclusively
-      // in browser RAM and are locked locally with FIPS 203 ML-KEM-768 (+ PBKDF2-SHA512) + AES-256-GCM.
+      // in browser RAM and are locked locally with ML-KEM-768 or Hybrid (X25519 + ML-KEM-768).
       fileBytes = selectedFile ? new Uint8Array(await selectedFile.arrayBuffer()) : null;
       payloadBytes = packVaultPayload({
         text: inputText,
         fileBytes,
         fileName: selectedFile?.name,
         mimeType: selectedFile?.type,
+        cryptoMode,
       });
-      const localRes = await clientEncryptVault(payloadBytes, encryptPassword || undefined);
+      const localRes = await clientEncryptVault(payloadBytes, encryptPassword || undefined, cryptoMode);
       setResult(localRes);
     } catch (error: any) {
       console.error('Encryption failed:', error);
@@ -366,7 +372,7 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
             <div className="flex items-center gap-2 mt-1.5">
               <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
               <p className="text-[10px] sm:text-xs text-gray-400 font-mono uppercase tracking-widest font-bold">
-                NIST FIPS 203 (ML-KEM-768) + {encryptPassword ? 'PBKDF2-SHA512 + ' : ''}AES-256-GCM
+                {resolvePqcSchemeLabel(cryptoMode)} + {encryptPassword ? 'PBKDF2-SHA512 + ' : ''}AES-256-GCM · QFV1
               </p>
             </div>
           </div>
@@ -423,11 +429,37 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
                     {t('locker_secure_encryption') || 'Quantum Text & File Encryption'}
                   </h3>
                   <span className="px-2.5 py-1 bg-quantum-primary/10 border border-quantum-primary/30 rounded-lg text-quantum-primary text-[10px] font-mono font-bold">
-                    {t('locker_post_quantum_badge')}
+                    {resolvePqcSchemeLabel(cryptoMode)}
                   </span>
                 </div>
 
                 <div className="space-y-5">
+                  {/* Cryptographic Suite Mode Selector (Saved in QFV1) */}
+                  <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="pqc-locker-crypto-mode" className="text-[11px] font-mono text-gray-300 uppercase tracking-wider font-bold">
+                        Schema Crittografico (QFV1)
+                      </label>
+                      <span className="text-[9px] font-mono px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                        {cryptoMode === 'hybrid_x25519_mlkem768' ? 'Consigliata UE (BSI/ANSSI)' : 'NIST FIPS 203'}
+                      </span>
+                    </div>
+                    <select
+                      id="pqc-locker-crypto-mode"
+                      value={cryptoMode}
+                      onChange={(e) => setCryptoMode(e.target.value as PqcCryptoMode)}
+                      className="w-full bg-black/75 border border-white/15 rounded-xl px-3.5 py-2.5 text-xs font-mono font-bold text-white focus:ring-2 focus:ring-quantum-primary/40 outline-none cursor-pointer"
+                    >
+                      <option value="pqc_only">Solo Post-Quantum (ML-KEM-768)</option>
+                      <option value="hybrid_x25519_mlkem768">Modalità Ibrida (X25519 + ML-KEM-768)</option>
+                    </select>
+                    <p className="text-[11px] text-gray-400 font-sans leading-snug">
+                      {cryptoMode === 'hybrid_x25519_mlkem768'
+                        ? 'Doppia barriera (ECDH X25519 classico + ML-KEM-768 post-quantistico) salvata nell’intestazione del file QFV1.'
+                        : 'Cifratura pura post-quantistica FIPS 203 salvata nell’intestazione del file QFV1.'}
+                    </p>
+                  </div>
+
                   {/* Textarea for original message */}
                   <div className="space-y-2">
                     <label className="text-[11px] font-mono text-gray-400 uppercase tracking-widest font-bold flex items-center justify-between">
@@ -660,9 +692,20 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
 
                   {/* Field 2: Encapsulated Key */}
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-mono text-gray-400 uppercase tracking-widest font-bold">
-                      2. {t('locker_enc_key_label') || 'ML-KEM Encapsulated Key (Ciphertext HEX)'}
-                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[10px] font-mono text-gray-400 uppercase tracking-widest font-bold">
+                        2. {t('locker_enc_key_label') || 'ML-KEM Encapsulated Key (Ciphertext HEX)'}
+                      </label>
+                      {decryptEncKey.trim().length > 0 && (
+                        <span className="text-[9px] font-mono px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                          {decryptEncKey.trim().length === 2240
+                            ? 'Rilevato: Ibrido X25519 + ML-KEM-768'
+                            : decryptEncKey.trim().length === 2176
+                            ? 'Rilevato: ML-KEM-768'
+                            : `${Math.floor(decryptEncKey.trim().length / 2)} B`}
+                        </span>
+                      )}
+                    </div>
                     <input
                       id="pqc-decrypt-enc-key-input"
                       type="text"
@@ -823,7 +866,8 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
                       </h3>
                     </div>
                     <span className="px-3 py-1 bg-emerald-500/15 text-emerald-400 text-[10px] font-mono font-bold rounded-lg border border-emerald-500/30">
-                      {result.hasPasswordKdf ? kdfUi.lockerHybridTag : t('locker_secure_mlkem_badge')}
+                      {result.scheme || 'ML-KEM-768'}
+                      {result.hasPasswordKdf ? ' + PBKDF2-SHA512' : ''} · AES-256-GCM
                     </span>
                   </div>
 
@@ -956,7 +1000,12 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
                         : t('locker_decrypted_data') || 'Decrypted Plaintext Result'}
                     </h3>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {decryptedResult.scheme && (
+                      <span className="px-2.5 py-1 bg-quantum-primary/15 text-quantum-primary text-[10px] font-mono font-bold rounded-lg border border-quantum-primary/30">
+                        QFV1: {decryptedResult.scheme}
+                      </span>
+                    )}
                     {decryptedResult.kind === 'file' && decryptedResult.associatedText && (
                       <span className="px-2.5 py-1 bg-cyan-500/15 text-cyan-300 text-[10px] font-mono font-bold rounded-lg border border-cyan-500/30">
                         {kdfUi.lockerFileIncludedBadge}

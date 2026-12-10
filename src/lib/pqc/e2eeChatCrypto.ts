@@ -1,16 +1,20 @@
 import { ml_kem768 } from '@noble/post-quantum/ml-kem.js';
+import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { zeroizeBuffer } from './zeroTraceMemory';
 import { deriveHybridAesGcmKey, derivePasswordKeyBytes } from './passwordKdf';
 
 export interface ClientMlKemKeyPair {
   publicKeyHex: string;
   secretKeyBytes: Uint8Array;
+  signingPublicKeyHex: string; // ML-DSA-65 (NIST FIPS 204) public key (1952 bytes = 3904 hex)
+  signingSecretKeyBytes: Uint8Array; // ML-DSA-65 secret key (4032 bytes, kept strictly in RAM)
 }
 
 export interface ChatPeerPublic {
   peerId: string;
   name: string;
   publicKey: string; // ML-KEM-768 public key (hex, 1184 bytes)
+  signingPublicKey?: string; // ML-DSA-65 public key (hex, 1952 bytes)
   online?: boolean;
 }
 
@@ -28,8 +32,31 @@ export interface EncryptedWireMessage {
   iv: string; // Base64 (12 bytes)
   ciphertext: string; // Base64 (AES-256-GCM ciphertext + tag)
   envelopes: Record<string, PeerKemEnvelope>;
+  signature?: string; // Base64 (ML-DSA-65 FIPS 204 signature over canonical wire transcript)
   timestamp: string;
 }
+
+export interface SafetyPeerFingerprint {
+  peerId: string;
+  name: string;
+  emojiCode: string[];
+  numericCode: string;
+  hasSigningKey: boolean;
+}
+
+export interface SafetyVerificationResult {
+  emojiSequence: string[];
+  numericCode: string;
+  hexFingerprint: string;
+  peerFingerprints: SafetyPeerFingerprint[];
+}
+
+const SAFETY_EMOJIS = [
+  '🔒', '🔐', '🛡️', '🔑', '⚡', '💎', '⚛️', '🧬',
+  '🛰️', '🌐', '🪐', '🔥', '🌊', '🏔️', '🌲', '🍀',
+  '🌻', '🌙', '☀️', '⭐', '🎈', '🎯', '🎲', '🧩',
+  '🎺', '🎨', '🚀', '🛸', '⚓', '🧭', '⏳', '📌',
+];
 
 function bytesToHex(bytes: Uint8Array): string {
   return Array.from(bytes)
@@ -73,6 +100,38 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return buf;
 }
 
+function buildMessageTranscriptBytes(params: {
+  roomId: string;
+  senderPeerId: string;
+  messageId: string;
+  iv: string;
+  ciphertext: string;
+}): Uint8Array {
+  return new TextEncoder().encode(
+    `ML-DSA-65-CHAT-V1|${params.roomId}|${params.senderPeerId}|${params.messageId}|${params.iv}|${params.ciphertext}`
+  );
+}
+
+function digestBytesToSafetyFormat(digest: Uint8Array): {
+  emojiSequence: string[];
+  numericCode: string;
+  hexFingerprint: string;
+} {
+  const emojiSequence: string[] = [];
+  for (let i = 0; i < 6; i++) {
+    emojiSequence.push(SAFETY_EMOJIS[digest[i] % SAFETY_EMOJIS.length]);
+  }
+  // 12 digits in 3 groups of 4 derived cleanly from bytes 6..17
+  const digits: string[] = [];
+  for (let i = 6; i < 18; i++) {
+    digits.push(String(digest[i] % 10));
+  }
+  const rawDigits = digits.join('');
+  const numericCode = `${rawDigits.slice(0, 4)} ${rawDigits.slice(4, 8)} ${rawDigits.slice(8, 12)}`;
+  const hexFingerprint = bytesToHex(digest.subarray(0, 8)).toUpperCase();
+  return { emojiSequence, numericCode, hexFingerprint };
+}
+
 async function deriveKeyWrapAesKey(
   sharedSecret: Uint8Array,
   kemCiphertext: Uint8Array,
@@ -93,8 +152,8 @@ async function deriveKeyWrapAesKey(
   combined.set(sharedSecret, 0);
   combined.set(kemCiphertext, sharedSecret.length);
   try {
-    const hashBuffer = await window.crypto.subtle.digest('SHA-256', toArrayBuffer(combined));
-    return await window.crypto.subtle.importKey(
+    const hashBuffer = await globalThis.crypto.subtle.digest('SHA-256', toArrayBuffer(combined));
+    return await globalThis.crypto.subtle.importKey(
       'raw',
       hashBuffer,
       { name: 'AES-GCM', length: 256 },
@@ -107,27 +166,30 @@ async function deriveKeyWrapAesKey(
 }
 
 /**
- * Generates a real NIST FIPS 203 ML-KEM-768 keypair strictly inside browser RAM.
- * If an optional passphrase is provided, mixes PBKDF2-SHA512 password derivation
- * with hardware CSPRNG entropy via HKDF-SHA512 to seed the lattice keypair.
+ * Generates real NIST FIPS 203 ML-KEM-768 (encryption) + NIST FIPS 204 ML-DSA-65 (signatures)
+ * identity keypairs strictly inside browser RAM.
  */
 export async function generateClientMlKemKeyPair(
   passphrase?: string
 ): Promise<ClientMlKemKeyPair> {
+  const dsaKeys = ml_dsa65.keygen();
+
   if (!passphrase) {
     const { publicKey, secretKey } = ml_kem768.keygen();
     return {
       publicKeyHex: bytesToHex(publicKey),
       secretKeyBytes: secretKey,
+      signingPublicKeyHex: bytesToHex(dsaKeys.publicKey),
+      signingSecretKeyBytes: dsaKeys.secretKey,
     };
   }
 
   const csprng = new Uint8Array(64);
   const pwSalt = new Uint8Array(16);
   const hkdfSalt = new Uint8Array(32);
-  window.crypto.getRandomValues(csprng);
-  window.crypto.getRandomValues(pwSalt);
-  window.crypto.getRandomValues(hkdfSalt);
+  globalThis.crypto.getRandomValues(csprng);
+  globalThis.crypto.getRandomValues(pwSalt);
+  globalThis.crypto.getRandomValues(hkdfSalt);
 
   const pwDerived = await derivePasswordKeyBytes({
     password: passphrase,
@@ -141,14 +203,14 @@ export async function generateClientMlKemKeyPair(
 
   let seed64: Uint8Array | null = null;
   try {
-    const ikmKey = await window.crypto.subtle.importKey(
+    const ikmKey = await globalThis.crypto.subtle.importKey(
       'raw',
       toArrayBuffer(ikm),
       { name: 'HKDF' },
       false,
       ['deriveBits']
     );
-    const derivedBits = await window.crypto.subtle.deriveBits(
+    const derivedBits = await globalThis.crypto.subtle.deriveBits(
       {
         name: 'HKDF',
         hash: 'SHA-512',
@@ -163,6 +225,8 @@ export async function generateClientMlKemKeyPair(
     return {
       publicKeyHex: bytesToHex(publicKey),
       secretKeyBytes: secretKey,
+      signingPublicKeyHex: bytesToHex(dsaKeys.publicKey),
+      signingSecretKeyBytes: dsaKeys.secretKey,
     };
   } finally {
     zeroizeBuffer(csprng);
@@ -175,11 +239,109 @@ export async function generateClientMlKemKeyPair(
 }
 
 /**
+ * Signs an encrypted E2EE room message with NIST FIPS 204 ML-DSA-65 so recipients
+ * can cryptographically verify authorship against the sender's public signing key.
+ */
+export function signEncryptedChatMessage(params: {
+  roomId: string;
+  messageId: string;
+  senderPeerId: string;
+  iv: string;
+  ciphertext: string;
+  signingSecretKeyBytes: Uint8Array;
+}): string {
+  const transcript = buildMessageTranscriptBytes({
+    roomId: params.roomId,
+    senderPeerId: params.senderPeerId,
+    messageId: params.messageId,
+    iv: params.iv,
+    ciphertext: params.ciphertext,
+  });
+  const sig = ml_dsa65.sign(transcript, params.signingSecretKeyBytes);
+  return bytesToBase64(sig);
+}
+
+/**
+ * Verifies a sender's ML-DSA-65 signature on a wire message.
+ * Returns `true` (valid signature), `false` (invalid/forged), or `null` (unsigned legacy message/peer).
+ */
+export function verifyEncryptedChatMessage(params: {
+  wireMessage: EncryptedWireMessage;
+  senderSigningPublicKeyHex?: string;
+}): boolean | null {
+  const { wireMessage, senderSigningPublicKeyHex } = params;
+  if (!wireMessage.signature || !senderSigningPublicKeyHex) {
+    return null;
+  }
+  try {
+    const pkBytes = hexToBytes(senderSigningPublicKeyHex);
+    const sigBytes = base64ToBytes(wireMessage.signature);
+    const transcript = buildMessageTranscriptBytes({
+      roomId: wireMessage.roomId,
+      senderPeerId: wireMessage.senderPeerId,
+      messageId: wireMessage.id,
+      iv: wireMessage.iv,
+      ciphertext: wireMessage.ciphertext,
+    });
+    return ml_dsa65.verify(sigBytes, transcript, pkBytes);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Computes a deterministic out-of-band Safety Verification Code (Emoji + 12-digit Numeric Fingerprint)
+ * over the active peers' ML-KEM-768 + ML-DSA-65 public keys so participants can detect any MitM substitution.
+ */
+export async function computeSafetyVerificationCode(
+  peers: ChatPeerPublic[]
+): Promise<SafetyVerificationResult> {
+  const sortedPeers = [...peers].sort((a, b) => a.peerId.localeCompare(b.peerId));
+
+  const peerFingerprints: SafetyPeerFingerprint[] = [];
+  for (const peer of sortedPeers) {
+    const peerMaterial = new TextEncoder().encode(
+      `PEER-FP-V1|${peer.publicKey.toLowerCase()}|${(peer.signingPublicKey || '').toLowerCase()}`
+    );
+    const peerDigest = new Uint8Array(
+      await globalThis.crypto.subtle.digest('SHA-512', toArrayBuffer(peerMaterial))
+    );
+    const formatted = digestBytesToSafetyFormat(peerDigest);
+    peerFingerprints.push({
+      peerId: peer.peerId,
+      name: peer.name,
+      emojiCode: formatted.emojiSequence,
+      numericCode: formatted.numericCode,
+      hasSigningKey: Boolean(peer.signingPublicKey),
+    });
+  }
+
+  const roomTranscript = sortedPeers
+    .map(
+      (p) => `${p.peerId}:${p.publicKey.toLowerCase()}:${(p.signingPublicKey || '').toLowerCase()}`
+    )
+    .join('|');
+  const roomDigest = new Uint8Array(
+    await globalThis.crypto.subtle.digest(
+      'SHA-512',
+      toArrayBuffer(new TextEncoder().encode(`ROOM-SAFETY-CODE-V1|${roomTranscript}`))
+    )
+  );
+  const combined = digestBytesToSafetyFormat(roomDigest);
+
+  return {
+    emojiSequence: combined.emojiSequence,
+    numericCode: combined.numericCode,
+    hexFingerprint: combined.hexFingerprint,
+    peerFingerprints,
+  };
+}
+
+/**
  * Encrypts a chat message end-to-end in the browser:
  * 1. Fresh random 256-bit message key + 96-bit IV encrypts plaintext via AES-256-GCM (authenticated AAD).
  * 2. For every participant's ML-KEM-768 public key in the room, encapsulates a unique shared secret
- *    (optionally mixed via HKDF-SHA512 with the room PBKDF2-SHA512 passphrase secret)
- *    and wraps the message key so ONLY holders of matching private keys (and passphrase) can decrypt.
+ *    and wraps the message key so ONLY holders of matching private keys can decrypt.
  */
 export async function encryptE2EERoomMessage(params: {
   plaintext: string;
@@ -200,14 +362,14 @@ export async function encryptE2EERoomMessage(params: {
 
   const msgKeyBytes = new Uint8Array(32);
   const msgIvBytes = new Uint8Array(12);
-  window.crypto.getRandomValues(msgKeyBytes);
-  window.crypto.getRandomValues(msgIvBytes);
+  globalThis.crypto.getRandomValues(msgKeyBytes);
+  globalThis.crypto.getRandomValues(msgIvBytes);
 
   const aadBytes = new TextEncoder().encode(`${roomId}|${senderPeerId}|${messageId}`);
   const plainBytes = new TextEncoder().encode(plaintext);
 
   try {
-    const aesMsgKey = await window.crypto.subtle.importKey(
+    const aesMsgKey = await globalThis.crypto.subtle.importKey(
       'raw',
       toArrayBuffer(msgKeyBytes),
       { name: 'AES-GCM', length: 256 },
@@ -215,7 +377,7 @@ export async function encryptE2EERoomMessage(params: {
       ['encrypt']
     );
 
-    const encryptedMsgBuf = await window.crypto.subtle.encrypt(
+    const encryptedMsgBuf = await globalThis.crypto.subtle.encrypt(
       {
         name: 'AES-GCM',
         iv: toArrayBuffer(msgIvBytes),
@@ -234,9 +396,9 @@ export async function encryptE2EERoomMessage(params: {
       try {
         const wrapKey = await deriveKeyWrapAesKey(sharedSecret, kemCt, roomPassphraseKeyBytes);
         const wrapIv = new Uint8Array(12);
-        window.crypto.getRandomValues(wrapIv);
+        globalThis.crypto.getRandomValues(wrapIv);
 
-        const wrappedKeyBuf = await window.crypto.subtle.encrypt(
+        const wrappedKeyBuf = await globalThis.crypto.subtle.encrypt(
           { name: 'AES-GCM', iv: toArrayBuffer(wrapIv) },
           wrapKey,
           toArrayBuffer(msgKeyBytes)
@@ -265,7 +427,7 @@ export async function encryptE2EERoomMessage(params: {
 
 /**
  * Decapsulates the recipient's ML-KEM-768 envelope with their local secret key
- * (plus optional hybrid room passphrase key) and verifies/decrypts the AES-256-GCM ciphertext.
+ * and verifies/decrypts the AES-256-GCM ciphertext.
  */
 export async function decryptE2EERoomMessage(params: {
   wireMessage: EncryptedWireMessage;
@@ -296,14 +458,14 @@ export async function decryptE2EERoomMessage(params: {
 
   try {
     const wrapKey = await deriveKeyWrapAesKey(sharedSecret, kemCtBytes, roomPassphraseKeyBytes);
-    const unwrappedBuf = await window.crypto.subtle.decrypt(
+    const unwrappedBuf = await globalThis.crypto.subtle.decrypt(
       { name: 'AES-GCM', iv: toArrayBuffer(wrapIvBytes) },
       wrapKey,
       toArrayBuffer(wrappedKeyBytes)
     );
     msgKeyBytes = new Uint8Array(unwrappedBuf);
 
-    const aesMsgKey = await window.crypto.subtle.importKey(
+    const aesMsgKey = await globalThis.crypto.subtle.importKey(
       'raw',
       toArrayBuffer(msgKeyBytes),
       { name: 'AES-GCM', length: 256 },
@@ -311,7 +473,7 @@ export async function decryptE2EERoomMessage(params: {
       ['decrypt']
     );
 
-    const decryptedBuf = await window.crypto.subtle.decrypt(
+    const decryptedBuf = await globalThis.crypto.subtle.decrypt(
       {
         name: 'AES-GCM',
         iv: toArrayBuffer(msgIvBytes),

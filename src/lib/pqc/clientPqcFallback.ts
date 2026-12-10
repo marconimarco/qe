@@ -1,8 +1,10 @@
 import { ml_kem768 } from '@noble/post-quantum/ml-kem.js';
+import { ml_kem768_x25519 } from '@noble/post-quantum/hybrid.js';
 import { zeroizeBuffer } from './zeroTraceMemory';
 import type { EntropySourceType } from './qrng';
 import {
   DEFAULT_PBKDF2_ITERATIONS,
+  PqcCryptoMode,
   VAULT_KDF_PREFIX,
   base64ToBytes,
   bytesToBase64,
@@ -11,6 +13,12 @@ import {
   derivePasswordKeyBytes,
   hexToBytes,
 } from './passwordKdf';
+
+export type { PqcCryptoMode };
+
+export function resolvePqcSchemeLabel(mode: PqcCryptoMode): string {
+  return mode === 'hybrid_x25519_mlkem768' ? 'X25519 + ML-KEM-768' : 'ML-KEM-768';
+}
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   const buf = new ArrayBuffer(bytes.byteLength);
@@ -29,40 +37,45 @@ export function isBackendUnavailableError(err: any): boolean {
 }
 
 /**
- * Browser-native NIST FIPS 203 ML-KEM-768 + optional PBKDF2-SHA512 (600,000 rounds)
- * + HKDF-SHA512 + AES-256-GCM encryption.
+ * Browser-native NIST FIPS 203 ML-KEM-768 or Hybrid (X25519 + ML-KEM-768)
+ * + optional PBKDF2-SHA512 (600,000 rounds) + HKDF-SHA512 + AES-256-GCM encryption.
  * When `password` is provided, the payload carries `PQKDF1:` header and requires BOTH
- * the ML-KEM-768 keys AND the user's password to decrypt.
+ * the KEM keys AND the user's password to decrypt.
  */
 export async function clientEncryptVault(
   dataBytes: Uint8Array,
-  password?: string
+  password?: string,
+  cryptoMode: PqcCryptoMode = 'pqc_only'
 ): Promise<{
   encryptedPayload: string;
   encapsulatedKey: string;
   unlockKey: string;
   algorithm: string;
+  cryptoMode: PqcCryptoMode;
+  scheme: string;
   hasPasswordKdf?: boolean;
 }> {
   if (!dataBytes || dataBytes.length === 0) {
     throw new Error('Nessun testo o file fornito per la cifratura.');
   }
 
-  const { publicKey, secretKey } = ml_kem768.keygen();
+  const kemProvider = cryptoMode === 'hybrid_x25519_mlkem768' ? ml_kem768_x25519 : ml_kem768;
+  const scheme = resolvePqcSchemeLabel(cryptoMode);
+  const { publicKey, secretKey } = kemProvider.keygen();
   let sharedSecret: Uint8Array | null = null;
   let passwordSecret: Uint8Array | null = null;
 
   try {
-    const encap = ml_kem768.encapsulate(publicKey);
+    const encap = kemProvider.encapsulate(publicKey);
     sharedSecret = encap.sharedSecret;
 
     const iv = new Uint8Array(12);
-    window.crypto.getRandomValues(iv);
+    globalThis.crypto.getRandomValues(iv);
 
     const hasPw = Boolean(password && password.length > 0);
     if (hasPw && password) {
       const salt = new Uint8Array(16);
-      window.crypto.getRandomValues(salt);
+      globalThis.crypto.getRandomValues(salt);
       const iterations = DEFAULT_PBKDF2_ITERATIONS;
 
       passwordSecret = await derivePasswordKeyBytes({
@@ -80,15 +93,20 @@ export async function clientEncryptVault(
       aad.set(salt, 6);
       aad.set(iterBytes, 22);
 
+      const hkdfInfo =
+        cryptoMode === 'hybrid_x25519_mlkem768'
+          ? 'X25519-ML-KEM-768-PBKDF2-VAULT-V2'
+          : 'ML-KEM-768-PBKDF2-VAULT-V1';
+
       const aesKey = await deriveHybridAesGcmKey({
         mlKemSecret: sharedSecret,
         passwordSecret,
         salt,
-        info: 'ML-KEM-768-PBKDF2-VAULT-V1',
+        info: hkdfInfo,
         usages: ['encrypt'],
       });
 
-      const encryptedWithTagBuf = await window.crypto.subtle.encrypt(
+      const encryptedWithTagBuf = await globalThis.crypto.subtle.encrypt(
         {
           name: 'AES-GCM',
           iv: toArrayBuffer(iv),
@@ -116,12 +134,14 @@ export async function clientEncryptVault(
         encryptedPayload: `${VAULT_KDF_PREFIX}${bytesToBase64(combined)}`,
         encapsulatedKey: bytesToHex(encap.cipherText),
         unlockKey: bytesToHex(secretKey),
-        algorithm: 'ML-KEM-768 + PBKDF2-SHA512 + AES-256-GCM',
+        algorithm: `${scheme} + PBKDF2-SHA512 + AES-256-GCM`,
+        cryptoMode,
+        scheme,
         hasPasswordKdf: true,
       };
     }
 
-    const aesKey = await window.crypto.subtle.importKey(
+    const aesKey = await globalThis.crypto.subtle.importKey(
       'raw',
       toArrayBuffer(sharedSecret),
       { name: 'AES-GCM', length: 256 },
@@ -129,7 +149,7 @@ export async function clientEncryptVault(
       ['encrypt']
     );
 
-    const encryptedWithTagBuf = await window.crypto.subtle.encrypt(
+    const encryptedWithTagBuf = await globalThis.crypto.subtle.encrypt(
       { name: 'AES-GCM', iv: toArrayBuffer(iv), tagLength: 128 },
       aesKey,
       toArrayBuffer(dataBytes)
@@ -149,7 +169,12 @@ export async function clientEncryptVault(
       encryptedPayload: bytesToBase64(combined),
       encapsulatedKey: bytesToHex(encap.cipherText),
       unlockKey: bytesToHex(secretKey),
-      algorithm: 'ML-KEM-768 + AES-256-GCM (Browser FIPS 203)',
+      algorithm:
+        cryptoMode === 'hybrid_x25519_mlkem768'
+          ? 'X25519 + ML-KEM-768 + AES-256-GCM (Hybrid FIPS 203)'
+          : 'ML-KEM-768 + AES-256-GCM (Browser FIPS 203)',
+      cryptoMode,
+      scheme,
       hasPasswordKdf: false,
     };
   } finally {
@@ -167,6 +192,9 @@ export interface DecryptedVaultResult {
   mimeType?: string;
   fileSize?: number;
   associatedText?: string;
+  cryptoMode?: PqcCryptoMode;
+  scheme?: string;
+  qfvVersion?: number;
 }
 
 const VAULT_FILE_MAGIC = new Uint8Array([0x51, 0x46, 0x56, 0x31]); // "QFV1"
@@ -229,24 +257,54 @@ function sniffBinaryFormat(bytes: Uint8Array): { mimeType: string; defaultName: 
 }
 
 /**
- * Packs optional file bytes + filename + MIME type + optional associated text into
- * a lossless QFV1 binary container. Plain-text-only payloads remain raw UTF-8 text.
+ * Packs text and/or binary file + MIME + cryptographic mode/scheme inside the
+ * lossless QFV1 container (`"QFV1" | 4B metaLen | JSON meta | payloadBytes`).
+ * Legacy text callers omitting `cryptoMode` without `fileBytes` keep raw UTF-8 output.
  */
 export function packVaultPayload(params: {
   text?: string;
   fileBytes?: Uint8Array | null;
   fileName?: string;
   mimeType?: string;
+  cryptoMode?: PqcCryptoMode;
 }): Uint8Array {
   const associatedText = params.text ?? '';
-  if (!params.fileBytes) {
+  const hasModeHeader = Boolean(params.cryptoMode);
+
+  if (!params.fileBytes && !hasModeHeader) {
     return new TextEncoder().encode(associatedText);
+  }
+
+  const resolvedMode: PqcCryptoMode = params.cryptoMode ?? 'pqc_only';
+  const scheme = resolvePqcSchemeLabel(resolvedMode);
+
+  if (!params.fileBytes) {
+    const textBytes = new TextEncoder().encode(associatedText);
+    const meta = {
+      version: 2,
+      kind: 'text' as const,
+      cryptoMode: resolvedMode,
+      scheme,
+    };
+    const metaBytes = new TextEncoder().encode(JSON.stringify(meta));
+    const packed = new Uint8Array(8 + metaBytes.length + textBytes.byteLength);
+    packed.set(VAULT_FILE_MAGIC, 0);
+    new DataView(packed.buffer).setUint32(4, metaBytes.length, false);
+    packed.set(metaBytes, 8);
+    packed.set(textBytes, 8 + metaBytes.length);
+    zeroizeBuffer(metaBytes);
+    zeroizeBuffer(textBytes);
+    return packed;
   }
 
   const resolvedMime =
     params.mimeType || inferMimeFromFilename(params.fileName) || sniffBinaryFormat(params.fileBytes)?.mimeType || 'application/octet-stream';
 
   const meta = {
+    version: 2,
+    kind: 'file' as const,
+    cryptoMode: resolvedMode,
+    scheme,
     fileName: params.fileName || sniffBinaryFormat(params.fileBytes)?.defaultName || 'decrypted_file.bin',
     mimeType: resolvedMime,
     fileSize: params.fileBytes.byteLength,
@@ -264,9 +322,15 @@ export function packVaultPayload(params: {
 }
 
 /**
- * Unpacks decrypted vault bytes into structured file + associatedText or plain text.
+ * Unpacks decrypted vault bytes into structured file + associatedText or plain text,
+ * surfacing QFV1 cryptographic metadata (`cryptoMode`, `scheme`, `qfvVersion`).
  */
-export function unpackVaultPayload(decryptedBytes: Uint8Array): DecryptedVaultResult {
+export function unpackVaultPayload(
+  decryptedBytes: Uint8Array,
+  detectedCryptoMode?: PqcCryptoMode
+): DecryptedVaultResult {
+  const fallbackScheme = detectedCryptoMode ? resolvePqcSchemeLabel(detectedCryptoMode) : undefined;
+
   if (
     decryptedBytes.length >= 8 &&
     decryptedBytes[0] === VAULT_FILE_MAGIC[0] &&
@@ -284,13 +348,33 @@ export function unpackVaultPayload(decryptedBytes: Uint8Array): DecryptedVaultRe
       const metaBytes = decryptedBytes.subarray(8, 8 + metaLen);
       try {
         const meta = JSON.parse(new TextDecoder().decode(metaBytes)) as {
+          version?: number;
+          kind?: 'file' | 'text';
+          cryptoMode?: PqcCryptoMode;
+          scheme?: string;
           fileName?: string;
           mimeType?: string;
           fileSize?: number;
           associatedText?: string;
         };
-        const fileBytes = decryptedBytes.slice(8 + metaLen);
-        const sniffed = sniffBinaryFormat(fileBytes);
+        const payloadBytes = decryptedBytes.slice(8 + metaLen);
+        const resolvedMode = meta.cryptoMode || detectedCryptoMode;
+        const resolvedScheme =
+          meta.scheme || (resolvedMode ? resolvePqcSchemeLabel(resolvedMode) : fallbackScheme);
+
+        if (meta.kind === 'text') {
+          const textValue = new TextDecoder().decode(payloadBytes);
+          return {
+            kind: 'text',
+            plaintext: textValue,
+            rawBytes: payloadBytes,
+            cryptoMode: resolvedMode,
+            scheme: resolvedScheme,
+            qfvVersion: meta.version || 2,
+          };
+        }
+
+        const sniffed = sniffBinaryFormat(payloadBytes);
         const mimeType =
           (meta.mimeType && meta.mimeType !== 'application/octet-stream' ? meta.mimeType : undefined) ||
           inferMimeFromFilename(meta.fileName) ||
@@ -303,10 +387,13 @@ export function unpackVaultPayload(decryptedBytes: Uint8Array): DecryptedVaultRe
           kind: 'file',
           plaintext: associatedText,
           associatedText: associatedText || undefined,
-          rawBytes: fileBytes,
+          rawBytes: payloadBytes,
           fileName,
           mimeType,
-          fileSize: fileBytes.byteLength,
+          fileSize: payloadBytes.byteLength,
+          cryptoMode: resolvedMode,
+          scheme: resolvedScheme,
+          qfvVersion: meta.version || 1,
         };
       } catch {
         // Fall through to legacy inspection if header JSON cannot be parsed
@@ -324,6 +411,8 @@ export function unpackVaultPayload(decryptedBytes: Uint8Array): DecryptedVaultRe
       fileName: sniffed.defaultName,
       mimeType: sniffed.mimeType,
       fileSize: decryptedBytes.byteLength,
+      cryptoMode: detectedCryptoMode,
+      scheme: fallbackScheme,
     };
   }
 
@@ -335,6 +424,8 @@ export function unpackVaultPayload(decryptedBytes: Uint8Array): DecryptedVaultRe
         kind: 'text',
         plaintext: strictText,
         rawBytes: decryptedBytes,
+        cryptoMode: detectedCryptoMode,
+        scheme: fallbackScheme,
       };
     }
   } catch {
@@ -348,12 +439,14 @@ export function unpackVaultPayload(decryptedBytes: Uint8Array): DecryptedVaultRe
     fileName: 'decrypted_file.bin',
     mimeType: 'application/octet-stream',
     fileSize: decryptedBytes.byteLength,
+    cryptoMode: detectedCryptoMode,
+    scheme: fallbackScheme,
   };
 }
 
 /**
- * Browser-native NIST FIPS 203 ML-KEM-768 + optional PBKDF2-SHA512 hybrid decryption
- * returning exact lossless binary bytes + file metadata + associated text.
+ * Browser-native ML-KEM-768 or Hybrid (X25519 + ML-KEM-768) + optional PBKDF2-SHA512 decryption
+ * automatically detecting the encapsulation mode from key/ciphertext lengths and unpacking QFV1 metadata.
  */
 export async function clientDecryptVaultResult(params: {
   encryptedPayload: string;
@@ -366,11 +459,16 @@ export async function clientDecryptVaultResult(params: {
   const rawPayload = params.encryptedPayload.trim();
   const isKdfPayload = rawPayload.startsWith(VAULT_KDF_PREFIX);
 
+  const isHybridX25519 = ctBytes.length === 1120 && skBytes.length === 32;
+  const detectedMode: PqcCryptoMode = isHybridX25519 ? 'hybrid_x25519_mlkem768' : 'pqc_only';
+
   let sharedSecret: Uint8Array | null = null;
   let passwordSecret: Uint8Array | null = null;
 
   try {
-    sharedSecret = ml_kem768.decapsulate(ctBytes, skBytes);
+    sharedSecret = isHybridX25519
+      ? ml_kem768_x25519.decapsulate(ctBytes, skBytes)
+      : ml_kem768.decapsulate(ctBytes, skBytes);
 
     if (isKdfPayload) {
       if (!params.password) {
@@ -410,15 +508,19 @@ export async function clientDecryptVaultResult(params: {
       webCryptoCiphertext.set(ciphertext, 0);
       webCryptoCiphertext.set(authTag, ciphertext.length);
 
+      const hkdfInfo = isHybridX25519
+        ? 'X25519-ML-KEM-768-PBKDF2-VAULT-V2'
+        : 'ML-KEM-768-PBKDF2-VAULT-V1';
+
       const aesKey = await deriveHybridAesGcmKey({
         mlKemSecret: sharedSecret,
         passwordSecret,
         salt,
-        info: 'ML-KEM-768-PBKDF2-VAULT-V1',
+        info: hkdfInfo,
         usages: ['decrypt'],
       });
 
-      const decryptedBuf = await window.crypto.subtle.decrypt(
+      const decryptedBuf = await globalThis.crypto.subtle.decrypt(
         {
           name: 'AES-GCM',
           iv: toArrayBuffer(iv),
@@ -429,7 +531,7 @@ export async function clientDecryptVaultResult(params: {
         toArrayBuffer(webCryptoCiphertext)
       );
 
-      return unpackVaultPayload(new Uint8Array(decryptedBuf));
+      return unpackVaultPayload(new Uint8Array(decryptedBuf), detectedMode);
     }
 
     const combined = base64ToBytes(rawPayload);
@@ -446,7 +548,7 @@ export async function clientDecryptVaultResult(params: {
     webCryptoCiphertext.set(ciphertext, 0);
     webCryptoCiphertext.set(authTag, ciphertext.length);
 
-    const aesKey = await window.crypto.subtle.importKey(
+    const aesKey = await globalThis.crypto.subtle.importKey(
       'raw',
       toArrayBuffer(sharedSecret),
       { name: 'AES-GCM', length: 256 },
@@ -454,20 +556,20 @@ export async function clientDecryptVaultResult(params: {
       ['decrypt']
     );
 
-    const decryptedBuf = await window.crypto.subtle.decrypt(
+    const decryptedBuf = await globalThis.crypto.subtle.decrypt(
       { name: 'AES-GCM', iv: toArrayBuffer(iv), tagLength: 128 },
       aesKey,
       toArrayBuffer(webCryptoCiphertext)
     );
 
-    return unpackVaultPayload(new Uint8Array(decryptedBuf));
+    return unpackVaultPayload(new Uint8Array(decryptedBuf), detectedMode);
   } catch (err: any) {
     if (isKdfPayload && err?.message?.includes('Password richiesta')) {
       throw err;
     }
     throw new Error(
       isKdfPayload
-        ? 'Decifratura ibrida fallita: controlla password personale, chiavi ML-KEM-768 e payload.'
+        ? 'Decifratura ibrida fallita: controlla password personale, chiavi KEM e payload.'
         : 'Decapsulamento o verifica integrità AES-256-GCM falliti: controlla chiavi e payload cifrato.'
     );
   } finally {
@@ -478,7 +580,7 @@ export async function clientDecryptVaultResult(params: {
 }
 
 /**
- * Browser-native NIST FIPS 203 ML-KEM-768 + optional PBKDF2-SHA512 hybrid decryption (string return for text callers).
+ * Browser-native decryption returning string for text callers.
  */
 export async function clientDecryptVault(params: {
   encryptedPayload: string;
@@ -495,16 +597,19 @@ export async function clientDecryptVault(params: {
 
 /**
  * Browser-native NIST SP 800-90C HKDF-SHA512 conditioning + optional PBKDF2-SHA512 password mixing
- * into FIPS 203 ML-KEM-768 keygen with live round-trip verification.
+ * into either Solo Post-Quantum FIPS 203 ML-KEM-768 or Hybrid (X25519 + ML-KEM-768) keygen with round-trip verification.
  */
 export async function clientGenerateMlKem768Keypair(params: {
   entropySource: EntropySourceType;
   clientEntropyHex?: string;
   password?: string;
+  cryptoMode?: PqcCryptoMode;
 }): Promise<{
   publicKey: string;
   privateKey: string;
   algorithm: string;
+  cryptoMode: PqcCryptoMode;
+  scheme: string;
   verifiedRoundTrip: boolean;
   passwordKdfMixed?: boolean;
   entropyTelemetry: {
@@ -517,8 +622,12 @@ export async function clientGenerateMlKem768Keypair(params: {
     fipsCompliance: string;
   };
 }> {
+  const cryptoMode: PqcCryptoMode = params.cryptoMode ?? 'pqc_only';
+  const isHybridMode = cryptoMode === 'hybrid_x25519_mlkem768';
+  const scheme = resolvePqcSchemeLabel(cryptoMode);
+
   const hwBytes = new Uint8Array(64);
-  window.crypto.getRandomValues(hwBytes);
+  globalThis.crypto.getRandomValues(hwBytes);
 
   let anuBytes: Uint8Array | null = null;
   let anuLive = false;
@@ -554,7 +663,7 @@ export async function clientGenerateMlKem768Keypair(params: {
   const hasPassword = Boolean(params.password && params.password.length > 0);
   if (hasPassword && params.password) {
     pwSalt = new Uint8Array(32);
-    window.crypto.getRandomValues(pwSalt);
+    globalThis.crypto.getRandomValues(pwSalt);
     pwKdfBits = await derivePasswordKeyBytes({
       password: params.password,
       salt: pwSalt,
@@ -585,15 +694,15 @@ export async function clientGenerateMlKem768Keypair(params: {
   }
 
   const salt = new Uint8Array(32);
-  window.crypto.getRandomValues(salt);
+  globalThis.crypto.getRandomValues(salt);
 
-  let seed64: Uint8Array | null = null;
+  let seedBytes: Uint8Array | null = null;
   let skBytes: Uint8Array | null = null;
   let ssEnc: Uint8Array | null = null;
   let ssDec: Uint8Array | null = null;
 
   try {
-    const ikmKey = await window.crypto.subtle.importKey(
+    const ikmKey = await globalThis.crypto.subtle.importKey(
       'raw',
       toArrayBuffer(ikm),
       { name: 'HKDF' },
@@ -601,35 +710,40 @@ export async function clientGenerateMlKem768Keypair(params: {
       ['deriveBits']
     );
 
-    const derivedBits = await window.crypto.subtle.deriveBits(
+    const hkdfInfoStr = isHybridMode
+      ? hasPassword
+        ? 'X25519-ML-KEM-768-HYBRID-KDF-KEYGEN-V2'
+        : 'X25519-ML-KEM-768-KEYGEN-V2'
+      : hasPassword
+      ? 'ML-KEM-768-FIPS203-HYBRID-KDF-KEYGEN-V1'
+      : 'ML-KEM-768-FIPS203-KEYGEN-V1';
+
+    const derivedBits = await globalThis.crypto.subtle.deriveBits(
       {
         name: 'HKDF',
         hash: 'SHA-512',
         salt: toArrayBuffer(salt),
-        info: toArrayBuffer(
-          new TextEncoder().encode(
-            hasPassword ? 'ML-KEM-768-FIPS203-HYBRID-KDF-KEYGEN-V1' : 'ML-KEM-768-FIPS203-KEYGEN-V1'
-          )
-        ),
+        info: toArrayBuffer(new TextEncoder().encode(hkdfInfoStr)),
       },
       ikmKey,
-      512
+      isHybridMode ? 256 : 512
     );
 
-    seed64 = new Uint8Array(derivedBits);
-    const { publicKey, secretKey } = ml_kem768.keygen(seed64);
+    seedBytes = new Uint8Array(derivedBits);
+    const kemProvider = isHybridMode ? ml_kem768_x25519 : ml_kem768;
+    const { publicKey, secretKey } = kemProvider.keygen(seedBytes);
     skBytes = secretKey;
 
-    const encap = ml_kem768.encapsulate(publicKey);
+    const encap = kemProvider.encapsulate(publicKey);
     ssEnc = encap.sharedSecret;
-    ssDec = ml_kem768.decapsulate(encap.cipherText, secretKey);
+    ssDec = kemProvider.decapsulate(encap.cipherText, secretKey);
 
     let verifiedRoundTrip = ssEnc.length === ssDec.length;
     for (let i = 0; i < ssEnc.length && verifiedRoundTrip; i++) {
       if (ssEnc[i] !== ssDec[i]) verifiedRoundTrip = false;
     }
     if (!verifiedRoundTrip) {
-      throw new Error('ML-KEM-768 round-trip verification failed.');
+      throw new Error(`${scheme} round-trip verification failed.`);
     }
 
     const baseSource = anuLive
@@ -640,8 +754,10 @@ export async function clientGenerateMlKem768Keypair(params: {
       publicKey: bytesToHex(publicKey),
       privateKey: bytesToHex(secretKey),
       algorithm: hasPassword
-        ? 'ML-KEM-768 + PBKDF2-SHA512 (NIST FIPS 203 Hybrid)'
-        : 'ML-KEM-768 (NIST FIPS 203 Client)',
+        ? `${scheme} + PBKDF2-SHA512 (${isHybridMode ? 'Hybrid Classical+PQC' : 'NIST FIPS 203 Hybrid'})`
+        : `${scheme} (${isHybridMode ? 'Hybrid Classical ECDH + FIPS 203 Client' : 'NIST FIPS 203 Client'})`,
+      cryptoMode,
+      scheme,
       verifiedRoundTrip,
       passwordKdfMixed: hasPassword,
       entropyTelemetry: {
@@ -653,7 +769,9 @@ export async function clientGenerateMlKem768Keypair(params: {
           : 'NIST SP 800-90C HKDF-SHA512',
         minEntropy: anuLive ? 7.98 : 7.95,
         zeroTraceMemoryWiped: true,
-        fipsCompliance: 'NIST FIPS 203 & SP 800-88 Zeroization',
+        fipsCompliance: isHybridMode
+          ? 'X25519 + NIST FIPS 203 (EU BSI/ANSSI Hybrid) & SP 800-88 Zeroization'
+          : 'NIST FIPS 203 & SP 800-88 Zeroization',
       },
     };
   } finally {
@@ -664,7 +782,7 @@ export async function clientGenerateMlKem768Keypair(params: {
     if (pwKdfBits) zeroizeBuffer(pwKdfBits);
     zeroizeBuffer(ikm);
     zeroizeBuffer(salt);
-    if (seed64) zeroizeBuffer(seed64);
+    if (seedBytes) zeroizeBuffer(seedBytes);
     if (skBytes) zeroizeBuffer(skBytes);
     if (ssEnc) zeroizeBuffer(ssEnc);
     if (ssDec) zeroizeBuffer(ssDec);

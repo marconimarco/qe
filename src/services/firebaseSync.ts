@@ -22,6 +22,12 @@ import {
   OperationType,
   handleFirestoreError,
 } from '../firebase';
+import {
+  DEFAULT_PBKDF2_ITERATIONS,
+  bytesToHex as kdfBytesToHex,
+  derivePasswordKeyBytes,
+  hexToBytes as kdfHexToBytes,
+} from '../lib/pqc/passwordKdf';
 import type {
   AuthUser,
   CurrentUserSession,
@@ -61,24 +67,41 @@ export function sanitizeFirestoreId(raw: string, fallbackPrefix = 'id'): string 
   return `${fallbackPrefix}_${Date.now()}`;
 }
 
-function bytesToHex(bytes: Uint8Array): string {
-  return Array.from(bytes)
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+const PBKDF2_HASH_PREFIX = 'pbkdf2_sha512';
+
+function constantTimeEqualHex(aHex: string, bHex: string): boolean {
+  if (aHex.length !== bHex.length) return false;
+  let diff = 0;
+  for (let i = 0; i < aHex.length; i++) {
+    diff |= aHex.charCodeAt(i) ^ bHex.charCodeAt(i);
+  }
+  return diff === 0;
 }
 
 export async function hashPasswordWithSalt(
   plainPassword: string,
-  existingSalt?: string
+  existingSalt?: string,
+  iterations: number = DEFAULT_PBKDF2_ITERATIONS
 ): Promise<{ passwordHash: string; passwordSalt: string }> {
   const salt =
     existingSalt && existingSalt.length >= 8
       ? existingSalt.slice(0, 64)
-      : bytesToHex(window.crypto.getRandomValues(new Uint8Array(16)));
-  const data = new TextEncoder().encode(`${salt}:${plainPassword}`);
-  const digest = await window.crypto.subtle.digest('SHA-256', data);
+      : kdfBytesToHex(window.crypto.getRandomValues(new Uint8Array(16)));
+
+  const saltBytes = /^[0-9a-fA-F]{16,}$/.test(salt) && salt.length % 2 === 0
+    ? kdfHexToBytes(salt)
+    : new TextEncoder().encode(salt);
+
+  const derived = await derivePasswordKeyBytes({
+    password: plainPassword,
+    salt: saltBytes,
+    iterations,
+    outputBytes: 32,
+  });
+
+  // Format length: "pbkdf2_sha512$600000$" (21) + 64 hex = 85 chars (fits Firestore <= 128 limit)
   return {
-    passwordHash: bytesToHex(new Uint8Array(digest)),
+    passwordHash: `${PBKDF2_HASH_PREFIX}$${iterations}$${kdfBytesToHex(derived)}`,
     passwordSalt: salt,
   };
 }
@@ -89,8 +112,23 @@ export async function verifyPasswordAgainstHash(
   passwordSalt: string
 ): Promise<boolean> {
   if (!passwordHash || !passwordSalt) return false;
-  const { passwordHash: computed } = await hashPasswordWithSalt(plainPassword, passwordSalt);
-  return computed === passwordHash;
+  if (passwordHash.startsWith(`${PBKDF2_HASH_PREFIX}$`)) {
+    const parts = passwordHash.split('$');
+    if (parts.length !== 3) return false;
+    const iterations = Number(parts[1]);
+    const expectedHex = parts[2].toLowerCase();
+    if (!Number.isFinite(iterations) || iterations < 10_000 || iterations > 5_000_000) {
+      return false;
+    }
+    const { passwordHash: computed } = await hashPasswordWithSalt(
+      plainPassword,
+      passwordSalt,
+      iterations
+    );
+    const computedHex = computed.split('$')[2]?.toLowerCase() || '';
+    return constantTimeEqualHex(computedHex, expectedHex);
+  }
+  return false;
 }
 
 function toIsoString(val: unknown): string {
