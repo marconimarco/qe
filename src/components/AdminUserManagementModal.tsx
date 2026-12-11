@@ -5,7 +5,8 @@ import {
   RotateCcw, Download, Sliders, CheckSquare, Square,
   Cpu, Terminal, Languages, Code2, HelpCircle, Eye, EyeOff, Copy,
   History, Clock, FileText, Activity, LogIn, LogOut, Globe, Monitor, Laptop,
-  Filter, ChevronRight, Info, AlertTriangle, Layers, Calendar, ExternalLink, CheckCircle
+  Filter, ChevronRight, Info, AlertTriangle, Layers, Calendar, ExternalLink, CheckCircle,
+  Cloud, CloudOff
 } from 'lucide-react';
 import { 
   AuthUser, 
@@ -14,7 +15,9 @@ import {
   UserStatus, 
   getStoredUsers, 
   createNewUser, 
+  createNewUserAsync,
   updateExistingUser, 
+  updateExistingUserAsync,
   deleteExistingUser,
   resetUsersDatabase,
   ALL_APP_ICONS,
@@ -36,7 +39,10 @@ import {
   logUserAccess,
   updateUserAppLicense,
   generateUnlockKeyForUserAdmin,
-  toggleUserLocalAppAccess
+  toggleUserLocalAppAccess,
+  isCloudAdminSessionActive,
+  connectAdminCloudSync,
+  forceSyncLocalUsersToCloud
 } from '../services/authService';
 import { AppLockScope, evaluateUserAppLicense, isLocalAppAllowedForUser } from '../lib/appLicense';
 
@@ -154,6 +160,11 @@ export default function AdminUserManagementModal({
   const [inspectingLog, setInspectingLog] = useState<UserAccessLog | null>(null);
   const [copiedLogJsonId, setCopiedLogJsonId] = useState<string | null>(null);
 
+  // Cloud Sync state
+  const [isCloudConnected, setIsCloudConnected] = useState<boolean>(() => isCloudAdminSessionActive());
+  const [isSyncingCloud, setIsSyncingCloud] = useState<boolean>(false);
+  const [isSavingUser, setIsSavingUser] = useState<boolean>(false);
+
   const loadUsers = () => {
     setUsers(getStoredUsers());
   };
@@ -166,9 +177,11 @@ export default function AdminUserManagementModal({
     if (isOpen) {
       loadUsers();
       loadLogs();
+      setIsCloudConnected(isCloudAdminSessionActive());
       const onSync = () => {
         loadUsers();
         loadLogs();
+        setIsCloudConnected(isCloudAdminSessionActive());
       };
       window.addEventListener('quantum_user_permissions_updated', onSync);
       return () => {
@@ -402,51 +415,87 @@ export default function AdminUserManagementModal({
     setFeedback({ type, message });
     setTimeout(() => {
       setFeedback(null);
-    }, 3500);
+    }, 4500);
+  };
+
+  const handleConnectCloudAdmin = async () => {
+    setIsSyncingCloud(true);
+    try {
+      const res = await connectAdminCloudSync();
+      setIsCloudConnected(isCloudAdminSessionActive());
+      loadUsers();
+      if (res.success) {
+        if (res.session && onSessionUpdated) {
+          onSessionUpdated(res.session);
+        }
+        showToast('success', res.message);
+      } else {
+        showToast('error', res.message);
+      }
+    } finally {
+      setIsSyncingCloud(false);
+    }
+  };
+
+  const handleForceCloudSync = async () => {
+    setIsSyncingCloud(true);
+    try {
+      const res = await forceSyncLocalUsersToCloud();
+      loadUsers();
+      showToast(res.success ? 'success' : 'error', res.message);
+    } finally {
+      setIsSyncingCloud(false);
+    }
   };
 
   if (!isOpen) return null;
 
   // Handle Add User
-  const handleCreateUser = (e: React.FormEvent) => {
+  const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSavingUser) return;
     if (newPassword.trim().length < 3) {
       showToast('error', 'La password deve contenere almeno 3 caratteri.');
       return;
     }
 
-    const res = createNewUser(currentUser.role, {
-      username: newUsername.trim(),
-      password: newPassword.trim(),
-      name: newName.trim(),
-      email: newEmail.trim(),
-      role: newRole,
-      status: newStatus,
-      allowedIcons: newRole === 'admin' ? ALL_APP_ICON_IDS : newAllowedIcons,
-      allowedAgentAiCategories: newRole === 'admin' ? ALL_AGENT_AI_CATEGORY_IDS : newAllowedCategories,
-      allowLocalApp: newRole === 'admin' ? true : newAllowLocalApp,
-      appLicenseDays: newRole === 'admin' ? 3650 : (newAllowLocalApp ? Math.max(0, Math.min(3650, Number(newLicenseDays) || 0)) : 0),
-      appLockScope: newLockScope,
-    });
+    setIsSavingUser(true);
+    try {
+      const res = await createNewUserAsync(currentUser.role, {
+        username: newUsername.trim(),
+        password: newPassword.trim(),
+        name: newName.trim(),
+        email: newEmail.trim(),
+        role: newRole,
+        status: newStatus,
+        allowedIcons: newRole === 'admin' ? ALL_APP_ICON_IDS : newAllowedIcons,
+        allowedAgentAiCategories: newRole === 'admin' ? ALL_AGENT_AI_CATEGORY_IDS : newAllowedCategories,
+        allowLocalApp: newRole === 'admin' ? true : newAllowLocalApp,
+        appLicenseDays: newRole === 'admin' ? 3650 : (newAllowLocalApp ? Math.max(0, Math.min(3650, Number(newLicenseDays) || 0)) : 0),
+        appLockScope: newLockScope,
+      });
 
-    if (res.success) {
-      showToast('success', res.message);
-      setIsAddModalOpen(false);
-      // Reset form
-      setNewUsername('');
-      setNewPassword('');
-      setNewName('');
-      setNewEmail('');
-      setNewRole('user');
-      setNewStatus('active');
-      setNewAllowLocalApp(true);
-      setNewLicenseDays(30);
-      setNewLockScope('downloaded_only');
-      setNewAllowedIcons(ALL_APP_ICON_IDS);
-      setNewAllowedCategories(ALL_AGENT_AI_CATEGORY_IDS);
-      loadUsers();
-    } else {
-      showToast('error', res.message);
+      if (res.success) {
+        showToast('success', res.message);
+        setIsAddModalOpen(false);
+        // Reset form
+        setNewUsername('');
+        setNewPassword('');
+        setNewName('');
+        setNewEmail('');
+        setNewRole('user');
+        setNewStatus('active');
+        setNewAllowLocalApp(true);
+        setNewLicenseDays(30);
+        setNewLockScope('downloaded_only');
+        setNewAllowedIcons(ALL_APP_ICON_IDS);
+        setNewAllowedCategories(ALL_AGENT_AI_CATEGORY_IDS);
+        loadUsers();
+      } else {
+        showToast('error', res.message);
+      }
+    } finally {
+      setIsSavingUser(false);
     }
   };
 
@@ -617,9 +666,9 @@ export default function AdminUserManagementModal({
   const handleSaveIconPermissions = handleSaveAllPermissions;
 
   // Handle Save Edit
-  const handleSaveEdit = (e: React.FormEvent) => {
+  const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingUser) return;
+    if (!editingUser || isSavingUser) return;
 
     const updates: Partial<AuthUser> = {
       username: editUsername,
@@ -642,29 +691,39 @@ export default function AdminUserManagementModal({
       updates.password = editPassword.trim();
     }
 
-    const res = updateExistingUser(currentUser.role, editingUser.id, updates);
-    if (res.success) {
-      showToast('success', res.message);
-      setEditingUser(null);
-      loadUsers();
-      if (onSessionUpdated && editingUser.id === currentUser.id) {
-        const refreshed = getStoredUsers().find(u => u.id === currentUser.id);
-        if (refreshed) {
-          onSessionUpdated({
-            id: refreshed.id,
-            username: refreshed.username,
-            name: refreshed.name,
-            email: refreshed.email,
-            role: refreshed.role,
-            status: refreshed.status,
-            createdAt: refreshed.createdAt,
-            lastLogin: refreshed.lastLogin,
-            allowedIcons: refreshed.allowedIcons
-          });
+    setIsSavingUser(true);
+    try {
+      const res = await updateExistingUserAsync(
+        currentUser.role,
+        editingUser.id,
+        updates,
+        editingUser.username
+      );
+      if (res.success) {
+        showToast('success', res.message);
+        setEditingUser(null);
+        loadUsers();
+        if (onSessionUpdated && editingUser.id === currentUser.id) {
+          const refreshed = getStoredUsers().find(u => u.id === currentUser.id);
+          if (refreshed) {
+            onSessionUpdated({
+              id: refreshed.id,
+              username: refreshed.username,
+              name: refreshed.name,
+              email: refreshed.email,
+              role: refreshed.role,
+              status: refreshed.status,
+              createdAt: refreshed.createdAt,
+              lastLogin: refreshed.lastLogin,
+              allowedIcons: refreshed.allowedIcons
+            });
+          }
         }
+      } else {
+        showToast('error', res.message);
       }
-    } else {
-      showToast('error', res.message);
+    } finally {
+      setIsSavingUser(false);
     }
   };
 
@@ -836,6 +895,57 @@ export default function AdminUserManagementModal({
         {/* ============================================================== */}
         {mainActiveTab === 'users' && (
           <>
+            {/* Cloud Sync Control Banner */}
+            <div className={`mx-4 sm:mx-6 mt-3 px-4 py-3 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs font-mono ${
+              isCloudConnected
+                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
+                : 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+            }`}>
+              <div className="flex items-start sm:items-center gap-2.5">
+                {isCloudConnected ? (
+                  <Cloud className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5 sm:mt-0" />
+                ) : (
+                  <CloudOff className="w-4 h-4 text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
+                )}
+                <div>
+                  <div className="font-bold text-white">
+                    {isCloudConnected
+                      ? 'Sincronizzazione Cloud Attiva (AI Studio • GitHub Pages • Vercel)'
+                      : 'Modalità Solo Locale: utenti non ancora sincronizzati nel Cloud'}
+                  </div>
+                  <div className="text-[11px] opacity-85">
+                    {isCloudConnected
+                      ? 'Ogni utente creato o modificato qui è subito accessibile da qualsiasi dominio deployato.'
+                      : 'Connetti il tuo account Google Admin (mrcmrcn@gmail.com) per propagare gli utenti su GitHub Pages e Vercel.'}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                {isCloudConnected ? (
+                  <button
+                    type="button"
+                    onClick={handleForceCloudSync}
+                    disabled={isSyncingCloud}
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/40 rounded-xl font-bold transition-all cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isSyncingCloud ? 'animate-spin' : ''}`} />
+                    <span>{isSyncingCloud ? 'Sincronizzo...' : 'Sincronizza Tutti'}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleConnectCloudAdmin}
+                    disabled={isSyncingCloud}
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 bg-amber-400 hover:bg-amber-300 text-black font-bold rounded-xl shadow-md transition-all cursor-pointer disabled:opacity-50"
+                  >
+                    <Cloud className="w-3.5 h-3.5" />
+                    <span>{isSyncingCloud ? 'Connessione...' : 'Connetti Cloud Admin (Google)'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
             {/* Stats Row */}
             <div className="px-4 sm:px-6 py-3 bg-white/[0.02] border-b border-white/5 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
               <div className="p-2.5 bg-white/[0.02] border border-white/5 rounded-xl flex items-center justify-between">
@@ -2426,9 +2536,10 @@ export default function AdminUserManagementModal({
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 bg-quantum-primary text-black font-bold uppercase rounded-xl hover:bg-cyan-300 transition-colors"
+                  disabled={isSavingUser}
+                  className="px-4 py-1.5 bg-quantum-primary text-black font-bold uppercase rounded-xl hover:bg-cyan-300 transition-colors disabled:opacity-50"
                 >
-                  Crea Utente
+                  {isSavingUser ? 'Salvataggio...' : 'Crea Utente'}
                 </button>
               </div>
             </form>
@@ -2712,9 +2823,10 @@ export default function AdminUserManagementModal({
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 bg-cyan-400 text-black font-bold uppercase rounded-xl hover:bg-cyan-300 transition-colors"
+                  disabled={isSavingUser}
+                  className="px-4 py-1.5 bg-cyan-400 text-black font-bold uppercase rounded-xl hover:bg-cyan-300 transition-colors disabled:opacity-50"
                 >
-                  Salva Modifiche
+                  {isSavingUser ? 'Salvataggio...' : 'Salva Modifiche'}
                 </button>
               </div>
             </form>

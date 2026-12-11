@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Key, Lock, User, ArrowRight, AlertCircle, Eye, EyeOff, Cpu, ShieldCheck } from 'lucide-react';
 import {
+  checkCloudDirectoryInitialized,
   loginUserAsync,
   hasRegisteredUsers,
   registerInitialAdmin,
@@ -13,13 +14,37 @@ interface LoginScreenProps {
 }
 
 export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
-  const [needsInitialSetup, setNeedsInitialSetup] = useState<boolean>(() => !hasRegisteredUsers());
+  const [hasLocalUsers] = useState<boolean>(() => hasRegisteredUsers());
+  const [needsInitialSetup, setNeedsInitialSetup] = useState<boolean>(false);
+  const [cloudCheckComplete, setCloudCheckComplete] = useState<boolean>(() => hasRegisteredUsers());
+  const [cloudInitialized, setCloudInitialized] = useState<boolean>(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    if (hasLocalUsers) return;
+    let cancelled = false;
+    void checkCloudDirectoryInitialized()
+      .then((initialized) => {
+        if (cancelled) return;
+        setCloudInitialized(initialized);
+        setCloudCheckComplete(true);
+        if (!initialized) {
+          setNeedsInitialSetup(true);
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setCloudCheckComplete(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [hasLocalUsers]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -197,6 +222,23 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
                 </>
               )}
             </button>
+
+            {cloudCheckComplete && !hasLocalUsers && !cloudInitialized && (
+              <div className="pt-2 text-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrorMessage(null);
+                    setNeedsInitialSetup((prev) => !prev);
+                  }}
+                  className="text-[11px] font-mono text-cyan-400/90 hover:text-cyan-300 underline cursor-pointer"
+                >
+                  {needsInitialSetup
+                    ? 'Hai già un account Cloud? Torna al Login'
+                    : 'Nessun utente configurato? Crea primo Amministratore'}
+                </button>
+              </div>
+            )}
           </form>
         </div>
       </div>

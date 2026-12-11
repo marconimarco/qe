@@ -36,6 +36,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidLookupHash(id) {
+      return id is string && id.size() == 64 && id.matches('^[0-9a-f]+$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -180,6 +184,37 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidAuthDirectoryEntry(data) {
+      return data.keys().hasAll([
+          'lookupHash', 'userId', 'role', 'status',
+          'passwordHash', 'passwordSalt', 'hasAcceptedAgreements',
+          'allowedIcons', 'allowedAgentAiCategories', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'lookupHash', 'userId', 'role', 'status',
+          'passwordHash', 'passwordSalt', 'hasAcceptedAgreements',
+          'allowedIcons', 'allowedAgentAiCategories',
+          'appLicenseDays', 'appLicenseExpiresAt', 'appLockScope', 'appUnlockCounter', 'allowLocalApp',
+          'updatedAt'
+        ]) &&
+        isValidLookupHash(data.lookupHash) &&
+        isValidId(data.userId) && data.userId.size() >= 2 &&
+        (data.role == 'admin' || data.role == 'user') &&
+        (data.status == 'active' || data.status == 'suspended') &&
+        data.passwordHash is string && data.passwordHash.size() >= 20 && data.passwordHash.size() <= 128 &&
+        data.passwordHash.matches('^pbkdf2_sha512\\$[0-9]+\\$[0-9a-fA-F]+$') &&
+        data.passwordSalt is string && data.passwordSalt.size() >= 8 && data.passwordSalt.size() <= 64 &&
+        data.hasAcceptedAgreements is bool &&
+        isValidBoundedStringList(data.allowedIcons, 20) &&
+        isValidBoundedStringList(data.allowedAgentAiCategories, 20) &&
+        (!('appLicenseDays' in data) || (data.appLicenseDays is int && data.appLicenseDays >= 0 && data.appLicenseDays <= 3650)) &&
+        (!('appLicenseExpiresAt' in data) || (data.appLicenseExpiresAt is string && data.appLicenseExpiresAt.size() <= 64)) &&
+        (!('appLockScope' in data) || (data.appLockScope == 'downloaded_only' || data.appLockScope == 'always')) &&
+        (!('appUnlockCounter' in data) || (data.appUnlockCounter is int && data.appUnlockCounter >= 0 && data.appUnlockCounter <= 1000000)) &&
+        (!('allowLocalApp' in data) || data.allowLocalApp is bool) &&
+        data.updatedAt is timestamp;
+    }
+
     // =========================================================================
     // COLLECTION RULES
     // =========================================================================
@@ -249,6 +284,34 @@ service cloud.firestore {
           )
         );
       allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Non-listable, zero-PII Cloud Credential Lookup for static-host password login
+    match /auth_directory/{lookupHash} {
+      allow get: if isSignedIn() && isValidLookupHash(lookupHash);
+      allow list: if false;
+      allow create: if isAdmin() && isValidLookupHash(lookupHash) &&
+        isValidAuthDirectoryEntry(incoming()) &&
+        incoming().lookupHash == lookupHash &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidLookupHash(lookupHash) &&
+        isValidAuthDirectoryEntry(incoming()) &&
+        incoming().lookupHash == existing().lookupHash &&
+        incoming().userId == existing().userId &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidLookupHash(lookupHash);
+    }
+
+    // Zero-PII marker indicating Cloud user directory is initialized
+    match /auth_meta/{metaId} {
+      allow get: if isSignedIn() && metaId == 'directory_status';
+      allow list: if false;
+      allow create, update: if isAdmin() && metaId == 'directory_status' &&
+        incoming().keys().hasAll(['initialized', 'updatedAt']) &&
+        incoming().keys().hasOnly(['initialized', 'updatedAt']) &&
+        incoming().initialized is bool &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && metaId == 'directory_status';
     }
 
     // Immutable User Access Audit Logs

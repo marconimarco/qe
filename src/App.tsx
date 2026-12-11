@@ -8,7 +8,6 @@ import DisclaimerModal from './components/DisclaimerModal';
 import HelpModal from './components/HelpModal';
 import LoginScreen from './components/LoginScreen';
 import AdminUserManagementModal from './components/AdminUserManagementModal';
-import FirstLoginAgreementModal from './components/FirstLoginAgreementModal';
 import AccessDeniedModal from './components/AccessDeniedModal';
 import TrialDisclaimerModal from './components/TrialDisclaimerModal';
 import TestPage from './components/TestPage';
@@ -72,17 +71,20 @@ export default function App() {
     const unsubscribeFirebase = initFirebaseAuthSync();
     const handlePermissionsUpdated = () => {
       const freshSession = getCurrentSession();
-      if (freshSession) {
-        setCurrentUser(freshSession);
-      }
+      setCurrentUser(freshSession);
+    };
+    const handleSessionRevoked = () => {
+      setCurrentUser(null);
     };
 
     window.addEventListener('quantum_user_permissions_updated', handlePermissionsUpdated);
+    window.addEventListener('quantum_session_revoked', handleSessionRevoked);
     window.addEventListener('storage', handlePermissionsUpdated);
 
     return () => {
       unsubscribeFirebase();
       window.removeEventListener('quantum_user_permissions_updated', handlePermissionsUpdated);
+      window.removeEventListener('quantum_session_revoked', handleSessionRevoked);
       window.removeEventListener('storage', handlePermissionsUpdated);
     };
   }, []);
@@ -167,23 +169,12 @@ function LicenseGate({
     );
   }
 
-  // Pop-up 1 of 2 (non-admin only): Mandatory blocking Trial / Beta Version Notice on first access
+  // Non-admin only: Mandatory blocking Trial / Test Version Notice after login (no EULA/NDA/Privacy popup)
   if (currentUser.role !== 'admin' && !hasAcceptedTrial) {
     return (
       <TrialDisclaimerModal
-        isFirstLoginFlow={true}
+        isFirstLoginFlow={false}
         onAccept={onAcceptTrial}
-        onDecline={onLogout}
-      />
-    );
-  }
-
-  // Pop-up 2 of 2 (non-admin only): Mandatory legal documentation (Disclaimer, NDA, EULA, Privacy Policy) on first access
-  if (currentUser.role !== 'admin' && !currentUser.hasAcceptedAgreements) {
-    return (
-      <FirstLoginAgreementModal
-        currentUser={currentUser}
-        onAccepted={(updated) => onSessionUpdated(updated)}
         onDecline={onLogout}
       />
     );

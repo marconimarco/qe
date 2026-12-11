@@ -8,7 +8,11 @@
 3. **Zero Plaintext Credentials in Firestore**: `/app_users/{userId}` stores only salted PBKDF2-HMAC-SHA512 (`600,000` iterations) `passwordHash` and `passwordSalt`; plaintext passwords are never persisted in Firestore.
 4. **PII Isolation**: `/app_users/{userId}` documents contain user email addresses and license secrets and therefore strictly forbid unauthenticated, anonymous, or cross-user reads (`resource.data.email == request.auth.token.email`, `resource.data.uid == request.auth.uid`, or admin access).
 5. **Append-Only Audit Logs**: `/access_logs/{logId}` entries require `uid == request.auth.uid` and `createdAt == request.time` on creation, and forbid updates.
-6. **Post-Quantum E2EE Relay Integrity**:
+6. **Zero-PII Static-Host Credential Lookup (`/auth_directory/{lookupHash}`)**:
+   - Stores only a SHA-256 keyed `lookupHash`, salted PBKDF2-HMAC-SHA512 `passwordHash`/`passwordSalt`, RBAC `role`/`status`, and icon/category/license entitlements—zero emails, names, usernames, or plaintext secrets.
+   - Strictly forbids `list` queries (`allow list: if false`) so usernames cannot be enumerated or scraped.
+   - All creates, updates, and deletes require `isAdmin()`, while single-document `get` requires a signed-in Firebase session (`request.auth != null`).
+7. **Post-Quantum E2EE Relay Integrity**:
    - Unauthenticated requests (`request.auth == null`) are strictly rejected on all PQC collections.
    - `/pqc_invites/{inviteCode}` forbids `list` queries so invite codes cannot be scraped.
    - `/pqc_rooms/{roomId}` and `/pqc_invites/{inviteCode}` enforce atomic co-creation via `existsAfter()`.
@@ -19,12 +23,12 @@
 1. **Unverified Email Spoofing**: Request claiming `email: 'mrcmrcn@gmail.com'` with `email_verified: false`. -> **DENY**
 2. **Shadow Field Injection on `app_users`**: Valid admin create payload with extra ghost field `isSuperAdmin: true`. -> **DENY** (`hasOnly` rejects).
 3. **Self-Role & License Escalation**: Non-admin user updating own `/app_users/{userId}` to change `role: 'admin'`, `allowedIcons`, or `appLicenseExpiresAt`. -> **DENY** (`affectedKeys().hasOnly(...)` restricts non-admin updates).
-4. **Cross-User PII Read / Scrape**: Standard user listing `/app_users` without matching `email` or `uid`. -> **DENY** (`allow list` evaluates `resource.data`).
+4. **Cross-User PII Read / Scrape**: Standard user listing `/app_users` without matching `email` or `uid`, or listing `/auth_directory`. -> **DENY** (`allow list` rejects).
 5. **1MB Poisoned Document ID**: Creating `/app_users/<2000-char-id>` or invalid chars (`../admin`). -> **DENY** (`isValidId()` regex + length guard).
 6. **Spoofed Audit Log Author**: Authenticated user creating `/access_logs/{id}` with `uid: 'victim-uid'`. -> **DENY** (`incoming().uid == request.auth.uid`).
-7. **Client Timestamp Forgery**: Creating `app_users`, `access_logs`, or `pqc_rooms` with backdated `createdAt`. -> **DENY** (`request.time` enforced).
-8. **Immutable Field Mutation**: Updating `createdAt` or `createdByUid` on `/app_users/{userId}`. -> **DENY**.
+7. **Client Timestamp Forgery**: Creating `app_users`, `auth_directory`, `access_logs`, or `pqc_rooms` with backdated `createdAt`/`updatedAt`. -> **DENY** (`request.time` enforced).
+8. **Immutable Field Mutation**: Updating `createdAt` or `createdByUid` on `/app_users/{userId}` or `userId` on `/auth_directory/{lookupHash}`. -> **DENY**.
 9. **Unbounded Array Exhaustion**: Creating `/app_users/{id}` with 25 items in `allowedIcons` or non-string element `[123]`. -> **DENY** (`size() <= 20` and `[0] is string`).
-10. **Invite Code Directory Scraping**: Attempting `list` query on `/pqc_invites`. -> **DENY** (`allow list: if false`).
+10. **Invite & Credential Directory Scraping**: Attempting `list` query on `/pqc_invites` or `/auth_directory`. -> **DENY** (`allow list: if false`).
 11. **Orphaned Message Injection**: Posting `/pqc_rooms/{roomId}/messages/{msgId}` using a `senderPeerId` not belonging to `request.auth.uid` in that room. -> **DENY** (`get()` verifies peer ownership).
 12. **Terminal Room Write**: Adding peer or message to a `/pqc_rooms/{roomId}` whose `status == 'closed'`. -> **DENY** (`status == 'active'` gate).

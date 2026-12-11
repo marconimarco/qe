@@ -20,6 +20,8 @@ import {
   EyeOff,
   Upload,
   Unlock,
+  ChevronDown,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { useTranslation } from '../../lib/TranslationContext';
 import { prepareClientEntropyContribution, EntropySourceType, EntropyReport } from '../../lib/pqc/qrng';
@@ -43,10 +45,12 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
 
   const [isGenerating, setIsGenerating] = useState(false);
   const [entropySource, setEntropySource] = useState<EntropySourceType>('hybrid_nist');
-  const [cryptoMode, setCryptoMode] = useState<PqcCryptoMode>('pqc_only');
+  const [cryptoMode, setCryptoMode] = useState<PqcCryptoMode>('hybrid_x25519_mlkem768');
   const [keyPassword, setKeyPassword] = useState('');
   const [showKeyPassword, setShowKeyPassword] = useState(false);
   const [protectBackupJson, setProtectBackupJson] = useState(true);
+  const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
+  const [isUnlockBackupOpen, setIsUnlockBackupOpen] = useState(false);
 
   const [keys, setKeys] = useState<{
     publicKey: string;
@@ -264,84 +268,6 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
         <p className="text-[9px] sm:text-xs text-gray-500 font-mono uppercase tracking-[0.15em] sm:tracking-[0.2em] max-w-lg mx-auto leading-relaxed">
           {t('keygen_desc')}
         </p>
-
-        {/* Real Cryptographic Entropy Source Selector */}
-        <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
-          <button
-            onClick={() => setEntropySource('hybrid_nist')}
-            className={`px-3 py-1.5 rounded-lg text-[9px] font-mono font-bold uppercase transition-all flex items-center gap-1.5 cursor-pointer ${
-              entropySource === 'hybrid_nist'
-                ? 'bg-quantum-primary/20 text-quantum-primary border border-quantum-primary/40 shadow-[0_0_15px_rgba(0,242,255,0.2)]'
-                : 'bg-white/5 text-gray-400 border border-white/10 hover:border-white/20'
-            }`}
-          >
-            <Zap className="w-3 h-3" />
-            {t('keygen_ent_hybrid')}
-          </button>
-          <button
-            onClick={() => setEntropySource('quantum_vacuum')}
-            className={`px-3 py-1.5 rounded-lg text-[9px] font-mono font-bold uppercase transition-all flex items-center gap-1.5 cursor-pointer ${
-              entropySource === 'quantum_vacuum'
-                ? 'bg-quantum-primary/20 text-quantum-primary border border-quantum-primary/40 shadow-[0_0_15px_rgba(0,242,255,0.2)]'
-                : 'bg-white/5 text-gray-400 border border-white/10 hover:border-white/20'
-            }`}
-          >
-            <Activity className="w-3 h-3" />
-            {t('keygen_ent_vac')}
-          </button>
-          <button
-            onClick={() => setEntropySource('hardware_trng')}
-            className={`px-3 py-1.5 rounded-lg text-[9px] font-mono font-bold uppercase transition-all flex items-center gap-1.5 cursor-pointer ${
-              entropySource === 'hardware_trng'
-                ? 'bg-quantum-primary/20 text-quantum-primary border border-quantum-primary/40 shadow-[0_0_15px_rgba(0,242,255,0.2)]'
-                : 'bg-white/5 text-gray-400 border border-white/10 hover:border-white/20'
-            }`}
-          >
-            <Cpu className="w-3 h-3" />
-            Hardware CSPRNG (SP 800-90B)
-          </button>
-        </div>
-
-        {/* Cryptographic Mode Selector: Solo Post-Quantum vs Hybrid X25519 + ML-KEM-768 */}
-        <div className="pt-3 flex flex-col items-center gap-2">
-          <div
-            role="group"
-            aria-label="Modalità Crittografica Key-Gen"
-            className="inline-flex flex-wrap items-center justify-center gap-1.5 p-1 bg-black/70 border border-white/15 rounded-xl"
-          >
-            <button
-              id="keygen-mode-pqc-only"
-              type="button"
-              onClick={() => setCryptoMode('pqc_only')}
-              className={`px-3.5 py-2 rounded-lg text-[10px] font-mono font-bold uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer ${
-                cryptoMode === 'pqc_only'
-                  ? 'bg-quantum-primary text-black shadow-[0_0_14px_rgba(0,242,255,0.3)]'
-                  : 'text-gray-400 hover:text-white'
-              }`}
-            >
-              <Layers className="w-3.5 h-3.5" />
-              Solo Post-Quantum (ML-KEM-768)
-            </button>
-            <button
-              id="keygen-mode-hybrid"
-              type="button"
-              onClick={() => setCryptoMode('hybrid_x25519_mlkem768')}
-              className={`px-3.5 py-2 rounded-lg text-[10px] font-mono font-bold uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer ${
-                cryptoMode === 'hybrid_x25519_mlkem768'
-                  ? 'bg-emerald-400 text-black shadow-[0_0_14px_rgba(52,211,153,0.35)]'
-                  : 'text-gray-400 hover:text-white'
-              }`}
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              Modalità Ibrida (X25519 + ML-KEM-768)
-            </button>
-          </div>
-          <p className="text-[10px] text-gray-400 font-sans">
-            {cryptoMode === 'hybrid_x25519_mlkem768'
-              ? 'Doppia protezione (Classica ECDH X25519 + Post-Quantum ML-KEM-768) raccomandata da ENISA, BSI e ANSSI.'
-              : 'Puro standard post-quantistico NIST FIPS 203 ML-KEM-768 (sicurezza a reticolo MLWE).'}
-          </p>
-        </div>
       </div>
 
       {/* Password Key Derivation Box */}
@@ -567,94 +493,264 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
         )}
       </AnimatePresence>
 
-      {/* Protected JSON Key Unlocker */}
-      <div className="quantum-card bg-black/50 border border-white/10 p-5 rounded-2xl space-y-4">
-        <div className="flex items-center justify-between flex-wrap gap-2">
-          <h4 className="text-xs font-mono font-bold text-cyan-300 uppercase tracking-wider flex items-center gap-2">
-            <Unlock className="w-4 h-4" />
-            {kdfUi.keygenUnlockTestTitle}
-          </h4>
-          {loadedBackupName && (
-            <span className="text-[10px] font-mono text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-0.5 rounded">
-              {loadedBackupName} {loadedBackup?.scheme ? `(${loadedBackup.scheme})` : ''}
-            </span>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
-          <div className="sm:col-span-4">
-            <input
-              ref={jsonFileInputRef}
-              type="file"
-              accept=".json"
-              onChange={handleLoadBackupJson}
-              className="hidden"
+      {/* Collapsible Accordions: Opzioni Avanzate + Hai già un backup JSON? */}
+      <div className="space-y-3 mx-4 sm:mx-0">
+        {/* Tendina 1: Opzioni Avanzate (Sorgenti QRNG + Modalità Crittografica) */}
+        <div className="bg-black/45 border border-white/10 rounded-2xl overflow-hidden">
+          <button
+            id="keygen-advanced-toggle"
+            type="button"
+            aria-expanded={isAdvancedOpen}
+            onClick={() => setIsAdvancedOpen((prev) => !prev)}
+            className="w-full px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-white/[0.03] transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <SlidersHorizontal className="w-4 h-4 text-quantum-primary shrink-0" />
+              <span className="text-xs font-mono font-bold text-white uppercase tracking-wider">
+                Opzioni Avanzate
+              </span>
+              <span className="hidden sm:inline-flex items-center text-[10px] font-mono text-gray-400 bg-white/5 border border-white/10 px-2 py-0.5 rounded truncate">
+                {entropySource === 'hybrid_nist'
+                  ? t('keygen_ent_hybrid')
+                  : entropySource === 'quantum_vacuum'
+                  ? t('keygen_ent_vac')
+                  : 'Hardware CSPRNG'}{' '}
+                · {cryptoMode === 'hybrid_x25519_mlkem768' ? 'Modalità Ibrida' : 'Solo ML-KEM-768'}
+              </span>
+            </div>
+            <ChevronDown
+              className={`w-4 h-4 text-gray-400 shrink-0 transition-transform duration-200 ${
+                isAdvancedOpen ? 'rotate-180 text-quantum-primary' : ''
+              }`}
             />
-            <button
-              type="button"
-              onClick={() => jsonFileInputRef.current?.click()}
-              className="w-full py-2.5 px-3 bg-white/5 hover:bg-white/10 border border-white/15 rounded-xl text-xs font-mono text-gray-200 flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <Upload className="w-3.5 h-3.5 text-quantum-primary" />
-              <span>{kdfUi.keygenUnlockUploadLabel}</span>
-            </button>
-          </div>
+          </button>
 
-          <div className="sm:col-span-5 relative flex items-center">
-            <input
-              type={showUnlockPassword ? 'text' : 'password'}
-              value={unlockPassword}
-              onChange={(e) => setUnlockPassword(e.target.value)}
-              placeholder={kdfUi.keygenUnlockPasswordPlaceholder}
-              className="w-full bg-black/60 border border-white/15 rounded-xl pl-3.5 pr-16 py-2.5 text-xs text-white font-mono placeholder:text-gray-600 outline-none"
-            />
-            <button
-              type="button"
-              onClick={() => setShowUnlockPassword((v) => !v)}
-              className="absolute right-2.5 text-[10px] font-mono text-gray-400 hover:text-white cursor-pointer"
-            >
-              {showUnlockPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-            </button>
-          </div>
-
-          <div className="sm:col-span-3">
-            <button
-              type="button"
-              disabled={!loadedBackup || !unlockPassword || isUnlockingJson}
-              onClick={handleUnlockBackup}
-              className="w-full py-2.5 px-4 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-black font-black uppercase text-[11px] rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              {isUnlockingJson ? <RefreshCcw className="w-3.5 h-3.5 animate-spin" /> : <Unlock className="w-3.5 h-3.5" />}
-              <span>{kdfUi.keygenUnlockBtn}</span>
-            </button>
-          </div>
-        </div>
-
-        {unlockError && (
-          <div className="p-2.5 bg-red-500/10 border border-red-500/30 rounded-xl text-xs font-mono text-red-300 flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span>{unlockError}</span>
-          </div>
-        )}
-
-        {unlockedPrivateKey && (
-          <div className="p-3 bg-emerald-950/30 border border-emerald-500/30 rounded-xl space-y-2">
-            <div className="flex items-center justify-between text-[11px] font-mono text-emerald-300">
-              <span>{kdfUi.keygenUnlockSuccess}</span>
-              <button
-                type="button"
-                onClick={() => copyToClipboard(unlockedPrivateKey, 'unlocked')}
-                className="flex items-center gap-1 text-emerald-200 hover:underline cursor-pointer"
+          <AnimatePresence initial={false}>
+            {isAdvancedOpen && (
+              <motion.div
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                className="overflow-hidden border-t border-white/10"
               >
-                {copiedType === 'unlocked' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{t('keygen_copy')}</span>
-              </button>
+                <div className="p-5 space-y-5 bg-black/30">
+                  {/* Real Cryptographic Entropy Source Selector */}
+                  <div className="space-y-2">
+                    <p className="text-[10px] font-mono font-bold text-gray-400 uppercase tracking-wider">
+                      Sorgente Entropia QRNG
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEntropySource('hybrid_nist')}
+                        className={`px-3 py-1.5 rounded-lg text-[9px] font-mono font-bold uppercase transition-all flex items-center gap-1.5 cursor-pointer ${
+                          entropySource === 'hybrid_nist'
+                            ? 'bg-quantum-primary/20 text-quantum-primary border border-quantum-primary/40 shadow-[0_0_15px_rgba(0,242,255,0.2)]'
+                            : 'bg-white/5 text-gray-400 border border-white/10 hover:border-white/20'
+                        }`}
+                      >
+                        <Zap className="w-3 h-3" />
+                        {t('keygen_ent_hybrid')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEntropySource('quantum_vacuum')}
+                        className={`px-3 py-1.5 rounded-lg text-[9px] font-mono font-bold uppercase transition-all flex items-center gap-1.5 cursor-pointer ${
+                          entropySource === 'quantum_vacuum'
+                            ? 'bg-quantum-primary/20 text-quantum-primary border border-quantum-primary/40 shadow-[0_0_15px_rgba(0,242,255,0.2)]'
+                            : 'bg-white/5 text-gray-400 border border-white/10 hover:border-white/20'
+                        }`}
+                      >
+                        <Activity className="w-3 h-3" />
+                        {t('keygen_ent_vac')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEntropySource('hardware_trng')}
+                        className={`px-3 py-1.5 rounded-lg text-[9px] font-mono font-bold uppercase transition-all flex items-center gap-1.5 cursor-pointer ${
+                          entropySource === 'hardware_trng'
+                            ? 'bg-quantum-primary/20 text-quantum-primary border border-quantum-primary/40 shadow-[0_0_15px_rgba(0,242,255,0.2)]'
+                            : 'bg-white/5 text-gray-400 border border-white/10 hover:border-white/20'
+                        }`}
+                      >
+                        <Cpu className="w-3 h-3" />
+                        Hardware CSPRNG (SP 800-90B)
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Cryptographic Mode Selector: Hybrid X25519 + ML-KEM-768 vs Solo Post-Quantum */}
+                  <div className="space-y-2 pt-2 border-t border-white/5">
+                    <p className="text-[10px] font-mono font-bold text-gray-400 uppercase tracking-wider">
+                      Modalità Crittografica Key-Gen
+                    </p>
+                    <div
+                      role="group"
+                      aria-label="Modalità Crittografica Key-Gen"
+                      className="inline-flex flex-wrap items-center gap-1.5 p-1 bg-black/70 border border-white/15 rounded-xl"
+                    >
+                      <button
+                        id="keygen-mode-hybrid"
+                        type="button"
+                        onClick={() => setCryptoMode('hybrid_x25519_mlkem768')}
+                        className={`px-3.5 py-2 rounded-lg text-[10px] font-mono font-bold uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer ${
+                          cryptoMode === 'hybrid_x25519_mlkem768'
+                            ? 'bg-emerald-400 text-black shadow-[0_0_14px_rgba(52,211,153,0.35)]'
+                            : 'text-gray-400 hover:text-white'
+                        }`}
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        Modalità Ibrida (X25519 + ML-KEM-768)
+                      </button>
+                      <button
+                        id="keygen-mode-pqc-only"
+                        type="button"
+                        onClick={() => setCryptoMode('pqc_only')}
+                        className={`px-3.5 py-2 rounded-lg text-[10px] font-mono font-bold uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer ${
+                          cryptoMode === 'pqc_only'
+                            ? 'bg-quantum-primary text-black shadow-[0_0_14px_rgba(0,242,255,0.3)]'
+                            : 'text-gray-400 hover:text-white'
+                        }`}
+                      >
+                        <Layers className="w-3.5 h-3.5" />
+                        Solo Post-Quantum (ML-KEM-768)
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-gray-400 font-sans">
+                      {cryptoMode === 'hybrid_x25519_mlkem768'
+                        ? 'Doppia protezione (Classica ECDH X25519 + Post-Quantum ML-KEM-768) raccomandata da ENISA, BSI e ANSSI.'
+                        : 'Puro standard post-quantistico NIST FIPS 203 ML-KEM-768 (sicurezza a reticolo MLWE).'}
+                    </p>
+                  </div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+
+        {/* Tendina 2: Hai già un backup JSON? (Verifica / Sblocca JSON) */}
+        <div className="bg-black/45 border border-white/10 rounded-2xl overflow-hidden">
+          <button
+            id="keygen-unlock-backup-toggle"
+            type="button"
+            aria-expanded={isUnlockBackupOpen}
+            onClick={() => setIsUnlockBackupOpen((prev) => !prev)}
+            className="w-full px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-white/[0.03] transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Unlock className="w-4 h-4 text-cyan-300 shrink-0" />
+              <span className="text-xs font-mono font-bold text-cyan-300 uppercase tracking-wider">
+                Hai già un backup JSON?
+              </span>
+              {loadedBackupName && (
+                <span className="text-[10px] font-mono text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded truncate">
+                  {loadedBackupName} {loadedBackup?.scheme ? `(${loadedBackup.scheme})` : ''}
+                </span>
+              )}
             </div>
-            <div className="text-[10px] font-mono text-emerald-100/80 break-all max-h-20 overflow-y-auto">
-              {unlockedPrivateKey}
-            </div>
-          </div>
-        )}
+            <ChevronDown
+              className={`w-4 h-4 text-gray-400 shrink-0 transition-transform duration-200 ${
+                isUnlockBackupOpen ? 'rotate-180 text-cyan-300' : ''
+              }`}
+            />
+          </button>
+
+          <AnimatePresence initial={false}>
+            {isUnlockBackupOpen && (
+              <motion.div
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                className="overflow-hidden border-t border-white/10"
+              >
+                <div className="p-5 space-y-4 bg-black/30">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <h4 className="text-[11px] font-mono font-bold text-gray-300 uppercase tracking-wider flex items-center gap-2">
+                      {kdfUi.keygenUnlockTestTitle}
+                    </h4>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+                    <div className="sm:col-span-4">
+                      <input
+                        ref={jsonFileInputRef}
+                        type="file"
+                        accept=".json"
+                        onChange={handleLoadBackupJson}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => jsonFileInputRef.current?.click()}
+                        className="w-full py-2.5 px-3 bg-white/5 hover:bg-white/10 border border-white/15 rounded-xl text-xs font-mono text-gray-200 flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        <Upload className="w-3.5 h-3.5 text-quantum-primary" />
+                        <span>{kdfUi.keygenUnlockUploadLabel}</span>
+                      </button>
+                    </div>
+
+                    <div className="sm:col-span-5 relative flex items-center">
+                      <input
+                        type={showUnlockPassword ? 'text' : 'password'}
+                        value={unlockPassword}
+                        onChange={(e) => setUnlockPassword(e.target.value)}
+                        placeholder={kdfUi.keygenUnlockPasswordPlaceholder}
+                        className="w-full bg-black/60 border border-white/15 rounded-xl pl-3.5 pr-16 py-2.5 text-xs text-white font-mono placeholder:text-gray-600 outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowUnlockPassword((v) => !v)}
+                        className="absolute right-2.5 text-[10px] font-mono text-gray-400 hover:text-white cursor-pointer"
+                      >
+                        {showUnlockPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+
+                    <div className="sm:col-span-3">
+                      <button
+                        type="button"
+                        disabled={!loadedBackup || !unlockPassword || isUnlockingJson}
+                        onClick={handleUnlockBackup}
+                        className="w-full py-2.5 px-4 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-black font-black uppercase text-[11px] rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        {isUnlockingJson ? <RefreshCcw className="w-3.5 h-3.5 animate-spin" /> : <Unlock className="w-3.5 h-3.5" />}
+                        <span>{kdfUi.keygenUnlockBtn}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {unlockError && (
+                    <div className="p-2.5 bg-red-500/10 border border-red-500/30 rounded-xl text-xs font-mono text-red-300 flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0" />
+                      <span>{unlockError}</span>
+                    </div>
+                  )}
+
+                  {unlockedPrivateKey && (
+                    <div className="p-3 bg-emerald-950/30 border border-emerald-500/30 rounded-xl space-y-2">
+                      <div className="flex items-center justify-between text-[11px] font-mono text-emerald-300">
+                        <span>{kdfUi.keygenUnlockSuccess}</span>
+                        <button
+                          type="button"
+                          onClick={() => copyToClipboard(unlockedPrivateKey, 'unlocked')}
+                          className="flex items-center gap-1 text-emerald-200 hover:underline cursor-pointer"
+                        >
+                          {copiedType === 'unlocked' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                          <span>{t('keygen_copy')}</span>
+                        </button>
+                      </div>
+                      <div className="text-[10px] font-mono text-emerald-100/80 break-all max-h-20 overflow-y-auto">
+                        {unlockedPrivateKey}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4">

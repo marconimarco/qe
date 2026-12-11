@@ -1,11 +1,15 @@
 import { auth } from '../firebase';
 import {
+  authenticateUserViaCloudDirectory,
+  checkCloudDirectoryInitialized,
   ensureAnonymousFirebaseSession,
   firebaseSignOut,
   hashPasswordWithSalt,
   isFirebaseAdminActive,
   signInWithGoogleAndResolveUser,
   subscribeFirestoreDirectory,
+  subscribeSingleAuthDirectoryEntry,
+  syncAllLocalUsersToCloud,
   syncCreateAccessLog,
   syncCreateOrUpdateAppUser,
   syncDeleteAccessLogs,
@@ -13,6 +17,7 @@ import {
   syncSelfAgreementsToFirestore,
   verifyPasswordAgainstHash,
 } from './firebaseSync';
+export { checkCloudDirectoryInitialized };
 import {
   AppLockScope,
   clearLocalUnlockForUser,
@@ -147,6 +152,7 @@ export interface AuthUser {
   passwordHash?: string;
   passwordSalt?: string;
   hasCloudPassword?: boolean;
+  syncedFromCloud?: boolean;
   uid?: string;
   name: string;
   email: string;
@@ -424,6 +430,36 @@ export async function registerInitialAdmin(params: {
   };
 }
 
+function upsertCloudUserIntoLocal(cloudUser: AuthUser): AuthUser {
+  const users = getStoredUsers();
+  const norm = cloudUser.username.trim().toLowerCase();
+  const idx = users.findIndex(
+    (u) => u.id === cloudUser.id || u.username.trim().toLowerCase() === norm
+  );
+  let merged: AuthUser;
+  if (idx !== -1) {
+    const prev = users[idx];
+    merged = {
+      ...prev,
+      ...cloudUser,
+      name: prev.name && prev.name !== prev.username ? prev.name : cloudUser.name,
+      email:
+        prev.email && !prev.email.endsWith('@sparkquantum.internal')
+          ? prev.email
+          : cloudUser.email,
+      appLicenseSecret: prev.appLicenseSecret || cloudUser.appLicenseSecret,
+      password: '',
+      syncedFromCloud: true,
+    };
+    users[idx] = merged;
+  } else {
+    merged = { ...cloudUser, password: '', syncedFromCloud: true };
+    users.push(merged);
+  }
+  saveStoredUsers(users);
+  return merged;
+}
+
 export async function loginUserAsync(
   usernameInput: string,
   passwordInput: string
@@ -433,8 +469,83 @@ export async function loginUserAsync(
     await Promise.allSettled(Array.from(pendingHashJobs.values()));
   }
 
+  // 1. Check Cloud Directory (/auth_directory/{lookupHash}) first for cross-host sync (AI Studio, GitHub Pages, Vercel)
+  let cloudResult: Awaited<ReturnType<typeof authenticateUserViaCloudDirectory>> | null = null;
+  try {
+    cloudResult = await authenticateUserViaCloudDirectory(usernameInput, passwordInput);
+  } catch (err) {
+    console.warn('Cloud directory lookup fallback to local:', err);
+  }
+
+  if (cloudResult?.status === 'authenticated' && cloudResult.user) {
+    const syncedUser = upsertCloudUserIntoLocal(cloudResult.user);
+    const now = new Date().toISOString();
+    syncedUser.lastLogin = now;
+    setCurrentSession(syncedUser);
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('quantum_user_permissions_updated', {
+          detail: { username: syncedUser.username },
+        })
+      );
+    }
+
+    logUserAccess({
+      userId: syncedUser.id,
+      username: syncedUser.username,
+      userRole: syncedUser.role,
+      type: 'login',
+      actionName: 'Accesso al Portale (Cloud Sync + PBKDF2-SHA512)',
+      viewDetail: `Accesso sincronizzato da Cloud Firestore. Permessi attivi: ${
+        syncedUser.role === 'admin'
+          ? 'Amministratore Totale'
+          : `${syncedUser.allowedIcons?.length ?? ALL_APP_ICON_IDS.length} Icone e ${
+              syncedUser.allowedAgentAiCategories?.length ?? ALL_AGENT_AI_CATEGORY_IDS.length
+            } Categorie AI`
+      }`,
+      targetId: 'auth_login_cloud',
+      allowedIconsSnapshot: syncedUser.allowedIcons ?? (syncedUser.role === 'admin' ? ALL_APP_ICON_IDS : []),
+      allowedCategoriesSnapshot: syncedUser.allowedAgentAiCategories ?? ALL_AGENT_AI_CATEGORY_IDS,
+    });
+
+    return {
+      success: true,
+      user: getCurrentSession() ?? undefined,
+    };
+  }
+
+  if (cloudResult?.status === 'invalid_password') {
+    return {
+      success: false,
+      message: `Password errata per l'utente "${usernameInput.trim()}". Riprova prestando attenzione a maiuscole e minuscole.`,
+    };
+  }
+
+  if (cloudResult?.status === 'suspended') {
+    const localUsers = getStoredUsers();
+    const sIdx = localUsers.findIndex(
+      (u) => u.username.trim().toLowerCase() === normalizedUsername
+    );
+    if (sIdx !== -1) {
+      localUsers[sIdx].status = 'suspended';
+      saveStoredUsers(localUsers);
+    }
+    return { success: false, message: "Questo account è stato sospeso dall'amministratore." };
+  }
+
+  // 2. Local fallback (offline PWA or local-only admin before Cloud connection)
   const users = getStoredUsers();
   if (users.length === 0) {
+    if (cloudResult?.status === 'auth_disabled' && cloudResult.errorMessage) {
+      return { success: false, message: cloudResult.errorMessage };
+    }
+    if (cloudResult?.status === 'not_found' && cloudResult.directoryInitialized) {
+      return {
+        success: false,
+        message: `Username "${usernameInput.trim()}" non trovato nel database Cloud.`,
+      };
+    }
     return {
       success: false,
       message: 'Nessun account registrato: completa la configurazione iniziale amministratore.',
@@ -455,8 +566,17 @@ export async function loginUserAsync(
   }
 
   const user = users[userIndex];
-  let verified = false;
+  if (cloudResult?.status === 'not_found' && cloudResult.directoryInitialized && user.syncedFromCloud) {
+    // Account was deleted from Cloud Firestore
+    const pruned = users.filter((_, i) => i !== userIndex);
+    saveStoredUsers(pruned);
+    return {
+      success: false,
+      message: `L'account "${usernameInput.trim()}" non è più attivo nel Cloud.`,
+    };
+  }
 
+  let verified = false;
   if (user.passwordHash && user.passwordSalt) {
     verified =
       (await verifyPasswordAgainstHash(passwordInput, user.passwordHash, user.passwordSalt)) ||
@@ -569,6 +689,78 @@ export async function loginWithGoogle(): Promise<{
   }
 
   return { success: true, user: res.session };
+}
+
+export async function connectAdminCloudSync(): Promise<{
+  success: boolean;
+  message: string;
+  syncedCount?: number;
+  session?: CurrentUserSession;
+}> {
+  const preUsers = getStoredUsers();
+  const googleRes = await loginWithGoogle();
+  if (!googleRes.success) {
+    return {
+      success: false,
+      message: googleRes.message || 'Accesso Google Admin non completato.',
+    };
+  }
+
+  if (!isFirebaseAdminActive()) {
+    return {
+      success: false,
+      message: 'Solo l\'account Google amministratore autorizzato può attivare la sincronizzazione Cloud.',
+    };
+  }
+
+  try {
+    const mergedMap = new Map<string, AuthUser>();
+    for (const u of [...preUsers, ...getStoredUsers()]) {
+      if (u.username && u.username.trim().length >= 2) {
+        mergedMap.set(u.id, u);
+      }
+    }
+    const mergedList = Array.from(mergedMap.values());
+    saveStoredUsers(mergedList);
+    const { syncedCount } = await syncAllLocalUsersToCloud(mergedList);
+    return {
+      success: true,
+      syncedCount,
+      session: googleRes.user,
+      message: `Cloud Firestore connesso! ${syncedCount} utenti sincronizzati e disponibili su AI Studio, GitHub Pages e Vercel.`,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      message: err?.message || 'Errore durante la sincronizzazione iniziale degli utenti su Firestore.',
+    };
+  }
+}
+
+export async function forceSyncLocalUsersToCloud(): Promise<{
+  success: boolean;
+  message: string;
+  syncedCount?: number;
+}> {
+  if (!isFirebaseAdminActive()) {
+    return {
+      success: false,
+      message: 'Connetti prima l\'account Admin Google per sincronizzare su Cloud Firestore.',
+    };
+  }
+  try {
+    const { syncedCount } = await syncAllLocalUsersToCloud(getStoredUsers());
+    return {
+      success: true,
+      syncedCount,
+      message: `Sincronizzati ${syncedCount} utenti nel Cloud (attivi su AI Studio, GitHub Pages e Vercel).`,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      message: err?.message || 'Errore durante la sincronizzazione su Cloud Firestore.',
+    };
+  }
 }
 
 export function logoutUser(): void {
@@ -763,6 +955,64 @@ export function createNewUser(
   return { success: true, message: `Utente ${username} creato con successo.`, user: newUser };
 }
 
+export async function createNewUserAsync(
+  currentUserRole: UserRole,
+  data: {
+    username: string;
+    password: string;
+    name: string;
+    email: string;
+    role: UserRole;
+    status: UserStatus;
+    allowedIcons?: string[];
+    allowedAgentAiCategories?: string[];
+    appLicenseDays?: number;
+    appLockScope?: AppLockScope;
+    allowLocalApp?: boolean;
+  }
+): Promise<{ success: boolean; message: string; user?: AuthUser; syncedToCloud?: boolean }> {
+  const res = createNewUser(currentUserRole, data);
+  if (!res.success || !res.user) {
+    return res;
+  }
+
+  const job = pendingHashJobs.get(res.user.id);
+  if (job) {
+    await Promise.allSettled([job]);
+  }
+
+  const latestUser =
+    getStoredUsers().find((u) => u.id === res.user!.id) || res.user;
+
+  if (isFirebaseAdminActive()) {
+    try {
+      const synced = await syncCreateOrUpdateAppUser(latestUser);
+      return {
+        success: true,
+        syncedToCloud: synced,
+        user: latestUser,
+        message: synced
+          ? `Utente "${latestUser.username}" salvato e sincronizzato su Cloud Firestore (AI Studio, GitHub Pages e Vercel).`
+          : res.message,
+      };
+    } catch (err: any) {
+      return {
+        success: true,
+        syncedToCloud: false,
+        user: latestUser,
+        message: `Utente "${latestUser.username}" salvato in locale, ma la sincronizzazione Cloud ha riportato: ${err?.message || 'errore Firestore'}.`,
+      };
+    }
+  }
+
+  return {
+    success: true,
+    syncedToCloud: false,
+    user: latestUser,
+    message: `Utente "${latestUser.username}" salvato solo in locale: clicca "Connetti Cloud Admin (Google)" per propagarlo su GitHub Pages e Vercel.`,
+  };
+}
+
 export function updateExistingUser(
   currentUserRole: UserRole,
   userId: string,
@@ -866,7 +1116,7 @@ export function updateExistingUser(
           latest[idx].passwordSalt = passwordSalt;
           latest[idx].hasCloudPassword = true;
           saveStoredUsers(latest);
-          void syncCreateOrUpdateAppUser(latest[idx]).catch((err) =>
+          void syncCreateOrUpdateAppUser(latest[idx], undefined, prev.username).catch((err) =>
             console.error('Firestore updateExistingUser sync failed:', err)
           );
         }
@@ -876,7 +1126,7 @@ export function updateExistingUser(
       });
     pendingHashJobs.set(userId, updatePwJob);
   } else {
-    void syncCreateOrUpdateAppUser(users[index]).catch((err) =>
+    void syncCreateOrUpdateAppUser(users[index], undefined, prev.username).catch((err) =>
       console.error('Firestore updateExistingUser sync failed:', err)
     );
   }
@@ -892,6 +1142,43 @@ export function updateExistingUser(
   }
 
   return { success: true, message: 'Utente aggiornato con successo.' };
+}
+
+export async function updateExistingUserAsync(
+  currentUserRole: UserRole,
+  userId: string,
+  updates: Partial<Omit<AuthUser, 'id' | 'createdAt'>>,
+  previousUsername?: string
+): Promise<{ success: boolean; message: string; syncedToCloud?: boolean }> {
+  const res = updateExistingUser(currentUserRole, userId, updates);
+  if (!res.success) return res;
+
+  const job = pendingHashJobs.get(userId);
+  if (job) {
+    await Promise.allSettled([job]);
+  }
+
+  const latestUser = getStoredUsers().find((u) => u.id === userId);
+  if (latestUser && isFirebaseAdminActive()) {
+    try {
+      const synced = await syncCreateOrUpdateAppUser(latestUser, undefined, previousUsername);
+      return {
+        success: true,
+        syncedToCloud: synced,
+        message: synced
+          ? `Utente "${latestUser.username}" aggiornato e sincronizzato su Cloud Firestore.`
+          : res.message,
+      };
+    } catch (err: any) {
+      return {
+        success: true,
+        syncedToCloud: false,
+        message: `Modifica salvata in locale, ma errore sync Cloud: ${err?.message || 'errore Firestore'}.`,
+      };
+    }
+  }
+
+  return { ...res, syncedToCloud: false };
 }
 
 export function isIconAllowedForUser(user: CurrentUserSession | AuthUser | null, iconId: string): boolean {
@@ -1268,7 +1555,7 @@ export function deleteExistingUser(
 
   const updated = users.filter(u => u.id !== userIdToDelete);
   saveStoredUsers(updated);
-  void syncDeleteAppUser(userIdToDelete).catch((err) =>
+  void syncDeleteAppUser(userIdToDelete, targetUser.username).catch((err) =>
     console.error('Firestore delete user sync failed:', err)
   );
 
@@ -1334,7 +1621,7 @@ export function reconcileAndSanitizeStorage(): void {
     if (logs.length !== prevLogLen) logsChanged = true;
 
     const prevUsersLen = users.length;
-    users = users.filter((u) => u.id !== 'usr_demo_003' && u.username?.trim().toLowerCase() !== 'demo');
+    users = users.filter((u) => u.id !== 'usr_demo_003');
     if (users.length !== prevUsersLen) usersChanged = true;
 
     const legacyUsersToHash: Array<{ id: string; plain: string }> = [];
@@ -1506,11 +1793,76 @@ export function exportUserAccessLogsAsCsv(userId?: string): string {
 const FIRESTORE_MIGRATED_KEY = 'spark_firestore_users_migrated_v1';
 
 export function initFirebaseAuthSync(): () => void {
-  return subscribeFirestoreDirectory({
+  let unsubSingleUser: (() => void) | null = null;
+  let subscribedUsername = '';
+
+  const attachSingleUserWatcher = () => {
+    const session = getCurrentSession();
+    if (!session || isFirebaseAdminActive()) {
+      if (unsubSingleUser) {
+        unsubSingleUser();
+        unsubSingleUser = null;
+        subscribedUsername = '';
+      }
+      return;
+    }
+    const norm = session.username.trim().toLowerCase();
+    if (norm === subscribedUsername && unsubSingleUser) return;
+    if (unsubSingleUser) {
+      unsubSingleUser();
+      unsubSingleUser = null;
+    }
+    subscribedUsername = norm;
+    void subscribeSingleAuthDirectoryEntry(session.username, (entry) => {
+      const current = getCurrentSession();
+      if (!current || current.username.trim().toLowerCase() !== norm) return;
+
+      if (!entry) {
+        // Removed from Cloud directory
+        if (current.role !== 'admin') {
+          const pruned = getStoredUsers().filter(
+            (u) => u.id !== current.id && u.username.trim().toLowerCase() !== norm
+          );
+          saveStoredUsers(pruned);
+          localStorage.removeItem(SESSION_STORAGE_KEY);
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('quantum_session_revoked'));
+          }
+        }
+        return;
+      }
+
+      if (entry.status === 'suspended') {
+        upsertCloudUserIntoLocal(entry);
+        localStorage.removeItem(SESSION_STORAGE_KEY);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('quantum_session_revoked'));
+        }
+        return;
+      }
+
+      const synced = upsertCloudUserIntoLocal(entry);
+      setCurrentSession(synced);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('quantum_user_permissions_updated', {
+            detail: { username: synced.username },
+          })
+        );
+      }
+    })
+      .then((unsub) => {
+        unsubSingleUser = unsub;
+      })
+      .catch(() => {});
+  };
+
+  const unsubDir = subscribeFirestoreDirectory({
     onAuthChange: (fbUser) => {
       if (!fbUser && getCurrentSession()) {
         void ensureAnonymousFirebaseSession();
       }
+      attachSingleUserWatcher();
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('quantum_user_permissions_updated'));
       }
@@ -1539,6 +1891,7 @@ export function initFirebaseAuthSync(): () => void {
               passwordHash: cu.passwordHash || existingLocal?.passwordHash || '',
               passwordSalt: cu.passwordSalt || existingLocal?.passwordSalt || '',
               password: '',
+              syncedFromCloud: true,
             };
           });
           if (!alreadyMigrated) {
@@ -1551,7 +1904,6 @@ export function initFirebaseAuthSync(): () => void {
           saveStoredUsers(merged);
         }
       } else if (cloudUsers.length > 0) {
-        // Standard user: update only their matching record in local storage
         for (const cu of cloudUsers) {
           const idx = localUsers.findIndex(
             (u) =>
@@ -1563,15 +1915,15 @@ export function initFirebaseAuthSync(): () => void {
               ...localUsers[idx],
               ...cu,
               password: localUsers[idx].password || '',
+              syncedFromCloud: true,
             };
           } else {
-            localUsers.push(cu);
+            localUsers.push({ ...cu, syncedFromCloud: true });
           }
         }
         saveStoredUsers(localUsers);
       }
 
-      // Refresh active session immediately
       getCurrentSession();
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('quantum_user_permissions_updated'));
@@ -1592,6 +1944,22 @@ export function initFirebaseAuthSync(): () => void {
       }
     },
   });
+
+  attachSingleUserWatcher();
+  const handleLocalSessionChange = () => {
+    attachSingleUserWatcher();
+  };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('quantum_user_permissions_updated', handleLocalSessionChange);
+  }
+
+  return () => {
+    if (unsubSingleUser) unsubSingleUser();
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('quantum_user_permissions_updated', handleLocalSessionChange);
+    }
+    unsubDir();
+  };
 }
 
 export function isCloudFirestoreSessionActive(): boolean {

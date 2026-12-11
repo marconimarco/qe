@@ -207,6 +207,107 @@ export function isFirebaseAdminActive(): boolean {
   return (user.email || '').toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
 }
 
+export async function computeUsernameLookupHash(username: string): Promise<string> {
+  const normalized = (username || '').trim().toLowerCase();
+  const data = new TextEncoder().encode(`spark-auth-lookup-v1:${normalized}`);
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', data);
+  return kdfBytesToHex(new Uint8Array(digest));
+}
+
+export async function ensureAuthMetaInitialized(): Promise<void> {
+  if (!isFirebaseAdminActive()) return;
+  try {
+    await setDoc(doc(db, 'auth_meta', 'directory_status'), {
+      initialized: true,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'auth_meta/directory_status');
+  }
+}
+
+export async function syncAuthDirectoryEntryForUser(
+  user: AuthUser,
+  passwordHash: string,
+  passwordSalt: string,
+  previousUsername?: string
+): Promise<void> {
+  if (!isFirebaseAdminActive()) return;
+
+  if (
+    previousUsername &&
+    previousUsername.trim().toLowerCase() !== user.username.trim().toLowerCase()
+  ) {
+    try {
+      const oldHash = await computeUsernameLookupHash(previousUsername);
+      await deleteDoc(doc(db, 'auth_directory', oldHash));
+    } catch {
+      // ignore if absent
+    }
+  }
+
+  if (
+    !passwordHash ||
+    !passwordSalt ||
+    !passwordHash.startsWith(`${PBKDF2_HASH_PREFIX}$`)
+  ) {
+    return;
+  }
+
+  const lookupHash = await computeUsernameLookupHash(user.username);
+  const userId = sanitizeFirestoreId(user.id, 'usr');
+  const dirRef = doc(db, 'auth_directory', lookupHash);
+  const path = `auth_directory/${lookupHash}`;
+
+  const allowedIcons = (Array.isArray(user.allowedIcons) ? user.allowedIcons : [])
+    .slice(0, 20)
+    .map((s) => String(s));
+  const allowedAgentAiCategories = (
+    Array.isArray(user.allowedAgentAiCategories) ? user.allowedAgentAiCategories : []
+  )
+    .slice(0, 20)
+    .map((s) => String(s));
+
+  const licenseDays =
+    typeof user.appLicenseDays === 'number' && Number.isFinite(user.appLicenseDays)
+      ? Math.max(0, Math.min(3650, Math.round(user.appLicenseDays)))
+      : 30;
+  const licenseExpiresAt = clampString(user.appLicenseExpiresAt, 64, '');
+  const lockScope = user.appLockScope === 'always' ? 'always' : 'downloaded_only';
+  const unlockCounter =
+    typeof user.appUnlockCounter === 'number' && Number.isFinite(user.appUnlockCounter)
+      ? Math.max(0, Math.min(1000000, Math.round(user.appUnlockCounter)))
+      : 0;
+  const allowLocalApp = user.role === 'admin' ? true : user.allowLocalApp !== false;
+
+  try {
+    const existingDir = await getDoc(dirRef);
+    if (existingDir.exists() && existingDir.data()?.userId !== userId) {
+      await deleteDoc(dirRef);
+    }
+
+    await setDoc(dirRef, {
+      lookupHash,
+      userId,
+      role: (user.role === 'admin' ? 'admin' : 'user') as UserRole,
+      status: (user.status === 'suspended' ? 'suspended' : 'active') as UserStatus,
+      passwordHash: clampString(passwordHash, 128, ''),
+      passwordSalt: clampString(passwordSalt, 64, ''),
+      hasAcceptedAgreements: user.role === 'admin' ? true : Boolean(user.hasAcceptedAgreements),
+      allowedIcons,
+      allowedAgentAiCategories,
+      appLicenseDays: licenseDays,
+      appLicenseExpiresAt: licenseExpiresAt,
+      appLockScope: lockScope,
+      appUnlockCounter: unlockCounter,
+      allowLocalApp,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
 export async function ensureBootstrappedAdminDoc(fbUser: FirebaseUser): Promise<void> {
   if (!fbUser.emailVerified || (fbUser.email || '').toLowerCase() !== BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase()) {
     return;
@@ -228,10 +329,11 @@ export async function ensureBootstrappedAdminDoc(fbUser: FirebaseUser): Promise<
 
 export async function syncCreateOrUpdateAppUser(
   user: AuthUser,
-  plainPassword?: string
-): Promise<void> {
+  plainPassword?: string,
+  previousUsername?: string
+): Promise<boolean> {
   const fbUser = auth.currentUser;
-  if (!fbUser || !fbUser.emailVerified) return;
+  if (!fbUser || !fbUser.emailVerified || !isFirebaseAdminActive()) return false;
 
   const userId = sanitizeFirestoreId(user.id, 'usr');
   const path = `app_users/${userId}`;
@@ -301,6 +403,17 @@ export async function syncCreateOrUpdateAppUser(
       };
       await setDoc(ref, payload);
     } else {
+      const existingData = existingSnap.data();
+      if (!passwordHash && typeof existingData?.passwordHash === 'string') {
+        passwordHash = existingData.passwordHash;
+      }
+      if (!passwordSalt && typeof existingData?.passwordSalt === 'string') {
+        passwordSalt = existingData.passwordSalt;
+      }
+      if (!hasCloudPassword && passwordHash && passwordSalt) {
+        hasCloudPassword = true;
+      }
+
       const updatePayload: Record<string, unknown> = {
         username: clampString(user.username, 64, 'user'),
         name: clampString(user.name || user.username, 128, 'User'),
@@ -327,6 +440,15 @@ export async function syncCreateOrUpdateAppUser(
       }
       await updateDoc(ref, updatePayload);
     }
+
+    await syncAuthDirectoryEntryForUser(
+      user,
+      passwordHash,
+      passwordSalt,
+      previousUsername
+    );
+    await ensureAuthMetaInitialized();
+    return true;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -354,20 +476,51 @@ export async function syncSelfAgreementsToFirestore(
   }
 }
 
-export async function syncDeleteAppUser(userId: string): Promise<void> {
+export async function syncDeleteAppUser(userId: string, username?: string): Promise<boolean> {
   const fbUser = auth.currentUser;
-  if (!fbUser || !fbUser.emailVerified) return;
+  if (!fbUser || !fbUser.emailVerified || !isFirebaseAdminActive()) return false;
 
   const cleanId = sanitizeFirestoreId(userId, 'usr');
   const path = `app_users/${cleanId}`;
   try {
     const snap = await getDoc(doc(db, 'app_users', cleanId));
+    const resolvedUsername =
+      username || (snap.exists() ? String(snap.data()?.username || '') : '');
     if (snap.exists()) {
       await deleteDoc(doc(db, 'app_users', cleanId));
     }
+    if (resolvedUsername.trim()) {
+      const lookupHash = await computeUsernameLookupHash(resolvedUsername);
+      try {
+        await deleteDoc(doc(db, 'auth_directory', lookupHash));
+      } catch {
+        // ignore if already deleted
+      }
+    }
+    return true;
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
+}
+
+export async function syncAllLocalUsersToCloud(users: AuthUser[]): Promise<{
+  syncedCount: number;
+  skippedCount: number;
+}> {
+  if (!isFirebaseAdminActive()) {
+    throw new Error('Sessione Google Admin (mrcmrcn@gmail.com) non attiva.');
+  }
+  let syncedCount = 0;
+  let skippedCount = 0;
+  for (const u of users) {
+    const ok = await syncCreateOrUpdateAppUser(u);
+    if (ok) syncedCount += 1;
+    else skippedCount += 1;
+  }
+  if (syncedCount > 0) {
+    await ensureAuthMetaInitialized();
+  }
+  return { syncedCount, skippedCount };
 }
 
 export async function syncCreateAccessLog(log: UserAccessLog): Promise<void> {
@@ -668,6 +821,151 @@ export async function firebaseSignOut(): Promise<void> {
   }
 }
 
+export interface CloudAuthLookupResult {
+  status: 'authenticated' | 'invalid_password' | 'suspended' | 'not_found' | 'offline' | 'auth_disabled';
+  user?: AuthUser;
+  directoryInitialized?: boolean;
+  errorMessage?: string;
+}
+
+export function mapDirectoryEntryToAuthUser(
+  data: Record<string, any>,
+  usernameEntered: string
+): AuthUser {
+  const cleanUsername = usernameEntered.trim();
+  return {
+    id: String(data.userId || ''),
+    username: cleanUsername,
+    password: '',
+    passwordHash: typeof data.passwordHash === 'string' ? data.passwordHash : '',
+    passwordSalt: typeof data.passwordSalt === 'string' ? data.passwordSalt : '',
+    hasCloudPassword: true,
+    syncedFromCloud: true,
+    name: cleanUsername,
+    email: `${cleanUsername.toLowerCase()}@sparkquantum.internal`,
+    role: data.role === 'admin' ? 'admin' : 'user',
+    status: data.status === 'suspended' ? 'suspended' : 'active',
+    createdAt: toIsoString(data.updatedAt),
+    lastLogin: new Date().toISOString(),
+    hasAcceptedAgreements: data.role === 'admin' ? true : Boolean(data.hasAcceptedAgreements),
+    allowedIcons: Array.isArray(data.allowedIcons) ? data.allowedIcons : [],
+    allowedAgentAiCategories: Array.isArray(data.allowedAgentAiCategories)
+      ? data.allowedAgentAiCategories
+      : [],
+    appLicenseDays:
+      typeof data.appLicenseDays === 'number' && Number.isFinite(data.appLicenseDays)
+        ? Math.max(0, Math.min(3650, Math.round(data.appLicenseDays)))
+        : undefined,
+    appLicenseExpiresAt:
+      typeof data.appLicenseExpiresAt === 'string' && data.appLicenseExpiresAt
+        ? data.appLicenseExpiresAt
+        : undefined,
+    appLockScope: data.appLockScope === 'always' ? 'always' : 'downloaded_only',
+    appUnlockCounter:
+      typeof data.appUnlockCounter === 'number' && Number.isFinite(data.appUnlockCounter)
+        ? Math.max(0, Math.round(data.appUnlockCounter))
+        : 0,
+    allowLocalApp: data.allowLocalApp !== false,
+  };
+}
+
+export async function checkCloudDirectoryInitialized(): Promise<boolean> {
+  try {
+    const anon = await ensureAnonymousFirebaseSession();
+    if (!anon.ok) return false;
+    const snap = await getDoc(doc(db, 'auth_meta', 'directory_status'));
+    return Boolean(snap.exists() && snap.data()?.initialized);
+  } catch {
+    return false;
+  }
+}
+
+export async function authenticateUserViaCloudDirectory(
+  usernameInput: string,
+  passwordInput: string
+): Promise<CloudAuthLookupResult> {
+  const cleanUsername = usernameInput.trim();
+  if (!cleanUsername) return { status: 'not_found', directoryInitialized: false };
+
+  const anon = await ensureAnonymousFirebaseSession();
+  if (!anon.ok) {
+    if (anon.errorCode === 'offline') {
+      return { status: 'offline', errorMessage: anon.errorMessage };
+    }
+    return { status: 'auth_disabled', errorMessage: anon.errorMessage };
+  }
+
+  const lookupHash = await computeUsernameLookupHash(cleanUsername);
+  const path = `auth_directory/${lookupHash}`;
+  try {
+    const snap = await getDoc(doc(db, 'auth_directory', lookupHash));
+    if (!snap.exists()) {
+      let directoryInitialized = false;
+      try {
+        const metaSnap = await getDoc(doc(db, 'auth_meta', 'directory_status'));
+        directoryInitialized = Boolean(metaSnap.exists() && metaSnap.data()?.initialized);
+      } catch {
+        directoryInitialized = false;
+      }
+      return { status: 'not_found', directoryInitialized };
+    }
+
+    const data = snap.data();
+    const passwordHash = typeof data.passwordHash === 'string' ? data.passwordHash : '';
+    const passwordSalt = typeof data.passwordSalt === 'string' ? data.passwordSalt : '';
+
+    const verified =
+      (await verifyPasswordAgainstHash(passwordInput, passwordHash, passwordSalt)) ||
+      (await verifyPasswordAgainstHash(passwordInput.trim(), passwordHash, passwordSalt));
+
+    if (!verified) {
+      return { status: 'invalid_password' };
+    }
+
+    if (data.status === 'suspended') {
+      return { status: 'suspended' };
+    }
+
+    return {
+      status: 'authenticated',
+      user: mapDirectoryEntryToAuthUser(data, cleanUsername),
+      directoryInitialized: true,
+    };
+  } catch (error: any) {
+    const msg = String(error?.message || '').toLowerCase();
+    if (msg.includes('offline') || msg.includes('network')) {
+      return { status: 'offline' };
+    }
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function subscribeSingleAuthDirectoryEntry(
+  username: string,
+  onUpdate: (entry: AuthUser | null) => void
+): Promise<() => void> {
+  const cleanUsername = (username || '').trim();
+  if (!cleanUsername) return () => {};
+  const anon = await ensureAnonymousFirebaseSession();
+  if (!anon.ok) return () => {};
+
+  const lookupHash = await computeUsernameLookupHash(cleanUsername);
+  const path = `auth_directory/${lookupHash}`;
+  return onSnapshot(
+    doc(db, 'auth_directory', lookupHash),
+    (snap) => {
+      if (!snap.exists()) {
+        onUpdate(null);
+        return;
+      }
+      onUpdate(mapDirectoryEntryToAuthUser(snap.data(), cleanUsername));
+    },
+    (err) => {
+      handleFirestoreError(err, OperationType.GET, path);
+    }
+  );
+}
+
 export function subscribeFirestoreDirectory(callbacks: {
   onAuthChange: (fbUser: FirebaseUser | null) => void;
   onCloudUsers: (users: AuthUser[], isFullDirectory: boolean) => void;
@@ -675,6 +973,7 @@ export function subscribeFirestoreDirectory(callbacks: {
 }): () => void {
   let unsubUsers: (() => void) | null = null;
   let unsubLogs: (() => void) | null = null;
+  let backfilledDirectoryInSession = false;
 
   const cleanupDataListeners = () => {
     if (unsubUsers) {
@@ -704,7 +1003,27 @@ export function subscribeFirestoreDirectory(callbacks: {
       unsubUsers = onSnapshot(
         collection(db, 'app_users'),
         (snap) => {
-          const users = snap.docs.map((d) => mapDocToAuthUser(d.data()));
+          const users = snap.docs.map((d) => ({
+            ...mapDocToAuthUser(d.data()),
+            syncedFromCloud: true,
+          }));
+          if (!backfilledDirectoryInSession && users.length > 0) {
+            backfilledDirectoryInSession = true;
+            void (async () => {
+              let wroteAny = false;
+              for (const u of users) {
+                if (u.passwordHash && u.passwordSalt) {
+                  await syncAuthDirectoryEntryForUser(u, u.passwordHash, u.passwordSalt).catch(
+                    () => {}
+                  );
+                  wroteAny = true;
+                }
+              }
+              if (wroteAny) {
+                await ensureAuthMetaInitialized().catch(() => {});
+              }
+            })();
+          }
           callbacks.onCloudUsers(users, true);
         },
         (err) => {
@@ -728,7 +1047,10 @@ export function subscribeFirestoreDirectory(callbacks: {
       unsubUsers = onSnapshot(
         query(collection(db, 'app_users'), where('email', '==', emailLower)),
         (snap) => {
-          const users = snap.docs.map((d) => mapDocToAuthUser(d.data()));
+          const users = snap.docs.map((d) => ({
+            ...mapDocToAuthUser(d.data()),
+            syncedFromCloud: true,
+          }));
           callbacks.onCloudUsers(users, false);
         },
         (err) => {

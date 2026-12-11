@@ -423,6 +423,104 @@
         "timestamp",
         "createdAt"
       ]
+    },
+    "AuthDirectoryEntry": {
+      "title": "AuthDirectoryEntry",
+      "description": "Zero-PII keyed credential and RBAC lookup entry indexed by SHA-256 username hash for static-host password login.",
+      "type": "object",
+      "properties": {
+        "lookupHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "user"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "suspended"]
+        },
+        "passwordHash": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 128
+        },
+        "passwordSalt": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64
+        },
+        "hasAcceptedAgreements": {
+          "type": "boolean"
+        },
+        "allowedIcons": {
+          "type": "array",
+          "description": "Bounded list of permitted application module icon IDs (max 20)."
+        },
+        "allowedAgentAiCategories": {
+          "type": "array",
+          "description": "Bounded list of permitted Agent AI industry sector IDs (max 20)."
+        },
+        "appLicenseDays": {
+          "type": "integer",
+          "description": "Authorized usage duration in days (0 to 3650)."
+        },
+        "appLicenseExpiresAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "appLockScope": {
+          "type": "string",
+          "enum": ["downloaded_only", "always"]
+        },
+        "appUnlockCounter": {
+          "type": "integer",
+          "description": "Monotonic revocation epoch counter (0 to 1000000)."
+        },
+        "allowLocalApp": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "lookupHash",
+        "userId",
+        "role",
+        "status",
+        "passwordHash",
+        "passwordSalt",
+        "hasAcceptedAgreements",
+        "allowedIcons",
+        "allowedAgentAiCategories",
+        "updatedAt"
+      ]
+    },
+    "AuthMetaStatus": {
+      "title": "AuthMetaStatus",
+      "description": "Zero-PII indicator confirming Cloud user directory initialization.",
+      "type": "object",
+      "properties": {
+        "initialized": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["initialized", "updatedAt"]
     }
   },
   "firestore": {
@@ -433,6 +531,14 @@
     "/app_users/{userId}": {
       "schema": { "$ref": "#/entities/AppUser" },
       "description": "Application user records with RBAC roles, permissions, and salted password hashes."
+    },
+    "/auth_directory/{lookupHash}": {
+      "schema": { "$ref": "#/entities/AuthDirectoryEntry" },
+      "description": "Non-listable, zero-PII hashed username lookup enabling cross-host password verification."
+    },
+    "/auth_meta/{metaId}": {
+      "schema": { "$ref": "#/entities/AuthMetaStatus" },
+      "description": "Zero-PII directory bootstrap status marker."
     },
     "/access_logs/{logId}": {
       "schema": { "$ref": "#/entities/AccessLog" },
