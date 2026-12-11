@@ -559,6 +559,15 @@ export async function loginUserAsync(
   );
 
   if (userIndex === -1) {
+    if (cloudResult?.status === 'auth_disabled' && cloudResult.errorMessage) {
+      return { success: false, message: cloudResult.errorMessage };
+    }
+    if (cloudResult?.status === 'not_found' && cloudResult.directoryInitialized) {
+      return {
+        success: false,
+        message: `Username "${usernameInput.trim()}" non trovato nel database Cloud.`,
+      };
+    }
     return {
       success: false,
       message: `Username "${usernameInput.trim()}" non trovato nel sistema.`,
@@ -723,6 +732,13 @@ export async function connectAdminCloudSync(): Promise<{
     const mergedList = Array.from(mergedMap.values());
     saveStoredUsers(mergedList);
     const { syncedCount } = await syncAllLocalUsersToCloud(mergedList);
+    if (syncedCount > 0) {
+      saveStoredUsers(
+        getStoredUsers().map((u) =>
+          u.passwordHash && u.passwordSalt ? { ...u, syncedFromCloud: true } : u
+        )
+      );
+    }
     return {
       success: true,
       syncedCount,
@@ -750,6 +766,13 @@ export async function forceSyncLocalUsersToCloud(): Promise<{
   }
   try {
     const { syncedCount } = await syncAllLocalUsersToCloud(getStoredUsers());
+    if (syncedCount > 0) {
+      saveStoredUsers(
+        getStoredUsers().map((u) =>
+          u.passwordHash && u.passwordSalt ? { ...u, syncedFromCloud: true } : u
+        )
+      );
+    }
     return {
       success: true,
       syncedCount,
@@ -811,7 +834,8 @@ export function createNewUser(
     appLicenseDays?: number;
     appLockScope?: AppLockScope;
     allowLocalApp?: boolean;
-  }
+  },
+  options?: { skipBackgroundSync?: boolean }
 ): { success: boolean; message: string; user?: AuthUser } {
   if (currentUserRole !== 'admin') {
     return { success: false, message: 'Solo gli amministratori possono creare nuovi utenti.' };
@@ -879,9 +903,11 @@ export function createNewUser(
           latestUsers[idx].passwordSalt = passwordSalt;
           latestUsers[idx].hasCloudPassword = true;
           saveStoredUsers(latestUsers);
-          void syncCreateOrUpdateAppUser(latestUsers[idx]).catch((err) =>
-            console.error('Firestore user update sync failed:', err)
-          );
+          if (!options?.skipBackgroundSync) {
+            void syncCreateOrUpdateAppUser(latestUsers[idx]).catch((err) =>
+              console.error('Firestore user update sync failed:', err)
+            );
+          }
         }
       })
       .finally(() => {
@@ -906,6 +932,7 @@ export function createNewUser(
     username,
     password: '',
     hasCloudPassword: true,
+    syncedFromCloud: false,
     name: data.name.trim() || username,
     email: (data.email.trim() || `${username}@sparkquantum.internal`).toLowerCase(),
     role: data.role,
@@ -939,9 +966,11 @@ export function createNewUser(
         latestUsers[idx].hasCloudPassword = true;
         saveStoredUsers(latestUsers);
       }
-      void syncCreateOrUpdateAppUser({ ...newUser, passwordHash, passwordSalt, hasCloudPassword: true }).catch(
-        (err) => console.error('Firestore new user sync failed:', err)
-      );
+      if (!options?.skipBackgroundSync) {
+        void syncCreateOrUpdateAppUser({ ...newUser, passwordHash, passwordSalt, hasCloudPassword: true }).catch(
+          (err) => console.error('Firestore new user sync failed:', err)
+        );
+      }
     })
     .finally(() => {
       pendingHashJobs.delete(newUser.id);
@@ -971,7 +1000,7 @@ export async function createNewUserAsync(
     allowLocalApp?: boolean;
   }
 ): Promise<{ success: boolean; message: string; user?: AuthUser; syncedToCloud?: boolean }> {
-  const res = createNewUser(currentUserRole, data);
+  const res = createNewUser(currentUserRole, data, { skipBackgroundSync: true });
   if (!res.success || !res.user) {
     return res;
   }
@@ -987,6 +1016,14 @@ export async function createNewUserAsync(
   if (isFirebaseAdminActive()) {
     try {
       const synced = await syncCreateOrUpdateAppUser(latestUser);
+      if (synced) {
+        const currentList = getStoredUsers();
+        const uIdx = currentList.findIndex((u) => u.id === latestUser.id);
+        if (uIdx !== -1) {
+          currentList[uIdx].syncedFromCloud = true;
+          saveStoredUsers(currentList);
+        }
+      }
       return {
         success: true,
         syncedToCloud: synced,
@@ -1009,14 +1046,15 @@ export async function createNewUserAsync(
     success: true,
     syncedToCloud: false,
     user: latestUser,
-    message: `Utente "${latestUser.username}" salvato solo in locale: clicca "Connetti Cloud Admin (Google)" per propagarlo su GitHub Pages e Vercel.`,
+    message: `Utente "${latestUser.username}" salvato SOLO IN LOCALE (non ancora visibile su Vercel o GitHub): clicca "Connetti Cloud Admin (Google)" in alto per sincronizzarlo.`,
   };
 }
 
 export function updateExistingUser(
   currentUserRole: UserRole,
   userId: string,
-  updates: Partial<Omit<AuthUser, 'id' | 'createdAt'>>
+  updates: Partial<Omit<AuthUser, 'id' | 'createdAt'>>,
+  options?: { skipBackgroundSync?: boolean }
 ): { success: boolean; message: string } {
   if (currentUserRole !== 'admin') {
     return { success: false, message: 'Solo gli amministratori possono modificare gli utenti.' };
@@ -1116,16 +1154,18 @@ export function updateExistingUser(
           latest[idx].passwordSalt = passwordSalt;
           latest[idx].hasCloudPassword = true;
           saveStoredUsers(latest);
-          void syncCreateOrUpdateAppUser(latest[idx], undefined, prev.username).catch((err) =>
-            console.error('Firestore updateExistingUser sync failed:', err)
-          );
+          if (!options?.skipBackgroundSync) {
+            void syncCreateOrUpdateAppUser(latest[idx], undefined, prev.username).catch((err) =>
+              console.error('Firestore updateExistingUser sync failed:', err)
+            );
+          }
         }
       })
       .finally(() => {
         pendingHashJobs.delete(userId);
       });
     pendingHashJobs.set(userId, updatePwJob);
-  } else {
+  } else if (!options?.skipBackgroundSync) {
     void syncCreateOrUpdateAppUser(users[index], undefined, prev.username).catch((err) =>
       console.error('Firestore updateExistingUser sync failed:', err)
     );
@@ -1150,7 +1190,7 @@ export async function updateExistingUserAsync(
   updates: Partial<Omit<AuthUser, 'id' | 'createdAt'>>,
   previousUsername?: string
 ): Promise<{ success: boolean; message: string; syncedToCloud?: boolean }> {
-  const res = updateExistingUser(currentUserRole, userId, updates);
+  const res = updateExistingUser(currentUserRole, userId, updates, { skipBackgroundSync: true });
   if (!res.success) return res;
 
   const job = pendingHashJobs.get(userId);
@@ -1162,6 +1202,14 @@ export async function updateExistingUserAsync(
   if (latestUser && isFirebaseAdminActive()) {
     try {
       const synced = await syncCreateOrUpdateAppUser(latestUser, undefined, previousUsername);
+      if (synced) {
+        const currentList = getStoredUsers();
+        const uIdx = currentList.findIndex((u) => u.id === userId);
+        if (uIdx !== -1) {
+          currentList[uIdx].syncedFromCloud = true;
+          saveStoredUsers(currentList);
+        }
+      }
       return {
         success: true,
         syncedToCloud: synced,
@@ -1178,7 +1226,11 @@ export async function updateExistingUserAsync(
     }
   }
 
-  return { ...res, syncedToCloud: false };
+  return {
+    success: true,
+    syncedToCloud: false,
+    message: `Utente aggiornato SOLO IN LOCALE: clicca "Connetti Cloud Admin (Google)" per propagare su Vercel e GitHub.`,
+  };
 }
 
 export function isIconAllowedForUser(user: CurrentUserSession | AuthUser | null, iconId: string): boolean {

@@ -29,10 +29,14 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
     if (hasLocalUsers) return;
     let cancelled = false;
     void checkCloudDirectoryInitialized()
-      .then((initialized) => {
+      .then(({ initialized, authError }) => {
         if (cancelled) return;
         setCloudInitialized(initialized);
         setCloudCheckComplete(true);
+        if (authError) {
+          setErrorMessage(authError);
+          return;
+        }
         if (!initialized) {
           setNeedsInitialSetup(true);
         }

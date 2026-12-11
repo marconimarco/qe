@@ -415,7 +415,7 @@ export default function AdminUserManagementModal({
     setFeedback({ type, message });
     setTimeout(() => {
       setFeedback(null);
-    }, 4500);
+    }, type === 'error' ? 8000 : 5000);
   };
 
   const handleConnectCloudAdmin = async () => {
@@ -476,7 +476,7 @@ export default function AdminUserManagementModal({
       });
 
       if (res.success) {
-        showToast('success', res.message);
+        showToast(res.syncedToCloud ? 'success' : 'error', res.message);
         setIsAddModalOpen(false);
         // Reset form
         setNewUsername('');
@@ -700,7 +700,7 @@ export default function AdminUserManagementModal({
         editingUser.username
       );
       if (res.success) {
-        showToast('success', res.message);
+        showToast(res.syncedToCloud ? 'success' : 'error', res.message);
         setEditingUser(null);
         loadUsers();
         if (onSessionUpdated && editingUser.id === currentUser.id) {
@@ -1064,6 +1064,10 @@ export default function AdminUserManagementModal({
                               <span>•</span>
                               <span>
                                 Ruolo: <strong className={user.role === 'admin' ? 'text-quantum-primary uppercase' : 'text-cyan-300 uppercase'}>{user.role}</strong>
+                              </span>
+                              <span>•</span>
+                              <span className={user.syncedFromCloud ? 'text-emerald-400 font-bold' : 'text-amber-400 font-bold'}>
+                                {user.syncedFromCloud ? 'Cloud: Sincronizzato ✓' : 'Cloud: Solo Locale (non su Vercel/GitHub)'}
                               </span>
                               <span>•</span>
                               <span className="inline-flex items-center gap-1.5 bg-black/40 px-2 py-0.5 rounded border border-white/10 text-gray-300 font-mono">
@@ -2523,6 +2527,26 @@ export default function AdminUserManagementModal({
                       ))}
                     </div>
                   </div>
+                </div>
+              )}
+
+              {!isCloudConnected && (
+                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-[11px] space-y-2">
+                  <div className="font-bold text-amber-300">
+                    Attenzione: Cloud Admin (Google) non connesso
+                  </div>
+                  <p className="opacity-90 leading-relaxed">
+                    Senza connessione Google Admin, questo utente verrà salvato solo su questo browser e non esisterà su GitHub Pages o Vercel.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleConnectCloudAdmin}
+                    disabled={isSyncingCloud}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-400 hover:bg-amber-300 text-black font-bold rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <Cloud className="w-3.5 h-3.5" />
+                    <span>{isSyncingCloud ? 'Connessione...' : 'Connetti Cloud Admin (Google) ora'}</span>
+                  </button>
                 </div>
               )}
 

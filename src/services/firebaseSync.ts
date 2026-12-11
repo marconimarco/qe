@@ -747,11 +747,18 @@ export async function signInWithGoogleAndResolveUser(): Promise<{
     if (err?.code === 'auth/popup-closed-by-user' || err?.code === 'auth/cancelled-popup-request') {
       return { success: false, message: 'Accesso Google annullato.' };
     }
+    if (err?.code === 'auth/popup-blocked') {
+      return {
+        success: false,
+        message:
+          'Popup Google bloccato dal browser: consenti i popup per questo sito (o apri l\'app in una nuova scheda) e riprova.',
+      };
+    }
     if (err?.code === 'auth/unauthorized-domain') {
       return {
         success: false,
         message:
-          'Dominio non ancora autorizzato in Firebase Authentication -> Authorized domains. Aggiungi il dominio nella Firebase Console.',
+          `Dominio (${typeof window !== 'undefined' ? window.location.hostname : ''}) non autorizzato in Firebase Console -> Authentication -> Settings -> Authorized domains.`,
       };
     }
     console.error('Google Sign-In error:', err);
@@ -869,14 +876,22 @@ export function mapDirectoryEntryToAuthUser(
   };
 }
 
-export async function checkCloudDirectoryInitialized(): Promise<boolean> {
+export async function checkCloudDirectoryInitialized(): Promise<{
+  initialized: boolean;
+  authError?: string;
+}> {
   try {
     const anon = await ensureAnonymousFirebaseSession();
-    if (!anon.ok) return false;
+    if (!anon.ok) {
+      return {
+        initialized: false,
+        authError: anon.errorCode === 'offline' ? undefined : anon.errorMessage,
+      };
+    }
     const snap = await getDoc(doc(db, 'auth_meta', 'directory_status'));
-    return Boolean(snap.exists() && snap.data()?.initialized);
+    return { initialized: Boolean(snap.exists() && snap.data()?.initialized) };
   } catch {
-    return false;
+    return { initialized: false };
   }
 }
 
