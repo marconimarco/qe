@@ -20,7 +20,8 @@ import {
   LucideIcon,
   ArrowLeft,
   Globe,
-  FileSearch
+  FileSearch,
+  Send
 } from 'lucide-react';
 import { SECTORS, SectorId, Sector } from '../types';
 import { useTranslation } from '../lib/TranslationContext';
@@ -48,6 +49,7 @@ const ICON_MAP: Record<string, LucideIcon> = {
   HelpCircle,
   Globe,
   FileSearch,
+  Send,
 };
 
 interface Props {
@@ -150,6 +152,16 @@ export default function SectorSelector({
           description: t('s_send_to_ibm_desc'),
           focus: 'Quantum Hardware Integration',
           variablesLabel: 'Jobs/Qasm',
+          stressEvent: 'Network Latency',
+          isSpecial: true,
+        },
+        {
+          id: 'send_to_dama' as SectorId,
+          name: t('s_send_to_dama_name'),
+          icon: 'Send',
+          description: t('s_send_to_dama_desc'),
+          focus: 'Invia a Dama',
+          variablesLabel: 'Dama',
           stressEvent: 'Network Latency',
           isSpecial: true,
         }
@@ -281,6 +293,8 @@ export default function SectorSelector({
                               ? 'bg-red-950/40 border-red-500/60 shadow-[0_0_15px_rgba(239,68,68,0.35)] opacity-80 group-hover:border-red-400 group-hover:shadow-[0_0_25px_rgba(239,68,68,0.6)]'
                             : sector.id === 'send_to_ibm'
                               ? 'bg-cyan-500/20 border-cyan-400 shadow-[0_0_25px_rgba(6,182,212,0.5)] group-hover:shadow-[0_0_35px_rgba(6,182,212,0.7)] group-hover:border-cyan-400'
+                            : sector.id === 'send_to_dama'
+                              ? 'bg-purple-500/20 border-purple-400 shadow-[0_0_25px_rgba(168,85,247,0.45)] group-hover:shadow-[0_0_35px_rgba(168,85,247,0.7)] group-hover:border-purple-300'
                             : sector.id === 'pqc_group'
                               ? 'bg-emerald-500/20 border-emerald-400 shadow-[0_0_25px_rgba(52,211,153,0.5)] group-hover:shadow-[0_0_35px_rgba(52,211,153,0.7)] group-hover:border-emerald-400'
                             : sector.id === 'realq'
@@ -290,14 +304,14 @@ export default function SectorSelector({
                               : 'bg-black/80 border-white/10 group-hover:border-quantum-primary group-hover:shadow-[0_0_20px_rgba(0,242,255,0.15)]'
                           }`}>
                             <div className={`absolute inset-0 transition-colors ${
-                              !isAllowed ? 'bg-red-500/10' : sector.id === 'send_to_ibm' ? 'bg-cyan-500/10' : sector.id === 'pqc_group' ? 'bg-emerald-500/10' : sector.id === 'realq' ? 'bg-red-500/10' : sector.id === 'mitigation' ? 'bg-amber-500/10' : 'bg-quantum-primary/0 group-hover:bg-quantum-primary/10'
+                              !isAllowed ? 'bg-red-500/10' : sector.id === 'send_to_ibm' ? 'bg-cyan-500/10' : sector.id === 'send_to_dama' ? 'bg-purple-500/10' : sector.id === 'pqc_group' ? 'bg-emerald-500/10' : sector.id === 'realq' ? 'bg-red-500/10' : sector.id === 'mitigation' ? 'bg-amber-500/10' : 'bg-quantum-primary/0 group-hover:bg-quantum-primary/10'
                             }`} />
                             <Icon className={`w-[5vmin] h-[5vmin] max-w-[20px] max-h-[20px] sm:max-w-[24px] sm:max-h-[24px] md:w-8 md:h-8 transition-transform group-hover:scale-110 ${
-                              !isAllowed ? 'text-red-400' : sector.id === 'send_to_ibm' ? 'text-cyan-400 animate-pulse' : sector.id === 'pqc_group' ? 'text-emerald-400' : sector.id === 'realq' ? 'text-red-500' : sector.id === 'mitigation' ? 'text-amber-500' : 'text-quantum-primary'
+                              !isAllowed ? 'text-red-400' : sector.id === 'send_to_ibm' ? 'text-cyan-400 animate-pulse' : sector.id === 'send_to_dama' ? 'text-purple-300' : sector.id === 'pqc_group' ? 'text-emerald-400' : sector.id === 'realq' ? 'text-red-500' : sector.id === 'mitigation' ? 'text-amber-500' : 'text-quantum-primary'
                             }`} />
                           </div>
                           <span className={`text-[6px] min-[400px]:text-[7.5px] md:text-xs font-mono font-bold uppercase tracking-tighter sm:tracking-widest bg-black/75 px-1 py-0.5 rounded border border-white/5 backdrop-blur-sm transition-colors truncate max-w-[65px] min-[400px]:max-w-[85px] sm:max-w-none block ${
-                              !isAllowed ? 'text-red-300 border-red-500/40 bg-red-950/40' : sector.id === 'send_to_ibm' ? 'text-cyan-400 border-cyan-500/30' : sector.id === 'pqc_group' ? 'text-emerald-400 border-emerald-500/30' : sector.id === 'realq' ? 'text-red-500 border-red-500/30' : sector.id === 'mitigation' ? 'text-amber-500 border-amber-500/30' : 'text-white group-hover:text-quantum-primary'
+                              !isAllowed ? 'text-red-300 border-red-500/40 bg-red-950/40' : sector.id === 'send_to_ibm' ? 'text-cyan-400 border-cyan-500/30' : sector.id === 'send_to_dama' ? 'text-purple-300 border-purple-500/30' : sector.id === 'pqc_group' ? 'text-emerald-400 border-emerald-500/30' : sector.id === 'realq' ? 'text-red-500 border-red-500/30' : sector.id === 'mitigation' ? 'text-amber-500 border-amber-500/30' : 'text-white group-hover:text-quantum-primary'
                           }`}>
                             {t(`s_${sector.id}_name`)}
                           </span>

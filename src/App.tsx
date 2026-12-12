@@ -3,6 +3,7 @@ import SectorSelector from './components/SectorSelector';
 import QuantumDashboard from './components/QuantumDashboard';
 import LanguageSelector from './components/LanguageSelector';
 import IBMQuantumInterface from './components/IBMQuantumInterface';
+import SendToDamaInterface from './components/SendToDamaInterface';
 import PrivacyPolicyModal from './components/PrivacyPolicyModal';
 import DisclaimerModal from './components/DisclaimerModal';
 import HelpModal from './components/HelpModal';
@@ -212,6 +213,7 @@ function AppContent({
   const [selectedSectorId, setSelectedSectorId] = useState<SectorId | null>(null);
   const [isSubMenuVisible, setIsSubMenuVisible] = useState(false);
   const [isIbmInterfaceOpen, setIsIbmInterfaceOpen] = useState(false);
+  const [isDamaInterfaceOpen, setIsDamaInterfaceOpen] = useState(false);
   const [isTestPageOpen, setIsTestPageOpen] = useState(false);
   const [returnToSubMenu, setReturnToSubMenu] = useState<SectorId | null>(null);
   const [sharedQasm, setSharedQasm] = useState<string>('');
@@ -263,11 +265,15 @@ function AppContent({
       setIsIbmInterfaceOpen(false);
       handleAccessDenied('send_to_ibm', t('s_send_to_ibm_name'));
     }
+    if (isDamaInterfaceOpen && !isIconAllowedForUser(currentUser, 'send_to_dama')) {
+      setIsDamaInterfaceOpen(false);
+      handleAccessDenied('send_to_dama', t('s_send_to_dama_name'));
+    }
     if (isTestPageOpen && !isIconAllowedForUser(currentUser, 'agent_ai')) {
       setIsTestPageOpen(false);
       handleAccessDenied('agent_ai', t('s_agent_ai_name'));
     }
-  }, [currentUser, selectedSectorId, isIbmInterfaceOpen, isTestPageOpen]);
+  }, [currentUser, selectedSectorId, isIbmInterfaceOpen, isDamaInterfaceOpen, isTestPageOpen]);
 
   const selectedSector = SECTORS.find(s => s.id === selectedSectorId);
 
@@ -290,6 +296,19 @@ function AppContent({
         allowedCategoriesSnapshot: currentUser.allowedAgentAiCategories
       });
       setIsIbmInterfaceOpen(true);
+    } else if (id === 'send_to_dama') {
+      logUserAccess({
+        userId: currentUser.id,
+        username: currentUser.username,
+        userRole: currentUser.role,
+        type: 'view_page',
+        actionName: 'Apertura Invia a Dama',
+        viewDetail: 'Visualizzazione modulo dedicato Invia a Dama',
+        targetId: 'send_to_dama',
+        allowedIconsSnapshot: currentUser.allowedIcons,
+        allowedCategoriesSnapshot: currentUser.allowedAgentAiCategories
+      });
+      setIsDamaInterfaceOpen(true);
     } else if (id === 'realq') {
       logUserAccess({
         userId: currentUser.id,
@@ -345,13 +364,14 @@ function AppContent({
     setSelectedSectorId(null);
   };
 
-  const isHomePage = !selectedSector && !isIbmInterfaceOpen && !isTestPageOpen;
+  const isHomePage = !selectedSector && !isIbmInterfaceOpen && !isDamaInterfaceOpen && !isTestPageOpen;
   const isViewportLockedDashboardPage =
     selectedSector?.id === 'mitigation' || selectedSector?.id === 'pqc_chat';
   const isViewportLockedPage =
     (isHomePage && !isSubMenuVisible) ||
     isTestPageOpen ||
     isIbmInterfaceOpen ||
+    isDamaInterfaceOpen ||
     isViewportLockedDashboardPage;
 
   return (
@@ -400,6 +420,7 @@ function AppContent({
             }
             setSelectedSectorId(null);
             setIsIbmInterfaceOpen(false);
+            setIsDamaInterfaceOpen(false);
             setIsTestPageOpen(false);
             setReturnToSubMenu('pqc_group');
             return;
@@ -599,6 +620,23 @@ function AppContent({
               setIsIbmInterfaceOpen(false);
             }} 
             initialCode={sharedQasm}
+          />
+        ) : isDamaInterfaceOpen ? (
+          <SendToDamaInterface
+            onBack={() => {
+              logUserAccess({
+                userId: currentUser.id,
+                username: currentUser.username,
+                userRole: currentUser.role,
+                type: 'view_page',
+                actionName: 'Chiusura Invia a Dama',
+                viewDetail: 'Ritorno alla Schermata Principale dal modulo Invia a Dama',
+                targetId: 'home',
+                allowedIconsSnapshot: currentUser.allowedIcons,
+                allowedCategoriesSnapshot: currentUser.allowedAgentAiCategories
+              });
+              setIsDamaInterfaceOpen(false);
+            }}
           />
         ) : selectedSector ? (
           <QuantumDashboard 

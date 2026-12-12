@@ -40,6 +40,7 @@ import type {
 const ALL_ICONS_FALLBACK = [
   'agent_ai',
   'send_to_ibm',
+  'send_to_dama',
   'mitigation',
   'pqc_group',
   'realq',

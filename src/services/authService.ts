@@ -120,6 +120,13 @@ export const ALL_APP_ICONS: AppIconPermission[] = [
     description: 'Accesso a Qiskit Runtime, invio circuiti hardware e calibrazione QASM 3.0.'
   },
   {
+    id: 'send_to_dama',
+    name: 'Invia a Dama',
+    category: 'quantum',
+    icon: 'Send',
+    description: 'Modulo dedicato per l’invio e l’integrazione operativa con Dama.'
+  },
+  {
     id: 'mitigation',
     name: 'Noise Management',
     category: 'quantum',

@@ -1,4 +1,4 @@
-export type SectorId = 'finance' | 'insurance' | 'logistics' | 'energy' | 'telecom' | 'manufacturing' | 'mitigation' | 'quantumbi' | 'quantum_code' | 'pqc_group' | 'pqc_locker' | 'pqc_keygen' | 'pqc_chat' | 'pqc_cbom' | 'realq' | 'large' | 'various' | 'send_to_ibm';
+export type SectorId = 'finance' | 'insurance' | 'logistics' | 'energy' | 'telecom' | 'manufacturing' | 'mitigation' | 'quantumbi' | 'quantum_code' | 'pqc_group' | 'pqc_locker' | 'pqc_keygen' | 'pqc_chat' | 'pqc_cbom' | 'realq' | 'large' | 'various' | 'send_to_ibm' | 'send_to_dama';
 
 export interface Sector {
   id: SectorId;

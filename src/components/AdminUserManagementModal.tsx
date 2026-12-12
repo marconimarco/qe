@@ -6,7 +6,7 @@ import {
   Cpu, Terminal, Languages, Code2, HelpCircle, Eye, EyeOff, Copy,
   History, Clock, FileText, Activity, LogIn, LogOut, Globe, Monitor, Laptop,
   Filter, ChevronRight, Info, AlertTriangle, Layers, Calendar, ExternalLink, CheckCircle,
-  Cloud, CloudOff
+  Cloud, CloudOff, Send
 } from 'lucide-react';
 import { 
   AuthUser, 
@@ -55,7 +55,8 @@ const PERMISSION_ICON_MAP: Record<string, React.ElementType> = {
   ShieldCheck: Shield,
   Lock,
   HelpCircle,
-  Key
+  Key,
+  Send
 };
 
 interface AdminUserManagementModalProps {
@@ -3087,7 +3088,7 @@ export default function AdminUserManagementModal({
                         </button>
                         <button
                           type="button"
-                          onClick={() => setUserSelectedIcons(['agent_ai', 'send_to_ibm', 'mitigation'])}
+                          onClick={() => setUserSelectedIcons(['agent_ai', 'send_to_ibm', 'send_to_dama', 'mitigation'])}
                           className="px-2 py-0.5 bg-quantum-primary/10 hover:bg-quantum-primary/20 text-quantum-primary rounded-lg border border-quantum-primary/20 text-[10px] transition-colors cursor-pointer"
                         >
                           Full Quantum
