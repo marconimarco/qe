@@ -811,6 +811,9 @@ export async function forceSyncLocalUsersToCloud(): Promise<{
 export function logoutUser(): void {
   const session = getCurrentSession();
   localStorage.removeItem(SESSION_STORAGE_KEY);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('quantum_session_logout'));
+  }
   if (session) {
     const currentLogs = getStoredUserAccessLogs();
     const nowIso = new Date().toISOString();
@@ -1879,74 +1882,106 @@ const FIRESTORE_MIGRATED_KEY = 'spark_firestore_users_migrated_v1';
 export function initFirebaseAuthSync(): () => void {
   let unsubSingleUser: (() => void) | null = null;
   let subscribedUsername = '';
+  let watcherGen = 0;
+  let isWatcherPending = false;
+  let isDisposed = false;
 
-  const attachSingleUserWatcher = () => {
-    const session = getCurrentSession();
-    if (!session || isFirebaseAdminActive()) {
-      if (unsubSingleUser) {
-        unsubSingleUser();
-        unsubSingleUser = null;
-        subscribedUsername = '';
-      }
-      return;
-    }
-    const norm = session.username.trim().toLowerCase();
-    if (norm === subscribedUsername && unsubSingleUser) return;
+  const detachSingleUserWatcher = () => {
+    watcherGen += 1;
+    subscribedUsername = '';
+    isWatcherPending = false;
     if (unsubSingleUser) {
       unsubSingleUser();
       unsubSingleUser = null;
     }
-    subscribedUsername = norm;
-    void subscribeSingleAuthDirectoryEntry(session.username, (entry) => {
-      const current = getCurrentSession();
-      if (!current || current.username.trim().toLowerCase() !== norm) return;
+  };
 
-      if (!entry) {
-        // Removed from Cloud directory
-        if (current.role !== 'admin') {
-          const pruned = getStoredUsers().filter(
-            (u) => u.id !== current.id && u.username.trim().toLowerCase() !== norm
-          );
-          saveStoredUsers(pruned);
+  const attachSingleUserWatcher = () => {
+    const session = getCurrentSession();
+    if (!session || isFirebaseAdminActive()) {
+      detachSingleUserWatcher();
+      return;
+    }
+    const norm = session.username.trim().toLowerCase();
+    if (norm === subscribedUsername && ((unsubSingleUser && auth.currentUser) || isWatcherPending)) {
+      return;
+    }
+    detachSingleUserWatcher();
+    const myGen = watcherGen;
+    subscribedUsername = norm;
+    isWatcherPending = true;
+    void subscribeSingleAuthDirectoryEntry(
+      session.username,
+      (entry) => {
+        if (isDisposed || myGen !== watcherGen) return;
+        const current = getCurrentSession();
+        if (!current || current.username.trim().toLowerCase() !== norm) return;
+
+        if (!entry) {
+          // Removed from Cloud directory
+          if (current.role !== 'admin') {
+            const pruned = getStoredUsers().filter(
+              (u) => u.id !== current.id && u.username.trim().toLowerCase() !== norm
+            );
+            saveStoredUsers(pruned);
+            localStorage.removeItem(SESSION_STORAGE_KEY);
+            detachSingleUserWatcher();
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new CustomEvent('quantum_session_revoked'));
+            }
+          }
+          return;
+        }
+
+        if (entry.status === 'suspended') {
+          upsertCloudUserIntoLocal(entry);
           localStorage.removeItem(SESSION_STORAGE_KEY);
+          detachSingleUserWatcher();
           if (typeof window !== 'undefined') {
             window.dispatchEvent(new CustomEvent('quantum_session_revoked'));
           }
+          return;
         }
-        return;
-      }
 
-      if (entry.status === 'suspended') {
-        upsertCloudUserIntoLocal(entry);
-        localStorage.removeItem(SESSION_STORAGE_KEY);
+        const synced = upsertCloudUserIntoLocal(entry);
+        setCurrentSession(synced);
         if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('quantum_session_revoked'));
+          window.dispatchEvent(
+            new CustomEvent('quantum_user_permissions_updated', {
+              detail: { username: synced.username },
+            })
+          );
         }
-        return;
-      }
-
-      const synced = upsertCloudUserIntoLocal(entry);
-      setCurrentSession(synced);
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(
-          new CustomEvent('quantum_user_permissions_updated', {
-            detail: { username: synced.username },
-          })
-        );
-      }
-    })
+      },
+      () => isDisposed || myGen !== watcherGen || !getCurrentSession()
+    )
       .then((unsub) => {
+        if (myGen === watcherGen) {
+          isWatcherPending = false;
+        }
+        if (isDisposed || myGen !== watcherGen || !getCurrentSession() || !auth.currentUser) {
+          unsub();
+          return;
+        }
         unsubSingleUser = unsub;
       })
-      .catch(() => {});
+      .catch(() => {
+        if (myGen === watcherGen) {
+          isWatcherPending = false;
+        }
+      });
   };
 
   const unsubDir = subscribeFirestoreDirectory({
     onAuthChange: (fbUser) => {
-      if (!fbUser && getCurrentSession()) {
-        void ensureAnonymousFirebaseSession();
+      if (!fbUser) {
+        detachSingleUserWatcher();
+        if (getCurrentSession()) {
+          attachSingleUserWatcher();
+        }
+      } else {
+        attachSingleUserWatcher();
       }
-      attachSingleUserWatcher();
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('quantum_user_permissions_updated'));
       }
@@ -2035,14 +2070,20 @@ export function initFirebaseAuthSync(): () => void {
   const handleLocalSessionChange = () => {
     attachSingleUserWatcher();
   };
+  const handleLogoutTeardown = () => {
+    detachSingleUserWatcher();
+  };
   if (typeof window !== 'undefined') {
     window.addEventListener('quantum_user_permissions_updated', handleLocalSessionChange);
+    window.addEventListener('quantum_session_logout', handleLogoutTeardown);
   }
 
   return () => {
-    if (unsubSingleUser) unsubSingleUser();
+    isDisposed = true;
+    detachSingleUserWatcher();
     if (typeof window !== 'undefined') {
       window.removeEventListener('quantum_user_permissions_updated', handleLocalSessionChange);
+      window.removeEventListener('quantum_session_logout', handleLogoutTeardown);
     }
     unsubDir();
   };

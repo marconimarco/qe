@@ -458,6 +458,22 @@ export default function AdminUserManagementModal({
     }
   };
 
+  const ensureCloudAdminBeforeAction = async (): Promise<boolean> => {
+    if (isCloudAdminSessionActive()) return true;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+    setIsSyncingCloud(true);
+    try {
+      const res = await connectAdminCloudSync();
+      setIsCloudConnected(isCloudAdminSessionActive());
+      if (res.success && res.session && onSessionUpdated) {
+        onSessionUpdated(res.session);
+      }
+      return res.success;
+    } finally {
+      setIsSyncingCloud(false);
+    }
+  };
+
   if (!isOpen) return null;
 
   // Handle Add User
@@ -471,6 +487,7 @@ export default function AdminUserManagementModal({
 
     setIsSavingUser(true);
     try {
+      await ensureCloudAdminBeforeAction();
       const res = await createNewUserAsync(currentUser.role, {
         username: newUsername.trim(),
         password: newPassword.trim(),
@@ -544,8 +561,9 @@ export default function AdminUserManagementModal({
     }
   };
 
-  const handleApplyLicenseOnline = () => {
+  const handleApplyLicenseOnline = async () => {
     if (!managingLicenseUser) return;
+    await ensureCloudAdminBeforeAction();
     const days = Math.max(1, Math.min(3650, Math.round(Number(licenseDaysInput) || 30)));
     const res = updateUserAppLicense(currentUser.role, managingLicenseUser.id, {
       days,
@@ -561,8 +579,9 @@ export default function AdminUserManagementModal({
     }
   };
 
-  const handleLockAndRevokeLicense = () => {
+  const handleLockAndRevokeLicense = async () => {
     if (!managingLicenseUser) return;
+    await ensureCloudAdminBeforeAction();
     const res = updateUserAppLicense(currentUser.role, managingLicenseUser.id, {
       days: 0,
       scope: licenseScopeInput,
@@ -578,8 +597,9 @@ export default function AdminUserManagementModal({
     }
   };
 
-  const handleToggleLocalApp = (targetUser: AuthUser, explicitEnabled?: boolean) => {
+  const handleToggleLocalApp = async (targetUser: AuthUser, explicitEnabled?: boolean) => {
     if (targetUser.role === 'admin') return;
+    await ensureCloudAdminBeforeAction();
     const currentlyEnabled = isLocalAppAllowedForUser(targetUser);
     const nextEnabled = explicitEnabled !== undefined ? explicitEnabled : !currentlyEnabled;
     const res = toggleUserLocalAppAccess(currentUser.role, targetUser.id, nextEnabled);
@@ -641,8 +661,9 @@ export default function AdminUserManagementModal({
   };
 
   // Save Permissions (Both Icons and Categories)
-  const handleSaveAllPermissions = () => {
+  const handleSaveAllPermissions = async () => {
     if (!managingIconsUser) return;
+    await ensureCloudAdminBeforeAction();
     const resIcons = updateUserIconPermissions(currentUser.role, managingIconsUser.id, userSelectedIcons);
     const resCategories = updateUserAgentAiCategoryPermissions(currentUser.role, managingIconsUser.id, userSelectedCategories);
     
@@ -703,6 +724,7 @@ export default function AdminUserManagementModal({
 
     setIsSavingUser(true);
     try {
+      await ensureCloudAdminBeforeAction();
       const res = await updateExistingUserAsync(
         currentUser.role,
         editingUser.id,
@@ -738,11 +760,12 @@ export default function AdminUserManagementModal({
   };
 
   // Handle Toggle Status (Quick activate/suspend)
-  const handleToggleStatus = (targetUser: AuthUser) => {
+  const handleToggleStatus = async (targetUser: AuthUser) => {
     if (targetUser.id === currentUser.id) {
       showToast('error', 'Non puoi sospendere il tuo account attivo.');
       return;
     }
+    await ensureCloudAdminBeforeAction();
     const newStat: UserStatus = targetUser.status === 'active' ? 'suspended' : 'active';
     const res = updateExistingUser(currentUser.role, targetUser.id, { status: newStat });
     if (res.success) {
@@ -754,13 +777,14 @@ export default function AdminUserManagementModal({
   };
 
   // Handle Delete User
-  const handleDeleteUser = (targetUser: AuthUser) => {
+  const handleDeleteUser = async (targetUser: AuthUser) => {
     if (targetUser.id === currentUser.id) {
       showToast('error', 'Non puoi eliminare il tuo account amministratore attualmente in uso.');
       return;
     }
 
     if (window.confirm(`Sei sicuro di voler eliminare definitivamente l'utente "${targetUser.username}" (${targetUser.name})?`)) {
+      await ensureCloudAdminBeforeAction();
       const res = deleteExistingUser(currentUser.role, currentUser.id, targetUser.id);
       if (res.success) {
         showToast('success', res.message);
@@ -2556,22 +2580,14 @@ export default function AdminUserManagementModal({
               )}
 
               {!isCloudConnected && (
-                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-[11px] space-y-2">
-                  <div className="font-bold text-amber-300">
-                    Attenzione: Cloud Admin (Google) non connesso
+                <div className="p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-200 text-[11px] space-y-1.5">
+                  <div className="font-bold text-cyan-300 flex items-center gap-1.5">
+                    <Cloud className="w-3.5 h-3.5" />
+                    <span>Sincronizzazione Cloud automatica al salvataggio</span>
                   </div>
                   <p className="opacity-90 leading-relaxed">
-                    Senza connessione Google Admin, questo utente verrà salvato solo su questo browser e non esisterà su GitHub Pages o Vercel.
+                    Quando clicchi "Crea Utente", l'app collegherà automaticamente il Cloud Admin Google (se richiesto) e renderà subito attivo l'utente su AI Studio, GitHub Pages e Vercel.
                   </p>
-                  <button
-                    type="button"
-                    onClick={handleConnectCloudAdmin}
-                    disabled={isSyncingCloud}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-400 hover:bg-amber-300 text-black font-bold rounded-lg transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    <Cloud className="w-3.5 h-3.5" />
-                    <span>{isSyncingCloud ? 'Connessione...' : 'Connetti Cloud Admin (Google) ora'}</span>
-                  </button>
                 </div>
               )}
 

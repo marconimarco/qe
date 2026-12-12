@@ -839,6 +839,13 @@ export async function ensureAnonymousFirebaseSession(): Promise<{
   errorCode?: string;
   errorMessage?: string;
 }> {
+  if (typeof (auth as any).authStateReady === 'function') {
+    try {
+      await (auth as any).authStateReady();
+    } catch {
+      // ignore
+    }
+  }
   if (auth.currentUser) {
     return { ok: true };
   }
@@ -1010,18 +1017,21 @@ export async function authenticateUserViaCloudDirectory(
 
 export async function subscribeSingleAuthDirectoryEntry(
   username: string,
-  onUpdate: (entry: AuthUser | null) => void
+  onUpdate: (entry: AuthUser | null) => void,
+  shouldCancel?: () => boolean
 ): Promise<() => void> {
   const cleanUsername = (username || '').trim();
-  if (!cleanUsername) return () => {};
+  if (!cleanUsername || shouldCancel?.()) return () => {};
   const anon = await ensureAnonymousFirebaseSession();
-  if (!anon.ok) return () => {};
+  if (!anon.ok || shouldCancel?.() || !auth.currentUser) return () => {};
 
   const lookupHash = await computeUsernameLookupHash(cleanUsername);
+  if (shouldCancel?.() || !auth.currentUser) return () => {};
   const path = `auth_directory/${lookupHash}`;
   return onSnapshot(
     doc(db, 'auth_directory', lookupHash),
     (snap) => {
+      if (shouldCancel?.()) return;
       if (!snap.exists()) {
         onUpdate(null);
         return;
@@ -1029,6 +1039,9 @@ export async function subscribeSingleAuthDirectoryEntry(
       onUpdate(mapDirectoryEntryToAuthUser(snap.data(), cleanUsername));
     },
     (err) => {
+      if (shouldCancel?.() || !auth.currentUser) {
+        return;
+      }
       handleFirestoreError(err, OperationType.GET, path);
     }
   );
@@ -1095,6 +1108,7 @@ export function subscribeFirestoreDirectory(callbacks: {
           callbacks.onCloudUsers(users, true);
         },
         (err) => {
+          if (!auth.currentUser) return;
           handleFirestoreError(err, OperationType.LIST, 'app_users');
         }
       );
@@ -1108,6 +1122,7 @@ export function subscribeFirestoreDirectory(callbacks: {
           callbacks.onCloudLogs(logs);
         },
         (err) => {
+          if (!auth.currentUser) return;
           handleFirestoreError(err, OperationType.LIST, 'access_logs');
         }
       );
@@ -1122,6 +1137,7 @@ export function subscribeFirestoreDirectory(callbacks: {
           callbacks.onCloudUsers(users, false);
         },
         (err) => {
+          if (!auth.currentUser) return;
           handleFirestoreError(err, OperationType.LIST, 'app_users');
         }
       );

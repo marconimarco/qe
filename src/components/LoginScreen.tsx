@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Key, Lock, User, ArrowRight, AlertCircle, Eye, EyeOff, Cpu, ShieldCheck } from 'lucide-react';
+import { Key, Lock, User, ArrowRight, AlertCircle, Eye, EyeOff, Cpu, ShieldCheck, Cloud } from 'lucide-react';
 import {
   checkCloudDirectoryInitialized,
+  connectAdminCloudSync,
   loginUserAsync,
   hasRegisteredUsers,
   registerInitialAdmin,
@@ -24,6 +25,7 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
   useEffect(() => {
     if (hasLocalUsers) return;
@@ -87,6 +89,22 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
       }
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleGoogleAdminLogin = async () => {
+    setErrorMessage(null);
+    setIsGoogleLoading(true);
+    try {
+      const res = await connectAdminCloudSync();
+      if (res.success && res.session) {
+        setNeedsInitialSetup(false);
+        onLoginSuccess(res.session);
+      } else {
+        setErrorMessage(res.message || 'Accesso Google Admin non riuscito.');
+      }
+    } finally {
+      setIsGoogleLoading(false);
     }
   };
 
@@ -211,7 +229,7 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
             <button
               id="submit-login-button"
               type="submit"
-              disabled={isLoading}
+              disabled={isLoading || isGoogleLoading}
               className="w-full mt-4 py-3.5 px-4 bg-gradient-to-r from-quantum-primary to-cyan-400 hover:from-cyan-300 hover:to-quantum-primary text-black font-display font-bold uppercase tracking-[0.15em] text-xs rounded-xl shadow-[0_0_20px_rgba(0,242,255,0.3)] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               {isLoading ? (
@@ -227,8 +245,29 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
               )}
             </button>
 
+            <div className="pt-3 border-t border-white/10 mt-4">
+              <button
+                type="button"
+                onClick={handleGoogleAdminLogin}
+                disabled={isLoading || isGoogleLoading}
+                className="w-full py-2.5 px-3 bg-white/[0.04] hover:bg-emerald-500/15 border border-white/10 hover:border-emerald-400/40 text-gray-300 hover:text-emerald-200 font-mono text-[11px] rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                {isGoogleLoading ? (
+                  <>
+                    <div className="w-3.5 h-3.5 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin" />
+                    <span>Connessione Admin Cloud...</span>
+                  </>
+                ) : (
+                  <>
+                    <Cloud className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Admin: Entra con Google (Sync Cloud Automatico)</span>
+                  </>
+                )}
+              </button>
+            </div>
+
             {cloudCheckComplete && !hasLocalUsers && !cloudInitialized && (
-              <div className="pt-2 text-center">
+              <div className="pt-1 text-center">
                 <button
                   type="button"
                   onClick={() => {
