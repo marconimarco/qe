@@ -3,6 +3,7 @@ import {
   collection,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   setDoc,
   updateDoc,
@@ -308,23 +309,46 @@ export async function syncAuthDirectoryEntryForUser(
   }
 }
 
+const pendingAdminDocEnsures = new Map<string, Promise<void>>();
+
 export async function ensureBootstrappedAdminDoc(fbUser: FirebaseUser): Promise<void> {
   if (!fbUser.emailVerified || (fbUser.email || '').toLowerCase() !== BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase()) {
     return;
   }
-  const adminRef = doc(db, 'admins', fbUser.uid);
-  try {
-    const snap = await getDoc(adminRef);
-    if (!snap.exists()) {
-      await setDoc(adminRef, {
-        email: (fbUser.email || BOOTSTRAPPED_ADMIN_EMAIL).toLowerCase(),
-        createdBy: fbUser.uid,
-        createdAt: serverTimestamp(),
-      });
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `admins/${fbUser.uid}`);
+  const existingJob = pendingAdminDocEnsures.get(fbUser.uid);
+  if (existingJob) {
+    return existingJob;
   }
+
+  const job = (async () => {
+    const adminRef = doc(db, 'admins', fbUser.uid);
+    try {
+      let exists = false;
+      try {
+        const serverSnap = await getDocFromServer(adminRef);
+        exists = serverSnap.exists();
+      } catch {
+        const cacheSnap = await getDoc(adminRef);
+        exists = cacheSnap.exists();
+      }
+      if (!exists) {
+        await setDoc(adminRef, {
+          email: (fbUser.email || BOOTSTRAPPED_ADMIN_EMAIL).toLowerCase(),
+          createdBy: fbUser.uid,
+          createdAt: serverTimestamp(),
+        });
+      }
+    } catch (error) {
+      // Because firestore.rules grants bootstrapped admin email direct admin privileges via
+      // isBootstrappedAdminEmail(), a transient or race write failure on admins/{uid} must not block login.
+      console.warn('Non-blocking admins doc sync warning:', error);
+    } finally {
+      pendingAdminDocEnsures.delete(fbUser.uid);
+    }
+  })();
+
+  pendingAdminDocEnsures.set(fbUser.uid, job);
+  return job;
 }
 
 export async function syncCreateOrUpdateAppUser(
@@ -605,11 +629,40 @@ export async function signInWithGoogleAndResolveUser(): Promise<{
       let adminUser: AuthUser;
       if (!adminSnap.empty) {
         adminUser = mapDocToAuthUser(adminSnap.docs[0].data());
-        await updateDoc(adminSnap.docs[0].ref, {
-          uid: fbUser.uid,
-          lastLogin: nowIso,
-          updatedAt: serverTimestamp(),
-        });
+        try {
+          await updateDoc(adminSnap.docs[0].ref, {
+            uid: fbUser.uid,
+            lastLogin: nowIso,
+            updatedAt: serverTimestamp(),
+          });
+        } catch (updateErr) {
+          console.warn('Legacy admin doc partial update failed, refreshing normalized admin profile:', updateErr);
+          try {
+            const existingData = adminSnap.docs[0].data();
+            await setDoc(adminSnap.docs[0].ref, {
+              id: adminSnap.docs[0].id,
+              username: clampString(adminUser.username, 64, 'admin'),
+              name: clampString(adminUser.name || fbUser.displayName || 'Super Admin', 128, 'Super Admin'),
+              email: emailLower,
+              role: 'admin',
+              status: 'active',
+              passwordHash: clampString(existingData?.passwordHash, 128, ''),
+              passwordSalt: clampString(existingData?.passwordSalt, 64, ''),
+              hasCloudPassword: Boolean(existingData?.hasCloudPassword),
+              hasAcceptedAgreements: true,
+              acceptedAgreementsTimestamp: clampString(existingData?.acceptedAgreementsTimestamp, 64, nowIso),
+              allowedIcons: ALL_ICONS_FALLBACK,
+              allowedAgentAiCategories: ALL_CATEGORIES_FALLBACK,
+              uid: fbUser.uid,
+              createdByUid: clampString(existingData?.createdByUid, 128, fbUser.uid),
+              lastLogin: nowIso,
+              createdAt: existingData?.createdAt || serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          } catch (fallbackErr) {
+            console.warn('Non-blocking admin profile sync warning:', fallbackErr);
+          }
+        }
       } else {
         const adminId = `usr_admin_${sanitizeFirestoreId(fbUser.uid.slice(0, 12), 'adm')}`;
         adminUser = {

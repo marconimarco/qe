@@ -42,7 +42,8 @@ import {
   toggleUserLocalAppAccess,
   isCloudAdminSessionActive,
   connectAdminCloudSync,
-  forceSyncLocalUsersToCloud
+  forceSyncLocalUsersToCloud,
+  getAllAdminCredentialPasswords
 } from '../services/authService';
 import { AppLockScope, evaluateUserAppLicense, isLocalAppAllowedForUser } from '../lib/appLicense';
 
@@ -122,19 +123,25 @@ export default function AdminUserManagementModal({
   const [showAddPassword, setShowAddPassword] = useState(false);
   const [showEditPassword, setShowEditPassword] = useState(false);
   const [visiblePasswords, setVisiblePasswords] = useState<Record<string, boolean>>({});
+  const [vaultPasswords, setVaultPasswords] = useState<Record<string, string>>({});
   const [copiedPasswordUserId, setCopiedPasswordUserId] = useState<string | null>(null);
+
+  const getResolvedPassword = (user: AuthUser): string => {
+    return vaultPasswords[user.id] || user.password || '';
+  };
 
   const togglePasswordVisibility = (userId: string) => {
     setVisiblePasswords(prev => ({ ...prev, [userId]: !prev[userId] }));
   };
 
   const handleCopyPassword = (user: AuthUser) => {
-    if (!user.password) {
-      showToast('error', 'Password protetta con PBKDF2-SHA512: usa Modifica per impostarne una nuova.');
+    const resolved = getResolvedPassword(user);
+    if (!resolved) {
+      showToast('error', 'Password cifrata su un altro browser/dispositivo: usa "Modifica" per impostarne una nuova visibile qui.');
       return;
     }
     if (navigator.clipboard) {
-      navigator.clipboard.writeText(user.password);
+      navigator.clipboard.writeText(resolved);
       setCopiedPasswordUserId(user.id);
       showToast('success', `Password dell'utente "${user.username}" copiata negli appunti.`);
       setTimeout(() => {
@@ -167,6 +174,9 @@ export default function AdminUserManagementModal({
 
   const loadUsers = () => {
     setUsers(getStoredUsers());
+    void getAllAdminCredentialPasswords()
+      .then((map) => setVaultPasswords(map))
+      .catch(() => {});
   };
 
   const loadLogs = () => {
@@ -910,13 +920,13 @@ export default function AdminUserManagementModal({
                 <div>
                   <div className="font-bold text-white">
                     {isCloudConnected
-                      ? 'Sincronizzazione Cloud Attiva (AI Studio • GitHub Pages • Vercel)'
-                      : 'Modalità Solo Locale: utenti non ancora sincronizzati nel Cloud'}
+                      ? `Sincronizzazione Cloud Attiva (${currentUser.email})`
+                      : `Admin Locale attivo (@${currentUser.username}) — Modalità Solo Locale`}
                   </div>
                   <div className="text-[11px] opacity-85">
                     {isCloudConnected
-                      ? 'Ogni utente creato o modificato qui è subito accessibile da qualsiasi dominio deployato.'
-                      : 'Connetti il tuo account Google Admin (mrcmrcn@gmail.com) per propagare gli utenti su GitHub Pages e Vercel.'}
+                      ? 'Ogni utente creato o modificato qui è subito accessibile su AI Studio, GitHub Pages e Vercel.'
+                      : 'Connetti il tuo account Google Admin (mrcmrcn@gmail.com) per sincronizzare gli utenti locali su Cloud, GitHub Pages e Vercel.'}
                   </div>
                 </div>
               </div>
@@ -1070,29 +1080,44 @@ export default function AdminUserManagementModal({
                                 {user.syncedFromCloud ? 'Cloud: Sincronizzato ✓' : 'Cloud: Solo Locale (non su Vercel/GitHub)'}
                               </span>
                               <span>•</span>
-                              <span className="inline-flex items-center gap-1.5 bg-black/40 px-2 py-0.5 rounded border border-white/10 text-gray-300 font-mono">
-                                <Key className="w-3 h-3 text-amber-400 shrink-0" />
-                                <span className="text-[10px] text-gray-400 font-sans">Password:</span>
-                                <span className="text-white font-bold">
-                                  {visiblePasswords[user.id] ? (user.password || 'Protetta PBKDF2-SHA512 (Locale/Cloud)') : '••••••••'}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => togglePasswordVisibility(user.id)}
-                                  className="text-gray-400 hover:text-white p-0.5 ml-0.5 transition-colors cursor-pointer"
-                                  title={visiblePasswords[user.id] ? 'Nascondi password' : 'Mostra password in chiaro'}
-                                >
-                                  {visiblePasswords[user.id] ? <EyeOff className="w-3 h-3 text-cyan-300" /> : <Eye className="w-3 h-3" />}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleCopyPassword(user)}
-                                  className="text-gray-400 hover:text-quantum-primary p-0.5 transition-colors cursor-pointer"
-                                  title="Copia password negli appunti"
-                                >
-                                  {copiedPasswordUserId === user.id ? <Check className="w-3 h-3 text-green-400" /> : <Copy className="w-3 h-3" />}
-                                </button>
+                              <span className="text-gray-400">
+                                Creato: <strong className="text-gray-200">{new Date(user.createdAt).toLocaleDateString('it-IT')}</strong>
                               </span>
+                              <span>•</span>
+                              {(() => {
+                                const resolvedPw = getResolvedPassword(user);
+                                const isShown = Boolean(visiblePasswords[user.id]);
+                                const displayPw = resolvedPw
+                                  ? resolvedPw
+                                  : user.role === 'admin' && !user.hasCloudPassword
+                                  ? 'Accesso Google Admin (senza password locale)'
+                                  : 'Cifrata su altro browser (usa Modifica)';
+                                return (
+                                  <span className="inline-flex items-center gap-1.5 bg-black/40 px-2 py-0.5 rounded border border-white/10 text-gray-300 font-mono">
+                                    <Key className="w-3 h-3 text-amber-400 shrink-0" />
+                                    <span className="text-[10px] text-gray-400 font-sans">Password:</span>
+                                    <span className={`font-bold ${resolvedPw ? 'text-amber-300 select-all' : 'text-gray-300'}`}>
+                                      {isShown ? displayPw : '••••••••'}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => togglePasswordVisibility(user.id)}
+                                      className="text-gray-400 hover:text-white p-0.5 ml-0.5 transition-colors cursor-pointer"
+                                      title={isShown ? 'Nascondi password' : 'Mostra password in chiaro'}
+                                    >
+                                      {isShown ? <EyeOff className="w-3 h-3 text-cyan-300" /> : <Eye className="w-3 h-3" />}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleCopyPassword(user)}
+                                      className="text-gray-400 hover:text-quantum-primary p-0.5 transition-colors cursor-pointer"
+                                      title="Copia password negli appunti"
+                                    >
+                                      {copiedPasswordUserId === user.id ? <Check className="w-3 h-3 text-green-400" /> : <Copy className="w-3 h-3" />}
+                                    </button>
+                                  </span>
+                                );
+                              })()}
                               <span>•</span>
                               <span className={user.hasAcceptedAgreements ? 'text-green-400' : 'text-amber-400'}>
                                 Consenso: {user.hasAcceptedAgreements ? 'Accettato' : 'In attesa primo login'}
@@ -2621,13 +2646,32 @@ export default function AdminUserManagementModal({
               </div>
 
               <div>
-                <div className="flex items-center justify-between mb-1">
+                <div className="flex items-center justify-between gap-2 mb-1">
                   <label className="block text-[10px] uppercase text-gray-400">
                     Reset Password (lascia vuoto per mantenere)
                   </label>
                   {editingUser && (
-                    <span className="text-[9px] text-gray-400 font-mono">
-                      Password Attuale: <strong className="text-amber-300 font-bold">{editingUser.password || 'Protetta PBKDF2-SHA512 (Locale/Cloud)'}</strong>
+                    <span className="text-[9px] text-gray-400 font-mono flex items-center gap-1.5">
+                      <span>
+                        Attuale:{' '}
+                        <strong className="text-amber-300 font-bold select-all">
+                          {getResolvedPassword(editingUser) || 'Cifrata su altro browser'}
+                        </strong>
+                      </span>
+                      {getResolvedPassword(editingUser) && (
+                        <button
+                          type="button"
+                          onClick={() => handleCopyPassword(editingUser)}
+                          className="text-gray-400 hover:text-quantum-primary cursor-pointer"
+                          title="Copia password attuale"
+                        >
+                          {copiedPasswordUserId === editingUser.id ? (
+                            <Check className="w-3 h-3 text-green-400" />
+                          ) : (
+                            <Copy className="w-3 h-3" />
+                          )}
+                        </button>
+                      )}
                     </span>
                   )}
                 </div>

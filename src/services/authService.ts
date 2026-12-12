@@ -24,6 +24,12 @@ import {
   generateLicenseSecret,
   generateUnlockCodeForUser,
 } from '../lib/appLicense';
+import {
+  getAllAdminCredentialPasswords,
+  removeAdminCredentialPassword,
+  saveAdminCredentialPassword,
+} from '../lib/adminCredentialVault';
+export { getAllAdminCredentialPasswords };
 
 export type UserRole = 'admin' | 'user';
 export type UserStatus = 'active' | 'suspended';
@@ -405,6 +411,7 @@ export async function registerInitialAdmin(params: {
     allowLocalApp: true,
   };
 
+  await saveAdminCredentialPassword(newAdmin.id, cleanPassword);
   saveStoredUsers([newAdmin]);
   setCurrentSession(newAdmin);
   void ensureAnonymousFirebaseSession();
@@ -726,7 +733,22 @@ export async function connectAdminCloudSync(): Promise<{
     const mergedMap = new Map<string, AuthUser>();
     for (const u of [...preUsers, ...getStoredUsers()]) {
       if (u.username && u.username.trim().length >= 2) {
-        mergedMap.set(u.id, u);
+        const existing = mergedMap.get(u.id);
+        mergedMap.set(
+          u.id,
+          existing
+            ? {
+                ...existing,
+                ...u,
+                passwordHash: u.passwordHash || existing.passwordHash,
+                passwordSalt: u.passwordSalt || existing.passwordSalt,
+                hasCloudPassword: Boolean(u.hasCloudPassword || existing.hasCloudPassword),
+                name: u.name && u.name !== u.username ? u.name : existing.name,
+                email:
+                  u.email && !u.email.endsWith('@sparkquantum.internal') ? u.email : existing.email,
+              }
+            : u
+        );
       }
     }
     const mergedList = Array.from(mergedMap.values());
@@ -894,7 +916,8 @@ export function createNewUser(
     };
     saveStoredUsers(users);
     const updateJob = hashPasswordWithSalt(cleanPassword)
-      .then(({ passwordHash, passwordSalt }) => {
+      .then(async ({ passwordHash, passwordSalt }) => {
+        await saveAdminCredentialPassword(targetId, cleanPassword);
         const latestUsers = getStoredUsers();
         const idx = latestUsers.findIndex((u) => u.id === targetId);
         if (idx !== -1) {
@@ -956,7 +979,8 @@ export function createNewUser(
   users.push(newUser);
   saveStoredUsers(users);
   const hashJob = hashPasswordWithSalt(cleanPassword)
-    .then(({ passwordHash, passwordSalt }) => {
+    .then(async ({ passwordHash, passwordSalt }) => {
+      await saveAdminCredentialPassword(newUser.id, cleanPassword);
       const latestUsers = getStoredUsers();
       const idx = latestUsers.findIndex((u) => u.id === newUser.id);
       if (idx !== -1) {
@@ -1145,7 +1169,8 @@ export function updateExistingUser(
   saveStoredUsers(users);
   if (changedPlainPassword) {
     const updatePwJob = hashPasswordWithSalt(changedPlainPassword)
-      .then(({ passwordHash, passwordSalt }) => {
+      .then(async ({ passwordHash, passwordSalt }) => {
+        await saveAdminCredentialPassword(userId, changedPlainPassword);
         const latest = getStoredUsers();
         const idx = latest.findIndex((u) => u.id === userId);
         if (idx !== -1) {
@@ -1607,6 +1632,7 @@ export function deleteExistingUser(
 
   const updated = users.filter(u => u.id !== userIdToDelete);
   saveStoredUsers(updated);
+  removeAdminCredentialPassword(userIdToDelete);
   void syncDeleteAppUser(userIdToDelete, targetUser.username).catch((err) =>
     console.error('Firestore delete user sync failed:', err)
   );
@@ -1620,6 +1646,11 @@ export function resetUsersDatabase(): void {
   const preservedAdmins = currentUsers.filter(
     (u) => u.role === 'admin' && (session ? u.id === session.id : true)
   );
+  for (const u of currentUsers) {
+    if (!preservedAdmins.some((p) => p.id === u.id)) {
+      removeAdminCredentialPassword(u.id);
+    }
+  }
   saveStoredUsers(preservedAdmins);
 }
 
@@ -1696,6 +1727,7 @@ export function reconcileAndSanitizeStorage(): void {
       legacyMigrationStarted = true;
       void (async () => {
         for (const item of legacyUsersToHash) {
+          await saveAdminCredentialPassword(item.id, item.plain);
           const { passwordHash, passwordSalt } = await hashPasswordWithSalt(item.plain);
           const cur = localStorage.getItem(USERS_STORAGE_KEY);
           if (!cur) continue;
@@ -1946,10 +1978,12 @@ export function initFirebaseAuthSync(): () => void {
               syncedFromCloud: true,
             };
           });
-          if (!alreadyMigrated) {
-            for (const lu of localUsers) {
-              if (!merged.some((m) => m.id === lu.id)) {
+          for (const lu of localUsers) {
+            if (!merged.some((m) => m.id === lu.id)) {
+              if (!alreadyMigrated || !lu.syncedFromCloud) {
                 merged.push(lu);
+              } else {
+                removeAdminCredentialPassword(lu.id);
               }
             }
           }
