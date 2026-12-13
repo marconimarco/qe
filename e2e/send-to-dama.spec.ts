@@ -45,19 +45,22 @@ async function openCinecaQuantumPage(page: Page): Promise<void> {
 
 async function navigateToCategoryStep2(page: Page, categorySlug: string): Promise<void> {
   await page.getByTestId(`category-card-${categorySlug}`).click();
-  await page.locator('#wizard-next-btn').click();
   await expect(page.getByTestId('wizard-step2')).toBeVisible();
 }
 
-test.describe('CINECA Quantum — Wizard 4 step, guida integrata e modalità condizionali', () => {
+test.describe('CINECA Quantum — Wizard 4 step, avanzamento automatico e sezioni contestuali', () => {
   test.beforeEach(async ({ context, page }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await openCinecaQuantumPage(page);
   });
 
-  test('1. Percorso completo Step 1→4 su scenario bimodale "Hedging Multilivello"', async ({
+  test('1. Step 1→4 con avanzamento automatico su scenario bimodale "Hedging Multilivello"', async ({
     page,
   }) => {
+    // In Step 1 (home DAMA) sono visibili le opportunità CINECA ma non diagnostica/errori comuni
+    await expect(page.locator('#cineca-access-opportunities')).toBeVisible();
+    await expect(page.locator('#error-diagnostics-section')).toHaveCount(0);
+
     await navigateToCategoryStep2(page, 'finanza-e-mercati');
 
     const hedgingCard = page.locator('#scenario-card-fin-hedging');
@@ -65,10 +68,13 @@ test.describe('CINECA Quantum — Wizard 4 step, guida integrata e modalità con
     await expect(hedgingCard).toContainText('⚛️ QUANTISTICO (SOL)');
     await expect(hedgingCard).toContainText('🧪 SIMULABILE HPC');
 
+    // Click sulla card scenario avanza automaticamente allo Step 3
     await hedgingCard.click();
-    await page.locator('#wizard-next-btn').click();
-
     await expect(page.getByTestId('wizard-step3')).toBeVisible();
+
+    // In Step 3 diagnostica ed errori comuni non ingombrano il fondo pagina
+    await expect(page.locator('#error-diagnostics-section')).toHaveCount(0);
+    await expect(page.locator('#common-errors-accordion')).toHaveCount(0);
 
     const qpuOption = page.locator('#execution-mode-qpu');
     const emulatorOption = page.locator('#execution-mode-emulator');
@@ -81,12 +87,25 @@ test.describe('CINECA Quantum — Wizard 4 step, guida integrata e modalità con
 
     await page.locator('#wizard-next-btn').click();
     await expect(page.getByTestId('wizard-step4')).toBeVisible();
-    await expect(page.locator('#wizard-summary-box')).toContainText('Hedging Multilivello');
+
+    // In Step 4 il riepilogo non ripete "🧪 SIMULABILE HPC"
+    const summaryBox = page.locator('#wizard-summary-box');
+    await expect(summaryBox).toContainText('Hedging Multilivello');
+    await expect(summaryBox).not.toContainText('🧪 SIMULABILE HPC');
 
     await page.locator('#generate-code-btn').click();
     const banner = page.locator('#generated-machine-banner');
     await expect(banner).toBeVisible();
     await expect(banner).toContainText('CODICE PER EMULATORE HPC (Leonardo)');
+
+    // Verifiche automatiche di sola lettura (nessuna checkbox da flaggare)
+    const checklist = page.locator('#pre-submit-checklist');
+    await expect(checklist).toBeVisible();
+    await expect(checklist.locator('input[type="checkbox"]')).toHaveCount(0);
+
+    // Alla fine della preparazione del codice compaiono errori comuni e diagnostica post-esecuzione
+    await expect(page.locator('#common-errors-accordion')).toBeVisible();
+    await expect(page.locator('#error-diagnostics-section')).toBeVisible();
 
     await page.locator('#wizard-back-btn').click();
     await expect(page.getByTestId('wizard-step3')).toBeVisible();
@@ -108,7 +127,7 @@ test.describe('CINECA Quantum — Wizard 4 step, guida integrata e modalità con
     await expect(soloQpuCard).not.toContainText('🧪 SIMULABILE HPC');
 
     await soloQpuCard.click();
-    await page.locator('#wizard-next-btn').click();
+    await expect(page.getByTestId('wizard-step3')).toBeVisible();
 
     const modeSelector = page.locator('#execution-mode-selector');
     await expect(modeSelector).toContainText('Esecuzione su QPU reale NOX');
@@ -130,7 +149,7 @@ test.describe('CINECA Quantum — Wizard 4 step, guida integrata e modalità con
     await expect(soloHpcCard).toContainText('🧪 SIMULABILE HPC');
 
     await soloHpcCard.click();
-    await page.locator('#wizard-next-btn').click();
+    await expect(page.getByTestId('wizard-step3')).toBeVisible();
 
     const modeSelector = page.locator('#execution-mode-selector');
     await expect(modeSelector).toContainText('Emulazione su CPU di Leonardo (nessuna QPU)');
@@ -155,7 +174,7 @@ test.describe('CINECA Quantum — Wizard 4 step, guida integrata e modalità con
     await expect(classicalCard).not.toContainText('🧪 SIMULABILE HPC');
 
     await classicalCard.click();
-    await page.locator('#wizard-next-btn').click();
+    await expect(page.getByTestId('wizard-step3')).toBeVisible();
 
     const modeSelector = page.locator('#execution-mode-selector');
     await expect(modeSelector).toContainText('Metodo classico');
@@ -169,14 +188,14 @@ test.describe('CINECA Quantum — Wizard 4 step, guida integrata e modalità con
     );
   });
 
-  test('5. Legenda #machine-legend visibile nello Step 2 con spiegazione chiara di tutti i badge', async ({
+  test('5. Legenda #machine-legend visibile nello Step 2 con distinzione chiara tra Classico e Simulabile HPC', async ({
     page,
   }) => {
     await navigateToCategoryStep2(page, 'finanza-e-mercati');
 
     const legend = page.locator('#machine-legend');
     await expect(legend).toBeVisible();
-    await expect(legend).toContainText('🟦 CLASSICO');
+    await expect(legend).toContainText('🟦 CLASSICO — Algoritmo tradizionale');
     await expect(legend).toContainText('⚛️ QUANTISTICO (SOL)');
     await expect(legend).toContainText('⚛️ QUANTISTICO (NOX)');
     await expect(legend).toContainText(
@@ -189,7 +208,7 @@ test.describe('CINECA Quantum — Wizard 4 step, guida integrata e modalità con
   }) => {
     await navigateToCategoryStep2(page, 'finanza-e-mercati');
     await page.locator('#scenario-card-fin-hedging').click();
-    await page.locator('#wizard-next-btn').click();
+    await expect(page.getByTestId('wizard-step3')).toBeVisible();
 
     await page.getByTestId('param-help-pulseDurationNs').click();
     const popover = page.getByTestId('param-popover-pulseDurationNs');
@@ -205,7 +224,6 @@ test.describe('CINECA Quantum — Wizard 4 step, guida integrata e modalità con
   }) => {
     await navigateToCategoryStep2(page, 'finanza-e-mercati');
     await page.locator('#scenario-card-fin-hedging').click();
-    await page.locator('#wizard-next-btn').click();
 
     await page.getByTestId('preset-debug-veloce').click();
     await expect(page.locator('#sol-graph-num-nodes')).toHaveValue('4');
@@ -222,7 +240,6 @@ test.describe('CINECA Quantum — Wizard 4 step, guida integrata e modalità con
   }) => {
     await navigateToCategoryStep2(page, 'finanza-e-mercati');
     await page.locator('#scenario-card-fin-hedging').click();
-    await page.locator('#wizard-next-btn').click();
 
     const shotsInput = page.locator('#sol-shots');
     const nextBtn = page.locator('#wizard-next-btn');
@@ -243,7 +260,6 @@ test.describe('CINECA Quantum — Wizard 4 step, guida integrata e modalità con
   }) => {
     await navigateToCategoryStep2(page, 'finanza-e-mercati');
     await page.locator('#scenario-card-fin-hedging').click();
-    await page.locator('#wizard-next-btn').click();
 
     await page.getByTestId('explain-scenario-btn').click();
     const panel = page.locator('#scenario-explanation-panel');
@@ -299,12 +315,14 @@ test.describe('CINECA Quantum — Wizard 4 step, guida integrata e modalità con
     await expect(modal).toBeHidden();
   });
 
-  test('12. W01/W06: Smoke diagnostica errori per pattern SOL (Pulser) senza link Qiskit', async ({
+  test('12. W01/W06: Apertura diagnostica dal menu e analisi errore SOL senza link Qiskit', async ({
     page,
   }) => {
-    const diagnosticsAnchor = page.locator('a[href="#error-diagnostics-section"]');
+    const diagnosticsAnchor = page.locator('#nav-diagnostics-link');
     await expect(diagnosticsAnchor).toBeVisible();
     await diagnosticsAnchor.click();
+
+    await expect(page.locator('#error-diagnostics-section')).toBeVisible();
 
     await page
       .locator('#diagnostics-error-input')

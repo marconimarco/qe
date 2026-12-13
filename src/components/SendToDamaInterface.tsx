@@ -121,17 +121,17 @@ const CINECA_COMMERCIAL_URL = 'https://www.cineca.it/';
 const ICSC_URL = 'https://www.supercomputing-icsc.it/';
 
 const SOL_CHECKLIST_ITEMS: readonly string[] = [
-  'Ho verificato che il numero di atomi/nodi sia ≤ 256.',
-  "Ho controllato i parametri fisici (durata, ampiezza, detuning, forma d'onda) sull'emulatore HPC (CPU di Leonardo, senza QPU).",
-  'Ho verificato che il raggio di blocco Rydberg sia coerente con le coordinate inserite.',
-  "Ho capito che l'invio effettivo sulla QPU reale SOL (calcolo quantistico su hardware) richiede credenziali CINECA e passa dallo scheduler Slurm di Leonardo.",
+  'Numero di atomi/nodi (≤ 256) e coordinate validati automaticamente durante la configurazione.',
+  "Parametri fisici Pulser (durata impulso, ampiezza Rabi, detuning, forma d'onda, shots) verificati entro i limiti operativi.",
+  'Raggio di blocco Rydberg e struttura del registro pronti e coerenti con lo script generato.',
+  "Promemoria operativo: l'invio effettivo su QPU reale SOL (calcolo quantistico su hardware) richiede credenziali CINECA e passa dallo scheduler Slurm di Leonardo.",
 ];
 
 const NOX_CHECKLIST_ITEMS: readonly string[] = [
-  'Ho verificato che il numero di qubit sia ≤ 54.',
-  "Ho controllato il circuito sull'emulatore HPC AerSimulator (CPU di Leonardo, senza QPU) prima dell'invio.",
-  'Ho verificato che optimization_level sia adeguato al mio caso.',
-  "Ho capito che l'invio effettivo sulla QPU reale NOX (calcolo quantistico su hardware) richiede credenziali CINECA e passa dallo scheduler Slurm di Leonardo.",
+  'Numero di qubit (≤ 54) e dati di ingresso validati automaticamente durante la configurazione.',
+  'Parametri Qiskit (shots, optimization_level, tipo di circuito) verificati per la transpilazione.',
+  'Codice pronto per test su emulatore HPC AerSimulator (CPU di Leonardo, senza QPU) o invio su QPU reale NOX.',
+  "Promemoria operativo: l'invio effettivo su QPU reale NOX (calcolo quantistico su hardware) richiede credenziali CINECA e passa dallo scheduler Slurm di Leonardo.",
 ];
 
 interface BestPracticeItem {
@@ -421,6 +421,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
   const { t } = useTranslation();
   const wizardTopRef = useRef<HTMLDivElement | null>(null);
   const footerOpportunitiesRef = useRef<HTMLDivElement | null>(null);
+  const diagnosticsSectionRef = useRef<HTMLElement | null>(null);
   const categoryBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const scenarioBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -450,7 +451,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
   const [isBestPracticesOpen, setIsBestPracticesOpen] = useState<boolean>(false);
   const [openHelpParamKey, setOpenHelpParamKey] = useState<string | null>(null);
 
-  // Step 4: Riepilogo + Generazione codice on-demand + Checklist
+  // Step 4: Riepilogo + Generazione codice on-demand
   const [isCodeGenerated, setIsCodeGenerated] = useState<boolean>(false);
   const [checklistSol, setChecklistSol] =
     useState<[boolean, boolean, boolean, boolean]>(DEFAULT_CHECKLIST);
@@ -461,12 +462,14 @@ export default function SendToDamaInterface({ onBack }: Props) {
   // Persistenza silenziosa su localStorage
   const [hasCheckedStorage, setHasCheckedStorage] = useState<boolean>(false);
 
-  // Footer: Diagnostica errori & Accordion errori comuni & Modal accesso
+  // Sezioni contestuali: Errori comuni (fine Step 4), Diagnostica (fine Step 4 o da nav), Opportunità (Step 1 o da modal)
   const [isCommonErrorsOpen, setIsCommonErrorsOpen] = useState<boolean>(false);
   const [diagnosticInput, setDiagnosticInput] = useState<string>('');
   const [diagnosisResult, setDiagnosisResult] = useState<ErrorDiagnosisResult | null>(null);
   const [copiedDiagnosis, setCopiedDiagnosis] = useState<boolean>(false);
   const [isAccessModalOpen, setIsAccessModalOpen] = useState<boolean>(false);
+  const [forceShowOpportunities, setForceShowOpportunities] = useState<boolean>(false);
+  const [isDiagnosticsOpenFromNav, setIsDiagnosticsOpenFromNav] = useState<boolean>(false);
 
   // Ripristino silenzioso da localStorage all'avvio (nessun banner o avviso invasivo)
   useEffect(() => {
@@ -771,6 +774,18 @@ export default function SendToDamaInterface({ onBack }: Props) {
     });
   };
 
+  const goToStep = (nextStep: 1 | 2 | 3 | 4) => {
+    if (nextStep === 4) {
+      setIsCodeGenerated(false);
+    }
+    setOpenHelpParamKey(null);
+    setForceShowOpportunities(false);
+    setWizardStep(nextStep);
+    window.requestAnimationFrame(() => {
+      wizardTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  };
+
   const handleSelectCategory = (catName: CategoryName) => {
     if (selectedCategory !== catName) {
       setSelectedCategory(catName);
@@ -779,6 +794,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
       setInvalidFields({});
       setIsCodeGenerated(false);
     }
+    goToStep(2);
   };
 
   const handleSelectScenario = (scenario: QuantumScenario) => {
@@ -804,6 +820,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
     setIsCodeGenerated(false);
     setCopiedTarget(null);
     setSyncSeq((s) => s + 1);
+    goToStep(3);
   };
 
   const handleApplyPreset = (presetId: WizardPresetId) => {
@@ -843,6 +860,8 @@ export default function SendToDamaInterface({ onBack }: Props) {
     setInvalidFields({});
     setIsCodeGenerated(false);
     setOpenHelpParamKey(null);
+    setForceShowOpportunities(false);
+    setIsDiagnosticsOpenFromNav(false);
     setSyncSeq((s) => s + 1);
     try {
       window.localStorage.removeItem(WIZARD_STORAGE_KEY);
@@ -851,17 +870,6 @@ export default function SendToDamaInterface({ onBack }: Props) {
     }
     window.requestAnimationFrame(() => {
       wizardTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
-  };
-
-  const goToStep = (nextStep: 1 | 2 | 3 | 4) => {
-    if (nextStep === 4) {
-      setIsCodeGenerated(false);
-    }
-    setOpenHelpParamKey(null);
-    setWizardStep(nextStep);
-    window.requestAnimationFrame(() => {
-      wizardTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     });
   };
 
@@ -963,48 +971,21 @@ export default function SendToDamaInterface({ onBack }: Props) {
 
   const handleScrollToOpportunities = () => {
     setIsAccessModalOpen(false);
+    setForceShowOpportunities(true);
     window.requestAnimationFrame(() => {
       footerOpportunitiesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   };
 
+  const handleOpenDiagnosticsFromNav = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    setIsDiagnosticsOpenFromNav(true);
+    window.requestAnimationFrame(() => {
+      diagnosticsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
+
   const activeChecklistItems = isSol ? SOL_CHECKLIST_ITEMS : NOX_CHECKLIST_ITEMS;
-  const activeChecklistValues = isSol ? checklistSol : checklistNox;
-  const isChecklistComplete = activeChecklistValues.every(Boolean);
-
-  const handleToggleChecklistItem = (idx: number) => {
-    if (isSol) {
-      setChecklistSol((prev) => {
-        const next: [boolean, boolean, boolean, boolean] = [...prev] as [
-          boolean,
-          boolean,
-          boolean,
-          boolean,
-        ];
-        next[idx] = !next[idx];
-        return next;
-      });
-    } else {
-      setChecklistNox((prev) => {
-        const next: [boolean, boolean, boolean, boolean] = [...prev] as [
-          boolean,
-          boolean,
-          boolean,
-          boolean,
-        ];
-        next[idx] = !next[idx];
-        return next;
-      });
-    }
-  };
-
-  const handleCheckAllChecklist = () => {
-    if (isSol) {
-      setChecklistSol([true, true, true, true]);
-    } else {
-      setChecklistNox([true, true, true, true]);
-    }
-  };
 
   const scenarioExplanation = useMemo(
     () => (selectedScenario ? buildScenarioExplanation(selectedScenario) : null),
@@ -1052,7 +1033,9 @@ export default function SendToDamaInterface({ onBack }: Props) {
 
         <div className="flex items-center gap-4 shrink-0">
           <a
+            id="nav-diagnostics-link"
             href="#error-diagnostics-section"
+            onClick={handleOpenDiagnosticsFromNav}
             className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-cyan-300 hover:text-cyan-200 underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
           >
             <Stethoscope className="w-3.5 h-3.5 shrink-0" />
@@ -1223,7 +1206,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs text-slate-200 leading-relaxed">
                 <div>
-                  <span className="font-mono font-semibold text-slate-100">🟦 CLASSICO</span> — Calcolo classico su risorse HPC (CPU/GPU di Leonardo, senza QPU).
+                  <span className="font-mono font-semibold text-slate-100">🟦 CLASSICO</span> — Algoritmo tradizionale (non quantistico) eseguito sui nodi standard di Leonardo.
                 </div>
                 <div>
                   <span className="font-mono font-semibold text-amber-300">⚛️ QUANTISTICO (SOL)</span> — QPU reale SOL (Pasqal a 140 atomi neutri — calcolo quantistico su hardware con Pulser).
@@ -2556,12 +2539,6 @@ export default function SendToDamaInterface({ onBack }: Props) {
                       ⚛️ QUANTISTICO (NOX)
                     </span>
                   )}
-
-                  {scenarioModes.includes('emulator') && (
-                    <span className="px-2 py-1 rounded-md border border-emerald-500/35 bg-emerald-950/30 text-emerald-200 text-[11px] font-mono font-medium">
-                      🧪 SIMULABILE HPC
-                    </span>
-                  )}
                 </div>
               </div>
 
@@ -2657,63 +2634,31 @@ export default function SendToDamaInterface({ onBack }: Props) {
                   </span>
                 </div>
 
-                {/* Checklist pre-invio (solo per scenari quantistici) */}
+                {/* Riepilogo verifiche automatiche già eseguite dal wizard (sola lettura) */}
                 {!isClassicalSelected && (
                   <div
                     id="pre-submit-checklist"
-                    className="rounded-xl border border-slate-800 bg-[#080B12] p-4 sm:p-5 space-y-3.5"
+                    className="rounded-xl border border-slate-800 bg-[#080B12] p-4 sm:p-5 space-y-3"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        <h4 className="text-sm sm:text-base font-display font-semibold text-white">
-                          Checklist prima dell&apos;invio
-                        </h4>
-                        {isChecklistComplete && (
-                          <span
-                            id="checklist-completed-badge"
-                            className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md border border-emerald-500/40 bg-emerald-950/35 text-emerald-300 text-xs font-mono font-semibold"
-                          >
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>Checklist completata</span>
-                          </span>
-                        )}
-                      </div>
+                    <h4 className="text-sm sm:text-base font-display font-semibold text-white">
+                      Verifiche automatiche completate e note operative
+                    </h4>
 
-                      <button
-                        id="mark-all-checklist-btn"
-                        type="button"
-                        onClick={handleCheckAllChecklist}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-900 hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        <span>Segna tutte come verificate</span>
-                      </button>
-                    </div>
-
-                    <div className="space-y-2">
+                    <ul className="space-y-2">
                       {activeChecklistItems.map((label, idx) => (
-                        <label
+                        <li
                           key={label}
-                          className="flex items-start gap-2.5 text-xs sm:text-sm text-slate-200 cursor-pointer select-none py-1"
+                          className="flex items-start gap-2.5 text-xs sm:text-sm text-slate-200 leading-relaxed"
                         >
-                          <input
-                            type="checkbox"
-                            checked={activeChecklistValues[idx]}
-                            onChange={() => handleToggleChecklistItem(idx)}
-                            className={`mt-0.5 w-4 h-4 rounded border-slate-600 bg-[#05070C] cursor-pointer ${
-                              isSol ? 'accent-amber-400' : 'accent-cyan-400'
-                            }`}
-                          />
-                          <span
-                            className={
-                              activeChecklistValues[idx] ? 'text-slate-100' : 'text-slate-300'
-                            }
-                          >
-                            {label}
-                          </span>
-                        </label>
+                          {idx < activeChecklistItems.length - 1 ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                          ) : (
+                            <Info className="w-4 h-4 text-cyan-300 shrink-0 mt-0.5" />
+                          )}
+                          <span>{label}</span>
+                        </li>
                       ))}
-                    </div>
+                    </ul>
                   </div>
                 )}
 
@@ -2877,275 +2822,297 @@ export default function SendToDamaInterface({ onBack }: Props) {
         </div>
       </section>
 
-      {/* FOOTER + DIAGNOSTICA ERRORI (AGGIUNTA 8) + ERRORI COMUNI (AGGIUNTA 4) + OPPORTUNITÀ (AGGIUNTA 11) */}
-      <footer className="mt-auto pt-6 border-t border-slate-800/80 space-y-6">
-        {/* AGGIUNTA 8: DIAGNOSTICA ERRORI CINECA QUANTUM */}
-        <section
-          id="error-diagnostics-section"
-          aria-labelledby="diagnostics-heading"
-          className="rounded-xl border border-slate-800 bg-[#0B0F17] p-4 sm:p-5 space-y-4"
-        >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div>
-              <h3
-                id="diagnostics-heading"
-                className="text-sm sm:text-base font-display font-semibold text-white flex items-center gap-2"
-              >
-                <Stethoscope className="w-4 h-4 text-cyan-300 shrink-0" />
-                <span>Diagnostica errori CINECA Quantum</span>
-              </h3>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Incolla un messaggio di errore ricevuto da Slurm, Pulser, Qiskit, IQM o Pasqal per ottenere una spiegazione e un suggerimento operativo.
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            <label htmlFor="diagnostics-error-input" className="sr-only">
-              Messaggio di errore da analizzare
-            </label>
-            <textarea
-              id="diagnostics-error-input"
-              rows={3}
-              value={diagnosticInput}
-              onChange={(e) => setDiagnosticInput(e.target.value)}
-              placeholder="Es. CircuitJob.data.errors, validate_sequence failed, IQM_TOKENS_FILE not found, sbatch error, ModuleNotFoundError..."
-              className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3 text-xs sm:text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
-            />
-
-            <div className="flex flex-wrap items-center gap-2.5">
+      {/* SEZIONI CONTESTUALI: Opportunità in pagina principale (Step 1), Errori comuni & Diagnostica a fine generazione (Step 4) o da navbar */}
+      {(wizardStep === 1 ||
+        forceShowOpportunities ||
+        (wizardStep === 4 && isCodeGenerated) ||
+        isDiagnosticsOpenFromNav) && (
+        <footer className="mt-auto pt-6 border-t border-slate-800/80 space-y-6">
+          {/* Errori comuni e come risolverli: mostrato alla fine della preparazione del codice (Step 4 generato) */}
+          {wizardStep === 4 && isCodeGenerated && (
+            <div
+              id="common-errors-accordion"
+              className="rounded-xl border border-slate-800 bg-[#0B0F17] overflow-hidden"
+            >
               <button
-                id="analyze-error-btn"
+                id="common-errors-toggle-btn"
                 type="button"
-                onClick={handleAnalyzeError}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                aria-expanded={isCommonErrorsOpen}
+                onClick={() => setIsCommonErrorsOpen((prev) => !prev)}
+                className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left text-sm font-display font-semibold text-slate-100 hover:bg-slate-900/60 transition-colors cursor-pointer"
               >
-                <Stethoscope className="w-4 h-4 shrink-0" />
-                <span>Analizza errore</span>
+                <span className="flex items-center gap-2">
+                  <HelpCircle className="w-4 h-4 text-cyan-300 shrink-0" />
+                  <span>Errori comuni e come risolverli</span>
+                </span>
+                {isCommonErrorsOpen ? (
+                  <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                )}
               </button>
 
-              {diagnosisResult && (
-                <button
-                  id="copy-diagnosis-btn"
-                  type="button"
-                  onClick={handleCopyDiagnosis}
-                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-900 hover:bg-slate-800 text-xs sm:text-sm font-medium text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  {copiedDiagnosis ? (
-                    <>
-                      <Check className="w-4 h-4 text-emerald-400" />
-                      <span className="text-emerald-300">Diagnosi copiata</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-4 h-4" />
-                      <span>Copia diagnosi</span>
-                    </>
-                  )}
-                </button>
+              {isCommonErrorsOpen && (
+                <div className="px-4 pb-4 pt-2 border-t border-slate-800 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-slate-300 leading-relaxed">
+                  <div className="space-y-2">
+                    <h4 className="font-mono font-semibold text-amber-300">Per SOL (Pasqal):</h4>
+                    <ul className="space-y-1.5 list-disc pl-4">
+                      <li>
+                        <strong className="text-slate-100">La sequenza non supera la validazione:</strong>{' '}
+                        verifica che le coordinate degli atomi siano entro i limiti del dispositivo e che il raggio di blocco sia coerente. Usa la validazione Pulser sull&apos;emulatore HPC (CPU di Leonardo, senza QPU) prima dell&apos;invio.
+                      </li>
+                      <li>
+                        <strong className="text-slate-100">Job rifiutato per tempo di esecuzione:</strong>{' '}
+                        riduci la durata dell&apos;impulso o il numero di shots.
+                      </li>
+                      <li>
+                        <strong className="text-slate-100">Risultati con rumore elevato:</strong>{' '}
+                        aumenta gli shots o verifica la calibrazione del dispositivo.
+                      </li>
+                    </ul>
+                  </div>
+
+                  <div className="space-y-2">
+                    <h4 className="font-mono font-semibold text-cyan-300">Per NOX (IQM):</h4>
+                    <ul className="space-y-1.5 list-disc pl-4">
+                      <li>
+                        <strong className="text-slate-100">Circuito disqualificato per tempo di coerenza:</strong>{' '}
+                        riduci la profondità del circuito (aumenta optimization_level) o semplifica le operazioni.
+                      </li>
+                      <li>
+                        <strong className="text-slate-100">Errore di autenticazione:</strong>{' '}
+                        verifica che le credenziali IQM siano configurate correttamente nell&apos;ambiente CINECA.
+                      </li>
+                      <li>
+                        <strong className="text-slate-100">Risultati inattesi:</strong>{' '}
+                        controlla la fase di transpilazione e verifica il circuito sull&apos;emulatore HPC (CPU di Leonardo, senza QPU) prima dell&apos;invio.
+                      </li>
+                    </ul>
+                  </div>
+
+                  <div className="space-y-2">
+                    <h4 className="font-mono font-semibold text-slate-200">Per entrambi:</h4>
+                    <ul className="space-y-1.5 list-disc pl-4">
+                      <li>
+                        <strong className="text-slate-100">Il job resta in coda:</strong>{' '}
+                        è normale, la QPU reale (risorsa quantistica su hardware) è condivisa tra i progetti. Controlla lo stato con i comandi Slurm appropriati.
+                      </li>
+                      <li>
+                        <strong className="text-slate-100">Il codice generato non gira nel mio ambiente:</strong>{' '}
+                        verifica di aver caricato i moduli corretti (pulser per SOL, qiskit per NOX) e di aver configurato le credenziali CINECA.
+                      </li>
+                    </ul>
+                  </div>
+                </div>
               )}
             </div>
-          </div>
+          )}
 
-          {diagnosisResult && (
-            <div
-              id="diagnostics-result-box"
-              className={`rounded-lg border p-4 space-y-2.5 text-xs sm:text-sm ${
-                diagnosisResult.matched
-                  ? 'border-cyan-500/40 bg-cyan-950/20 text-slate-100'
-                  : 'border-amber-500/40 bg-amber-950/20 text-amber-100'
-              }`}
+          {/* Diagnostica errori CINECA Quantum: visibile alla fine (dopo generazione codice) oppure su richiesta dal menu "Diagnostica" */}
+          {((wizardStep === 4 && isCodeGenerated) || isDiagnosticsOpenFromNav) && (
+            <section
+              id="error-diagnostics-section"
+              ref={diagnosticsSectionRef}
+              aria-labelledby="diagnostics-heading"
+              className="rounded-xl border border-slate-800 bg-[#0B0F17] p-4 sm:p-5 space-y-4"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-display font-semibold text-white">
-                  {diagnosisResult.title}
-                </span>
-                <span className="text-[11px] font-mono text-slate-400">
-                  Pattern: {diagnosisResult.matchedPatternLabel}
-                </span>
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                <div>
+                  <h3
+                    id="diagnostics-heading"
+                    className="text-sm sm:text-base font-display font-semibold text-white flex items-center gap-2"
+                  >
+                    <Stethoscope className="w-4 h-4 text-cyan-300 shrink-0" />
+                    <span>Diagnostica errori CINECA Quantum (post-esecuzione)</span>
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
+                    Hai già lanciato lo script su Leonardo e hai ricevuto un errore dal terminale Slurm, Pulser, Qiskit, IQM o Pasqal? Incollalo qui per ottenere una spiegazione e un suggerimento operativo.
+                  </p>
+                </div>
+
+                {isDiagnosticsOpenFromNav && !(wizardStep === 4 && isCodeGenerated) && (
+                  <button
+                    type="button"
+                    onClick={() => setIsDiagnosticsOpenFromNav(false)}
+                    className="text-xs font-mono text-slate-400 hover:text-white underline cursor-pointer shrink-0 self-start"
+                  >
+                    Chiudi diagnostica
+                  </button>
+                )}
               </div>
 
-              <p className="leading-relaxed text-slate-200">
-                {diagnosisResult.explanation}
+              <div className="space-y-3">
+                <label htmlFor="diagnostics-error-input" className="sr-only">
+                  Messaggio di errore da analizzare
+                </label>
+                <textarea
+                  id="diagnostics-error-input"
+                  rows={3}
+                  value={diagnosticInput}
+                  onChange={(e) => setDiagnosticInput(e.target.value)}
+                  placeholder="Es. CircuitJob.data.errors, validate_sequence failed, IQM_TOKENS_FILE not found, sbatch error, ModuleNotFoundError..."
+                  className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3 text-xs sm:text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
+                />
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    id="analyze-error-btn"
+                    type="button"
+                    onClick={handleAnalyzeError}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Stethoscope className="w-4 h-4 shrink-0" />
+                    <span>Analizza errore</span>
+                  </button>
+
+                  {diagnosisResult && (
+                    <button
+                      id="copy-diagnosis-btn"
+                      type="button"
+                      onClick={handleCopyDiagnosis}
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-900 hover:bg-slate-800 text-xs sm:text-sm font-medium text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      {copiedDiagnosis ? (
+                        <>
+                          <Check className="w-4 h-4 text-emerald-400" />
+                          <span className="text-emerald-300">Diagnosi copiata</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-4 h-4" />
+                          <span>Copia diagnosi</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {diagnosisResult && (
+                <div
+                  id="diagnostics-result-box"
+                  className={`rounded-lg border p-4 space-y-2.5 text-xs sm:text-sm ${
+                    diagnosisResult.matched
+                      ? 'border-cyan-500/40 bg-cyan-950/20 text-slate-100'
+                      : 'border-amber-500/40 bg-amber-950/20 text-amber-100'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-display font-semibold text-white">
+                      {diagnosisResult.title}
+                    </span>
+                    <span className="text-[11px] font-mono text-slate-400">
+                      Pattern: {diagnosisResult.matchedPatternLabel}
+                    </span>
+                  </div>
+
+                  <p className="leading-relaxed text-slate-200">
+                    {diagnosisResult.explanation}
+                  </p>
+
+                  <div className="flex flex-wrap items-center gap-4 pt-1">
+                    {(diagnosisResult.category === 'SOL' ||
+                      diagnosisResult.category === 'COMMON' ||
+                      diagnosisResult.category === 'UNKNOWN') && (
+                      <a
+                        href={PULSER_DOC_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 text-xs font-mono text-amber-300 hover:text-amber-200 underline underline-offset-2"
+                      >
+                        <span>Documentazione Pulser</span>
+                        <ExternalLink className="w-3 h-3 shrink-0" />
+                      </a>
+                    )}
+
+                    {(diagnosisResult.category === 'NOX' ||
+                      diagnosisResult.category === 'COMMON' ||
+                      diagnosisResult.category === 'UNKNOWN') && (
+                      <a
+                        href={QISKIT_DOC_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 text-xs font-mono text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
+                      >
+                        <span>Documentazione Qiskit</span>
+                        <ExternalLink className="w-3 h-3 shrink-0" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Opportunità di accesso alle risorse CINECA: nella pagina principale (Step 1) o su richiesta dal modal accesso */}
+          {(wizardStep === 1 || forceShowOpportunities) && (
+            <div
+              id="cineca-access-opportunities"
+              ref={footerOpportunitiesRef}
+              className="rounded-xl border border-slate-800 bg-[#0B0F17] p-4 sm:p-5 space-y-3"
+            >
+              <h3 className="text-sm sm:text-base font-display font-semibold text-white">
+                Opportunità di accesso alle risorse CINECA
+              </h3>
+
+              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs sm:text-sm">
+                <li>
+                  <a
+                    href={CINECA_HPC_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
+                  >
+                    <span>Bandi ISCRA-C per accesso accademico a NOX e SOL</span>
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href={CINECA_COMMERCIAL_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
+                  >
+                    <span>Accesso commerciale per aziende</span>
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href={ICSC_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
+                  >
+                    <span>Centro Nazionale ICSC</span>
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href={CINECA_HPC_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
+                  >
+                    <span>Documentazione Quantum Computing CINECA</span>
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                  </a>
+                </li>
+              </ul>
+
+              <p className="text-xs text-slate-300 leading-relaxed pt-1 border-t border-slate-800/80">
+                Questa pagina genera codice di partenza. Per ottenere l&apos;accesso effettivo alle QPU reali (calcolo quantistico su hardware) e alle partizioni HPC (calcolo ad alte prestazioni su CPU/GPU di Leonardo), è necessario presentare domanda tramite i bandi CINECA o contattare il supporto commerciale.
               </p>
-
-              <div className="flex flex-wrap items-center gap-4 pt-1">
-                {(diagnosisResult.category === 'SOL' ||
-                  diagnosisResult.category === 'COMMON' ||
-                  diagnosisResult.category === 'UNKNOWN') && (
-                  <a
-                    href={PULSER_DOC_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs font-mono text-amber-300 hover:text-amber-200 underline underline-offset-2"
-                  >
-                    <span>Documentazione Pulser</span>
-                    <ExternalLink className="w-3 h-3 shrink-0" />
-                  </a>
-                )}
-
-                {(diagnosisResult.category === 'NOX' ||
-                  diagnosisResult.category === 'COMMON' ||
-                  diagnosisResult.category === 'UNKNOWN') && (
-                  <a
-                    href={QISKIT_DOC_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs font-mono text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
-                  >
-                    <span>Documentazione Qiskit</span>
-                    <ExternalLink className="w-3 h-3 shrink-0" />
-                  </a>
-                )}
-              </div>
             </div>
           )}
-        </section>
 
-        {/* Accordion statico "Errori comuni e come risolverli" */}
-        <div
-          id="common-errors-accordion"
-          className="rounded-xl border border-slate-800 bg-[#0B0F17] overflow-hidden"
-        >
-          <button
-            id="common-errors-toggle-btn"
-            type="button"
-            aria-expanded={isCommonErrorsOpen}
-            onClick={() => setIsCommonErrorsOpen((prev) => !prev)}
-            className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left text-sm font-display font-semibold text-slate-100 hover:bg-slate-900/60 transition-colors cursor-pointer"
-          >
-            <span className="flex items-center gap-2">
-              <HelpCircle className="w-4 h-4 text-cyan-300 shrink-0" />
-              <span>Errori comuni e come risolverli</span>
-            </span>
-            {isCommonErrorsOpen ? (
-              <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
-            ) : (
-              <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
-            )}
-          </button>
-
-          {isCommonErrorsOpen && (
-            <div className="px-4 pb-4 pt-2 border-t border-slate-800 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-slate-300 leading-relaxed">
-              <div className="space-y-2">
-                <h4 className="font-mono font-semibold text-amber-300">Per SOL (Pasqal):</h4>
-                <ul className="space-y-1.5 list-disc pl-4">
-                  <li>
-                    <strong className="text-slate-100">La sequenza non supera la validazione:</strong>{' '}
-                    verifica che le coordinate degli atomi siano entro i limiti del dispositivo e che il raggio di blocco sia coerente. Usa la validazione Pulser sull&apos;emulatore HPC (CPU di Leonardo, senza QPU) prima dell&apos;invio.
-                  </li>
-                  <li>
-                    <strong className="text-slate-100">Job rifiutato per tempo di esecuzione:</strong>{' '}
-                    riduci la durata dell&apos;impulso o il numero di shots.
-                  </li>
-                  <li>
-                    <strong className="text-slate-100">Risultati con rumore elevato:</strong>{' '}
-                    aumenta gli shots o verifica la calibrazione del dispositivo.
-                  </li>
-                </ul>
-              </div>
-
-              <div className="space-y-2">
-                <h4 className="font-mono font-semibold text-cyan-300">Per NOX (IQM):</h4>
-                <ul className="space-y-1.5 list-disc pl-4">
-                  <li>
-                    <strong className="text-slate-100">Circuito disqualificato per tempo di coerenza:</strong>{' '}
-                    riduci la profondità del circuito (aumenta optimization_level) o semplifica le operazioni.
-                  </li>
-                  <li>
-                    <strong className="text-slate-100">Errore di autenticazione:</strong>{' '}
-                    verifica che le credenziali IQM siano configurate correttamente nell&apos;ambiente CINECA.
-                  </li>
-                  <li>
-                    <strong className="text-slate-100">Risultati inattesi:</strong>{' '}
-                    controlla la fase di transpilazione e verifica il circuito sull&apos;emulatore HPC (CPU di Leonardo, senza QPU) prima dell&apos;invio.
-                  </li>
-                </ul>
-              </div>
-
-              <div className="space-y-2">
-                <h4 className="font-mono font-semibold text-slate-200">Per entrambi:</h4>
-                <ul className="space-y-1.5 list-disc pl-4">
-                  <li>
-                    <strong className="text-slate-100">Il job resta in coda:</strong>{' '}
-                    è normale, la QPU reale (risorsa quantistica su hardware) è condivisa tra i progetti. Controlla lo stato con i comandi Slurm appropriati.
-                  </li>
-                  <li>
-                    <strong className="text-slate-100">Il codice generato non gira nel mio ambiente:</strong>{' '}
-                    verifica di aver caricato i moduli corretti (pulser per SOL, qiskit per NOX) e di aver configurato le credenziali CINECA.
-                  </li>
-                </ul>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* AGGIUNTA 11: OPPORTUNITÀ DI ACCESSO ALLE RISORSE CINECA */}
-        <div
-          id="cineca-access-opportunities"
-          ref={footerOpportunitiesRef}
-          className="rounded-xl border border-slate-800 bg-[#0B0F17] p-4 sm:p-5 space-y-3"
-        >
-          <h3 className="text-sm sm:text-base font-display font-semibold text-white">
-            Opportunità di accesso alle risorse CINECA
-          </h3>
-
-          <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs sm:text-sm">
-            <li>
-              <a
-                href={CINECA_HPC_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
-              >
-                <span>Bandi ISCRA-C per accesso accademico a NOX e SOL</span>
-                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-              </a>
-            </li>
-            <li>
-              <a
-                href={CINECA_COMMERCIAL_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
-              >
-                <span>Accesso commerciale per aziende</span>
-                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-              </a>
-            </li>
-            <li>
-              <a
-                href={ICSC_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
-              >
-                <span>Centro Nazionale ICSC</span>
-                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-              </a>
-            </li>
-            <li>
-              <a
-                href={CINECA_HPC_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
-              >
-                <span>Documentazione Quantum Computing CINECA</span>
-                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-              </a>
-            </li>
-          </ul>
-
-          <p className="text-xs text-slate-300 leading-relaxed pt-1 border-t border-slate-800/80">
-            Questa pagina genera codice di partenza. Per ottenere l&apos;accesso effettivo alle QPU reali (calcolo quantistico su hardware) e alle partizioni HPC (calcolo ad alte prestazioni su CPU/GPU di Leonardo), è necessario presentare domanda tramite i bandi CINECA o contattare il supporto commerciale.
+          <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
+            La generazione del codice avviene nel browser. I dati inseriti popolano gli script Python (Pulser per SOL, Qiskit per NOX o template classico per nodi HPC di Leonardo). Il codice è etichettato in modo esplicito e pronto per essere eseguito nel tuo ambiente CINECA.
           </p>
-        </div>
-
-        <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-          La generazione del codice avviene nel browser. I dati inseriti popolano gli script Python (Pulser per SOL, Qiskit per NOX o template classico per nodi HPC di Leonardo). Il codice è etichettato in modo esplicito e pronto per essere eseguito nel tuo ambiente CINECA.
-        </p>
-      </footer>
+        </footer>
+      )}
 
       {/* MODAL "COME OTTENERE L'ACCESSO?" (AGGIUNTA 11) */}
       {isAccessModalOpen && (
