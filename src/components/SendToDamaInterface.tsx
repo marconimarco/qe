@@ -3,12 +3,12 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
-  Bookmark,
   BookOpen,
   Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clock,
   Copy,
   Cpu,
   Download,
@@ -16,18 +16,16 @@ import {
   Eye,
   FileCode2,
   HelpCircle,
-  History,
+  Info,
   RotateCcw,
-  Server,
   SlidersHorizontal,
+  Sparkles,
   Stethoscope,
   Terminal,
-  Trash2,
   X,
 } from 'lucide-react';
 import { useTranslation } from '../lib/TranslationContext';
 import {
-  CATEGORIES,
   CategoryName,
   DEFAULT_CUSTOM_QASM,
   DEFAULT_NOX_QISKIT_INPUT,
@@ -57,12 +55,65 @@ import {
   validateSolGraphInput,
   validateSolMoleculeInput,
 } from '../lib/cinecaQuantumGenerator';
+import {
+  CATEGORY_CARDS,
+  ClassicalCodeBundle,
+  ClassicalWizardParams,
+  DEFAULT_CLASSICAL_PARAMS,
+  NumericParamGuideSpec,
+  PARAM_GUIDE_SPECS,
+  WIZARD_PRESETS,
+  WizardPresetId,
+  buildGuideTipsForScenario,
+  buildPresetForScenario,
+  buildScenarioExplanation,
+  generateClassicalBundle,
+} from '../lib/cinecaWizardConfig';
 
 interface Props {
   onBack: () => void;
 }
 
-const WIZARD_STORAGE_KEY = 'cineca-quantum-wizard-state-v1';
+export type ScenarioModeOption = 'classical' | 'qpu-sol' | 'qpu-nox' | 'emulator';
+
+const SOLO_QPU_SCENARIO_IDS = new Set<string>([
+  'chem-vqe-iqm',
+  'sec-colorazione-grafi',
+  'ene-ricarica-mis',
+]);
+
+const SOLO_HPC_SCENARIO_IDS = new Set<string>([
+  'san-scrna',
+  'fin-var-cvar',
+  'chem-magneti',
+]);
+
+export const SCENARIO_MODES: Record<string, ScenarioModeOption[]> = Object.fromEntries(
+  QUANTUM_SCENARIOS.map((scenario) => {
+    if (scenario.route === 'classical') {
+      return [scenario.id, ['classical']];
+    }
+    if (SOLO_QPU_SCENARIO_IDS.has(scenario.id)) {
+      return [scenario.id, [scenario.route === 'SOL' ? 'qpu-sol' : 'qpu-nox']];
+    }
+    if (SOLO_HPC_SCENARIO_IDS.has(scenario.id)) {
+      return [scenario.id, ['emulator']];
+    }
+    return [
+      scenario.id,
+      [scenario.route === 'SOL' ? 'qpu-sol' : 'qpu-nox', 'emulator'],
+    ];
+  })
+);
+
+function getScenarioModes(scenario: QuantumScenario): ScenarioModeOption[] {
+  const mapped = SCENARIO_MODES[scenario.id];
+  if (mapped && mapped.length > 0) return mapped;
+  if (scenario.route === 'classical') return ['classical'];
+  return [scenario.route === 'SOL' ? 'qpu-sol' : 'qpu-nox', 'emulator'];
+}
+
+const WIZARD_STORAGE_KEY = 'cineca-wizard-state';
 const PULSER_DOC_URL = 'https://pulser.readthedocs.io/';
 const QISKIT_DOC_URL = 'https://docs.quantum.ibm.com/';
 const CINECA_HPC_URL = 'https://www.hpc.cineca.it/';
@@ -71,16 +122,16 @@ const ICSC_URL = 'https://www.supercomputing-icsc.it/';
 
 const SOL_CHECKLIST_ITEMS: readonly string[] = [
   'Ho verificato che il numero di atomi/nodi sia ≤ 256.',
-  "Ho controllato i parametri fisici (durata, ampiezza, detuning, forma d'onda) sull'emulatore.",
+  "Ho controllato i parametri fisici (durata, ampiezza, detuning, forma d'onda) sull'emulatore HPC (CPU di Leonardo, senza QPU).",
   'Ho verificato che il raggio di blocco Rydberg sia coerente con le coordinate inserite.',
-  "Ho capito che l'invio effettivo richiede credenziali CINECA e passa dallo scheduler Slurm di Leonardo.",
+  "Ho capito che l'invio effettivo sulla QPU reale SOL (calcolo quantistico su hardware) richiede credenziali CINECA e passa dallo scheduler Slurm di Leonardo.",
 ];
 
 const NOX_CHECKLIST_ITEMS: readonly string[] = [
   'Ho verificato che il numero di qubit sia ≤ 54.',
-  "Ho controllato il circuito sull'emulatore AerSimulator prima dell'invio.",
+  "Ho controllato il circuito sull'emulatore HPC AerSimulator (CPU di Leonardo, senza QPU) prima dell'invio.",
   'Ho verificato che optimization_level sia adeguato al mio caso.',
-  "Ho capito che l'invio effettivo richiede credenziali CINECA e passa dallo scheduler Slurm di Leonardo.",
+  "Ho capito che l'invio effettivo sulla QPU reale NOX (calcolo quantistico su hardware) richiede credenziali CINECA e passa dallo scheduler Slurm di Leonardo.",
 ];
 
 interface BestPracticeItem {
@@ -125,7 +176,7 @@ const NOX_BEST_PRACTICES: readonly BestPracticeItem[] = [
   {
     title: 'Numero di qubit',
     detail:
-      'Resta entro 54. Se il problema richiede più qubit, considera la modalità emulatore HPC.',
+      'Resta entro 54 per la QPU reale NOX (calcolo quantistico su hardware). Se il problema richiede più qubit, valuta la modalità emulatore HPC (emulazione su CPU di Leonardo, senza QPU).',
   },
   {
     title: 'Profondità del circuito',
@@ -135,18 +186,19 @@ const NOX_BEST_PRACTICES: readonly BestPracticeItem[] = [
 ];
 
 interface SavedWizardState {
-  selectedCategory: 'ALL' | CategoryName;
+  selectedCategory: CategoryName | null;
   selectedScenarioId: string | null;
-  wizardStep: 1 | 2 | 3;
-  executionMode?: ExecutionMode;
+  wizardStep: 1 | 2 | 3 | 4;
+  executionMode: ExecutionMode;
+  selectedPreset: WizardPresetId | null;
   solGraphInput: SolGraphInputState;
   solMoleculeInput: SolMoleculeInputState;
   noxQiskitInput: NoxQiskitInputState;
   solParams: SolWizardParams;
   noxParams: NoxWizardParams;
+  classicalParams: ClassicalWizardParams;
   checklistSol: [boolean, boolean, boolean, boolean];
   checklistNox: [boolean, boolean, boolean, boolean];
-  savedAt: string;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -162,142 +214,167 @@ function isBoolQuad(value: unknown): value is [boolean, boolean, boolean, boolea
 }
 
 function parseSavedWizardState(rawJson: string): SavedWizardState | null {
-  const parsed: unknown = JSON.parse(rawJson);
-  if (!isRecord(parsed)) return null;
+  try {
+    const parsed: unknown = JSON.parse(rawJson);
+    if (!isRecord(parsed)) return null;
 
-  const step = parsed.wizardStep;
-  if (step !== 1 && step !== 2 && step !== 3) return null;
+    const step = parsed.wizardStep;
+    if (step !== 1 && step !== 2 && step !== 3 && step !== 4) return null;
 
-  const cat = parsed.selectedCategory;
-  const validCat =
-    cat === 'ALL' ||
-    (typeof cat === 'string' && CATEGORIES.some((c) => c.name === cat));
-  if (!validCat) return null;
+    const rawCat = parsed.selectedCategory;
+    const validCat =
+      rawCat === null ||
+      (typeof rawCat === 'string' && CATEGORY_CARDS.some((c) => c.name === rawCat));
+    if (!validCat) return null;
 
-  const rawScenarioId = parsed.selectedScenarioId;
-  if (rawScenarioId !== null && typeof rawScenarioId !== 'string') return null;
-  const scenarioId: string | null = typeof rawScenarioId === 'string' ? rawScenarioId : null;
+    const rawScenarioId = parsed.selectedScenarioId;
+    if (rawScenarioId !== null && typeof rawScenarioId !== 'string') return null;
 
-  if (
-    !isRecord(parsed.solGraphInput) ||
-    !isRecord(parsed.solMoleculeInput) ||
-    !isRecord(parsed.noxQiskitInput) ||
-    !isRecord(parsed.solParams) ||
-    !isRecord(parsed.noxParams)
-  ) {
+    if (
+      !isRecord(parsed.solGraphInput) ||
+      !isRecord(parsed.solMoleculeInput) ||
+      !isRecord(parsed.noxQiskitInput) ||
+      !isRecord(parsed.solParams) ||
+      !isRecord(parsed.noxParams)
+    ) {
+      return null;
+    }
+
+    const sg = parsed.solGraphInput;
+    const sm = parsed.solMoleculeInput;
+    const nq = parsed.noxQiskitInput;
+    const sp = parsed.solParams;
+    const np = parsed.noxParams;
+    const cp = isRecord(parsed.classicalParams) ? parsed.classicalParams : null;
+
+    if (
+      typeof sg.numNodes !== 'number' ||
+      typeof sg.edgesText !== 'string' ||
+      typeof sg.weightsText !== 'string' ||
+      typeof sg.coordsText !== 'string' ||
+      typeof sg.rydbergRadiusUm !== 'number'
+    ) {
+      return null;
+    }
+
+    if (
+      typeof sm.numAtoms !== 'number' ||
+      typeof sm.coordsText !== 'string' ||
+      typeof sm.atomicNumbersText !== 'string' ||
+      typeof sm.energyCoeffsText !== 'string'
+    ) {
+      return null;
+    }
+
+    if (
+      typeof nq.numQubits !== 'number' ||
+      typeof nq.featuresText !== 'string' ||
+      typeof nq.targetsText !== 'string'
+    ) {
+      return null;
+    }
+
+    if (
+      typeof sp.pulseDurationNs !== 'number' ||
+      typeof sp.rabiAmplitude !== 'number' ||
+      typeof sp.detuningStart !== 'number' ||
+      typeof sp.detuningEnd !== 'number' ||
+      (sp.waveform !== 'Blackman' && sp.waveform !== 'Ramp') ||
+      typeof sp.shots !== 'number' ||
+      typeof sp.maxIter !== 'number'
+    ) {
+      return null;
+    }
+
+    if (
+      (np.circuitType !== 'parametric_ansatz' &&
+        np.circuitType !== 'bell_state' &&
+        np.circuitType !== 'qft' &&
+        np.circuitType !== 'custom_qasm') ||
+      typeof np.customQasm !== 'string' ||
+      typeof np.shots !== 'number' ||
+      (np.optimizationLevel !== 0 &&
+        np.optimizationLevel !== 1 &&
+        np.optimizationLevel !== 2 &&
+        np.optimizationLevel !== 3) ||
+      typeof np.backendName !== 'string' ||
+      typeof np.maxIter !== 'number'
+    ) {
+      return null;
+    }
+
+    const rawPreset = parsed.selectedPreset;
+    const selectedPreset: WizardPresetId | null =
+      rawPreset === 'debug-veloce' ||
+      rawPreset === 'test-realistico' ||
+      rawPreset === 'produzione'
+        ? rawPreset
+        : null;
+
+    const classicalParams: ClassicalWizardParams =
+      cp &&
+      typeof cp.problemSize === 'number' &&
+      typeof cp.cpuCores === 'number' &&
+      typeof cp.maxIter === 'number'
+        ? {
+            problemSize: cp.problemSize,
+            cpuCores: cp.cpuCores,
+            maxIter: cp.maxIter,
+          }
+        : DEFAULT_CLASSICAL_PARAMS;
+
+    return {
+      selectedCategory: (rawCat as CategoryName | null) ?? null,
+      selectedScenarioId: typeof rawScenarioId === 'string' ? rawScenarioId : null,
+      wizardStep: step,
+      executionMode: parsed.executionMode === 'emulator' ? 'emulator' : 'qpu',
+      selectedPreset,
+      solGraphInput: {
+        numNodes: sg.numNodes,
+        edgesText: sg.edgesText,
+        weightsText: sg.weightsText,
+        coordsText: sg.coordsText,
+        rydbergRadiusUm: sg.rydbergRadiusUm,
+      },
+      solMoleculeInput: {
+        numAtoms: sm.numAtoms,
+        coordsText: sm.coordsText,
+        atomicNumbersText: sm.atomicNumbersText,
+        energyCoeffsText: sm.energyCoeffsText,
+      },
+      noxQiskitInput: {
+        numQubits: nq.numQubits,
+        featuresText: nq.featuresText,
+        targetsText: nq.targetsText,
+      },
+      solParams: {
+        pulseDurationNs: sp.pulseDurationNs,
+        rabiAmplitude: sp.rabiAmplitude,
+        detuningStart: sp.detuningStart,
+        detuningEnd: sp.detuningEnd,
+        waveform: sp.waveform,
+        shots: sp.shots,
+        maxIter: sp.maxIter,
+      },
+      noxParams: {
+        circuitType: np.circuitType,
+        customQasm: np.customQasm,
+        shots: np.shots,
+        optimizationLevel: np.optimizationLevel,
+        backendName: np.backendName,
+        maxIter: np.maxIter,
+      },
+      classicalParams,
+      checklistSol: isBoolQuad(parsed.checklistSol)
+        ? parsed.checklistSol
+        : [false, false, false, false],
+      checklistNox: isBoolQuad(parsed.checklistNox)
+        ? parsed.checklistNox
+        : [false, false, false, false],
+    };
+  } catch {
     return null;
   }
-
-  const sg = parsed.solGraphInput;
-  const sm = parsed.solMoleculeInput;
-  const nq = parsed.noxQiskitInput;
-  const sp = parsed.solParams;
-  const np = parsed.noxParams;
-
-  if (
-    typeof sg.numNodes !== 'number' ||
-    typeof sg.edgesText !== 'string' ||
-    typeof sg.weightsText !== 'string' ||
-    typeof sg.coordsText !== 'string' ||
-    typeof sg.rydbergRadiusUm !== 'number'
-  ) {
-    return null;
-  }
-
-  if (
-    typeof sm.numAtoms !== 'number' ||
-    typeof sm.coordsText !== 'string' ||
-    typeof sm.atomicNumbersText !== 'string' ||
-    typeof sm.energyCoeffsText !== 'string'
-  ) {
-    return null;
-  }
-
-  if (
-    typeof nq.numQubits !== 'number' ||
-    typeof nq.featuresText !== 'string' ||
-    typeof nq.targetsText !== 'string'
-  ) {
-    return null;
-  }
-
-  if (
-    typeof sp.pulseDurationNs !== 'number' ||
-    typeof sp.rabiAmplitude !== 'number' ||
-    typeof sp.detuningStart !== 'number' ||
-    typeof sp.detuningEnd !== 'number' ||
-    (sp.waveform !== 'Blackman' && sp.waveform !== 'Ramp') ||
-    typeof sp.shots !== 'number' ||
-    typeof sp.maxIter !== 'number'
-  ) {
-    return null;
-  }
-
-  if (
-    (np.circuitType !== 'parametric_ansatz' &&
-      np.circuitType !== 'bell_state' &&
-      np.circuitType !== 'qft' &&
-      np.circuitType !== 'custom_qasm') ||
-    typeof np.customQasm !== 'string' ||
-    typeof np.shots !== 'number' ||
-    (np.optimizationLevel !== 0 &&
-      np.optimizationLevel !== 1 &&
-      np.optimizationLevel !== 2 &&
-      np.optimizationLevel !== 3) ||
-    typeof np.backendName !== 'string' ||
-    typeof np.maxIter !== 'number'
-  ) {
-    return null;
-  }
-
-  return {
-    selectedCategory: cat as 'ALL' | CategoryName,
-    selectedScenarioId: scenarioId,
-    wizardStep: step,
-    executionMode: parsed.executionMode === 'emulator' ? 'emulator' : 'qpu',
-    solGraphInput: {
-      numNodes: sg.numNodes,
-      edgesText: sg.edgesText,
-      weightsText: sg.weightsText,
-      coordsText: sg.coordsText,
-      rydbergRadiusUm: sg.rydbergRadiusUm,
-    },
-    solMoleculeInput: {
-      numAtoms: sm.numAtoms,
-      coordsText: sm.coordsText,
-      atomicNumbersText: sm.atomicNumbersText,
-      energyCoeffsText: sm.energyCoeffsText,
-    },
-    noxQiskitInput: {
-      numQubits: nq.numQubits,
-      featuresText: nq.featuresText,
-      targetsText: nq.targetsText,
-    },
-    solParams: {
-      pulseDurationNs: sp.pulseDurationNs,
-      rabiAmplitude: sp.rabiAmplitude,
-      detuningStart: sp.detuningStart,
-      detuningEnd: sp.detuningEnd,
-      waveform: sp.waveform,
-      shots: sp.shots,
-      maxIter: sp.maxIter,
-    },
-    noxParams: {
-      circuitType: np.circuitType,
-      customQasm: np.customQasm,
-      shots: np.shots,
-      optimizationLevel: np.optimizationLevel,
-      backendName: np.backendName,
-      maxIter: np.maxIter,
-    },
-    checklistSol: isBoolQuad(parsed.checklistSol)
-      ? parsed.checklistSol
-      : [false, false, false, false],
-    checklistNox: isBoolQuad(parsed.checklistNox)
-      ? parsed.checklistNox
-      : [false, false, false, false],
-    savedAt: typeof parsed.savedAt === 'string' ? parsed.savedAt : new Date().toISOString(),
-  };
 }
 
 function downloadTextFile(filename: string, content: string) {
@@ -333,205 +410,194 @@ const DEFAULT_NOX_PARAMS: NoxWizardParams = {
 
 const DEFAULT_CHECKLIST: [boolean, boolean, boolean, boolean] = [false, false, false, false];
 
+const WIZARD_STEP_TITLES: readonly [string, string, string, string] = [
+  '1. Categoria applicativa',
+  '2. Scelta dello scenario',
+  '3. Parametri, modalità e guida',
+  '4. Riepilogo e codice pronto',
+];
+
 export default function SendToDamaInterface({ onBack }: Props) {
   const { t } = useTranslation();
-  const feedbackSectionRef = useRef<HTMLElement | null>(null);
+  const wizardTopRef = useRef<HTMLDivElement | null>(null);
   const footerOpportunitiesRef = useRef<HTMLDivElement | null>(null);
+  const categoryBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const scenarioBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
-  // Livello 1 & 2: Categorie e filtro scenari quantistici / simulabili su HPC (attivi di default)
-  const [selectedCategory, setSelectedCategory] = useState<'ALL' | CategoryName>('ALL');
-  const [showQuantumOnly, setShowQuantumOnly] = useState<boolean>(true);
-  const [showHpcSimulable, setShowHpcSimulable] = useState<boolean>(true);
-
-  // Scenario selezionato, posizione nel Wizard a 3 step e modalità di esecuzione (QPU reale vs Emulatore HPC)
+  // Wizard a 4 step: stato principale
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4>(1);
+  const [selectedCategory, setSelectedCategory] = useState<CategoryName | null>(null);
   const [selectedScenarioId, setSelectedScenarioId] = useState<string | null>(null);
-  const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
   const [executionMode, setExecutionMode] = useState<ExecutionMode>('qpu');
+  const [selectedPreset, setSelectedPreset] = useState<WizardPresetId | null>(null);
+  const [syncSeq, setSyncSeq] = useState<number>(0);
 
-  // Step 1: Stati di input guidato per i 3 schemi
+  // Dati & parametri Step 3
   const [solGraphInput, setSolGraphInput] = useState<SolGraphInputState>(DEFAULT_SOL_GRAPH_INPUT);
   const [solMoleculeInput, setSolMoleculeInput] = useState<SolMoleculeInputState>(
     DEFAULT_SOL_MOLECULE_INPUT
   );
   const [noxQiskitInput, setNoxQiskitInput] = useState<NoxQiskitInputState>(DEFAULT_NOX_QISKIT_INPUT);
-
-  // Step 2: Parametri quantistici e max_iter + Accordion Best Practice (chiuso di default)
   const [solParams, setSolParams] = useState<SolWizardParams>(DEFAULT_SOL_PARAMS);
   const [noxParams, setNoxParams] = useState<NoxWizardParams>(DEFAULT_NOX_PARAMS);
-  const [isBestPracticesOpen, setIsBestPracticesOpen] = useState<boolean>(false);
+  const [classicalParams, setClassicalParams] =
+    useState<ClassicalWizardParams>(DEFAULT_CLASSICAL_PARAMS);
+  const [invalidFields, setInvalidFields] = useState<Record<string, boolean>>({});
 
-  // Step 3: Checklist autocontrollo non bloccante + stato copia/salvataggio
+  // Guide & Accordion Step 3
+  const [isGuideOpen, setIsGuideOpen] = useState<boolean>(false);
+  const [isScenarioExplanationOpen, setIsScenarioExplanationOpen] = useState<boolean>(false);
+  const [isBestPracticesOpen, setIsBestPracticesOpen] = useState<boolean>(false);
+  const [openHelpParamKey, setOpenHelpParamKey] = useState<string | null>(null);
+
+  // Step 4: Riepilogo + Generazione codice on-demand + Checklist
+  const [isCodeGenerated, setIsCodeGenerated] = useState<boolean>(false);
   const [checklistSol, setChecklistSol] =
     useState<[boolean, boolean, boolean, boolean]>(DEFAULT_CHECKLIST);
   const [checklistNox, setChecklistNox] =
     useState<[boolean, boolean, boolean, boolean]>(DEFAULT_CHECKLIST);
   const [copiedTarget, setCopiedTarget] = useState<'python' | 'slurm' | null>(null);
-  const [manualSaveMessage, setManualSaveMessage] = useState<string | null>(null);
 
-  // Aggiunta 2: Ripristino sessione salvata & gestione errori localStorage
-  const [pendingSavedState, setPendingSavedState] = useState<SavedWizardState | null>(null);
+  // Persistenza silenziosa su localStorage
   const [hasCheckedStorage, setHasCheckedStorage] = useState<boolean>(false);
-  const [storageWarning, setStorageWarning] = useState<string | null>(null);
-  const [footerClearNotice, setFooterClearNotice] = useState<string | null>(null);
 
-  // Aggiunta 4: Accordion "Errori comuni e come risolverli" (chiuso di default)
+  // Footer: Diagnostica errori & Accordion errori comuni & Modal accesso
   const [isCommonErrorsOpen, setIsCommonErrorsOpen] = useState<boolean>(false);
-
-  // Aggiunta 8: Diagnostica errori CINECA Quantum
   const [diagnosticInput, setDiagnosticInput] = useState<string>('');
   const [diagnosisResult, setDiagnosisResult] = useState<ErrorDiagnosisResult | null>(null);
   const [copiedDiagnosis, setCopiedDiagnosis] = useState<boolean>(false);
-
-  // Aggiunta 11: Modal "Come ottenere l'accesso?"
   const [isAccessModalOpen, setIsAccessModalOpen] = useState<boolean>(false);
 
-  // Caricamento iniziale stato salvato da localStorage
+  // Ripristino silenzioso da localStorage all'avvio (nessun banner o avviso invasivo)
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem(WIZARD_STORAGE_KEY);
       if (raw) {
         const parsed = parseSavedWizardState(raw);
         if (parsed) {
-          setPendingSavedState(parsed);
+          setSelectedCategory(parsed.selectedCategory);
+          setSelectedScenarioId(parsed.selectedScenarioId);
+          const restoredScenario = parsed.selectedScenarioId
+            ? QUANTUM_SCENARIOS.find((s) => s.id === parsed.selectedScenarioId) ?? null
+            : null;
+          let resolvedMode: ExecutionMode = parsed.executionMode;
+          if (restoredScenario) {
+            const modes = getScenarioModes(restoredScenario);
+            if (modes.length === 1 && modes[0] === 'emulator') {
+              resolvedMode = 'emulator';
+            } else if (
+              modes.length === 1 &&
+              (modes[0] === 'qpu-sol' || modes[0] === 'qpu-nox')
+            ) {
+              resolvedMode = 'qpu';
+            }
+          }
+          setExecutionMode(resolvedMode);
+          setSelectedPreset(parsed.selectedPreset);
+          setSolGraphInput(parsed.solGraphInput);
+          setSolMoleculeInput(parsed.solMoleculeInput);
+          setNoxQiskitInput(parsed.noxQiskitInput);
+          setSolParams(parsed.solParams);
+          setNoxParams(parsed.noxParams);
+          setClassicalParams(parsed.classicalParams);
+          setChecklistSol(parsed.checklistSol);
+          setChecklistNox(parsed.checklistNox);
+
+          const safeStep =
+            parsed.wizardStep > 1 && !parsed.selectedCategory
+              ? 1
+              : parsed.wizardStep > 2 && !restoredScenario
+              ? 2
+              : parsed.wizardStep;
+          setWizardStep(safeStep);
+          setSyncSeq((s) => s + 1);
         } else {
           window.localStorage.removeItem(WIZARD_STORAGE_KEY);
-          setStorageWarning(
-            'Dati di sessione precedenti danneggiati o non più compatibili: ripristinata una sessione pulita.'
-          );
         }
       }
     } catch {
-      setStorageWarning(
-        'Impossibile leggere lo stato salvato in localStorage (archiviazione non disponibile o JSON corrotto).'
-      );
+      // Ignora errori di accesso localStorage
     } finally {
       setHasCheckedStorage(true);
     }
   }, []);
 
-  const persistWizardState = (showFeedback = false) => {
+  // Salvataggio automatico silenzioso in localStorage
+  useEffect(() => {
+    if (!hasCheckedStorage) return;
+    if (!selectedCategory && !selectedScenarioId && wizardStep === 1) return;
     const payload: SavedWizardState = {
       selectedCategory,
       selectedScenarioId,
       wizardStep,
       executionMode,
+      selectedPreset,
       solGraphInput,
       solMoleculeInput,
       noxQiskitInput,
       solParams,
       noxParams,
+      classicalParams,
       checklistSol,
       checklistNox,
-      savedAt: new Date().toISOString(),
     };
-
     try {
       window.localStorage.setItem(WIZARD_STORAGE_KEY, JSON.stringify(payload));
-      setStorageWarning(null);
-      if (showFeedback) {
-        setManualSaveMessage('Sessione salvata');
-        window.setTimeout(() => setManualSaveMessage(null), 2400);
-      }
     } catch {
-      setStorageWarning(
-        'Impossibile salvare lo stato in localStorage (quota superata o archiviazione bloccata dal browser).'
-      );
+      // Ignora quota o storage bloccato
     }
-  };
-
-  // Salvataggio automatico quando lo stato cambia (dopo risoluzione dell'eventuale banner Riprendi/Inizia da zero)
-  useEffect(() => {
-    if (!hasCheckedStorage || pendingSavedState !== null) return;
-    if (!selectedScenarioId && selectedCategory === 'ALL') return;
-    persistWizardState(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     hasCheckedStorage,
-    pendingSavedState,
     selectedCategory,
     selectedScenarioId,
     wizardStep,
     executionMode,
+    selectedPreset,
     solGraphInput,
     solMoleculeInput,
     noxQiskitInput,
     solParams,
     noxParams,
+    classicalParams,
     checklistSol,
     checklistNox,
   ]);
-
-  const handleResumeSavedSession = () => {
-    if (!pendingSavedState) return;
-    setSelectedCategory(pendingSavedState.selectedCategory);
-    setSelectedScenarioId(pendingSavedState.selectedScenarioId);
-    setWizardStep(pendingSavedState.wizardStep);
-    setExecutionMode(pendingSavedState.executionMode ?? 'qpu');
-    setSolGraphInput(pendingSavedState.solGraphInput);
-    setSolMoleculeInput(pendingSavedState.solMoleculeInput);
-    setNoxQiskitInput(pendingSavedState.noxQiskitInput);
-    setSolParams(pendingSavedState.solParams);
-    setNoxParams(pendingSavedState.noxParams);
-    setChecklistSol(pendingSavedState.checklistSol);
-    setChecklistNox(pendingSavedState.checklistNox);
-    setPendingSavedState(null);
-  };
-
-  const handleDiscardSavedSession = (fromFooter = false) => {
-    try {
-      window.localStorage.removeItem(WIZARD_STORAGE_KEY);
-      setStorageWarning(null);
-      if (fromFooter) {
-        setFooterClearNotice('Sessione salvata cancellata');
-        window.setTimeout(() => setFooterClearNotice(null), 2400);
-      }
-    } catch {
-      setStorageWarning('Impossibile accedere a localStorage per cancellare la sessione salvata.');
-    }
-    setPendingSavedState(null);
-  };
 
   const selectedScenario = useMemo(
     () => QUANTUM_SCENARIOS.find((s) => s.id === selectedScenarioId) ?? null,
     [selectedScenarioId]
   );
 
-  const visibleScenariosByCategory = useMemo(() => {
-    const activeCategories =
-      selectedCategory === 'ALL'
-        ? CATEGORIES
-        : CATEGORIES.filter((c) => c.name === selectedCategory);
+  const scenariosInSelectedCategory = useMemo(() => {
+    if (!selectedCategory) return [];
+    return QUANTUM_SCENARIOS.filter((s) => s.category === selectedCategory);
+  }, [selectedCategory]);
 
-    return activeCategories.map((cat) => {
-      const allInCat = QUANTUM_SCENARIOS.filter((s) => s.category === cat.name);
-      const visible = showQuantumOnly
-        ? allInCat.filter((s) => s.route !== 'classical')
-        : allInCat;
-      return {
-        category: cat,
-        scenarios: visible,
-        totalCount: allInCat.length,
-        quantumCount: allInCat.filter((s) => s.route !== 'classical').length,
-      };
-    });
-  }, [selectedCategory, showQuantumOnly]);
-
-  const totalVisibleCount = useMemo(
-    () => visibleScenariosByCategory.reduce((acc, g) => acc + g.scenarios.length, 0),
-    [visibleScenariosByCategory]
-  );
-
-  const totalQuantumCount = useMemo(
-    () => QUANTUM_SCENARIOS.filter((s) => s.route !== 'classical').length,
-    []
+  const scenarioModes = useMemo<ScenarioModeOption[]>(
+    () => (selectedScenario ? getScenarioModes(selectedScenario) : []),
+    [selectedScenario]
   );
 
   const isClassicalSelected = selectedScenario?.route === 'classical';
   const isSol = selectedScenario?.route === 'SOL';
+  const isNox = selectedScenario?.route === 'NOX';
+  const isSoloQpu =
+    scenarioModes.length === 1 &&
+    (scenarioModes[0] === 'qpu-sol' || scenarioModes[0] === 'qpu-nox');
+  const isSoloHpc = scenarioModes.length === 1 && scenarioModes[0] === 'emulator';
+  const isBimodal =
+    scenarioModes.length === 2 && scenarioModes.includes('emulator');
+
+  const effectiveExecutionMode: ExecutionMode = isSoloHpc
+    ? 'emulator'
+    : isSoloQpu
+    ? 'qpu'
+    : executionMode;
+
   const activeSchema: InputSchemaType = selectedScenario?.inputSchema ?? 'SOL-GRAFO';
 
-  // Validazione live Step 1 in base allo schema dello scenario selezionato
-  const step1Validation: ValidationResult<ValidatedStep1Data> = useMemo(() => {
+  // Validazione live schema dati (solo per scenari quantistici)
+  const schemaValidation: ValidationResult<ValidatedStep1Data> = useMemo(() => {
     if (activeSchema === 'SOL-MOLECOLA') {
       return validateSolMoleculeInput(solMoleculeInput);
     }
@@ -541,94 +607,317 @@ export default function SendToDamaInterface({ onBack }: Props) {
     return validateSolGraphInput(solGraphInput);
   }, [activeSchema, solGraphInput, solMoleculeInput, noxQiskitInput]);
 
-  // Generazione live di codice Python + Slurm dai dati dello Step 1, parametri Step 2 e modalità (QPU reale / Emulatore HPC)
-  const generatedBundle: GeneratedCodeBundle | null = useMemo(() => {
-    if (!selectedScenario || selectedScenario.route === 'classical' || !step1Validation.ok) {
+  // Verifica eventuali campi numerici fuori intervallo nello Step 3
+  const hasInvalidNumericParams = useMemo(() => {
+    if (!selectedScenario) return false;
+    return Object.values(invalidFields).some(Boolean);
+  }, [selectedScenario, invalidFields]);
+
+  const canAdvanceFromStep3 = useMemo(() => {
+    if (!selectedScenario) return false;
+    if (hasInvalidNumericParams) return false;
+    if (!isClassicalSelected && !schemaValidation.ok) return false;
+    return true;
+  }, [selectedScenario, hasInvalidNumericParams, isClassicalSelected, schemaValidation.ok]);
+
+  // Generazione codice tramite generatori esistenti (SOL/NOX) o template classico Leonardo
+  const generatedQuantumBundle: GeneratedCodeBundle | null = useMemo(() => {
+    if (!selectedScenario || isClassicalSelected || !schemaValidation.ok) {
       return null;
     }
     if (
       selectedScenario.route === 'NOX' &&
-      step1Validation.data.schema === 'NOX-QISKIT'
+      schemaValidation.data.schema === 'NOX-QISKIT'
     ) {
       return generateNoxBundle(
         selectedScenario,
         noxParams,
-        step1Validation.data,
-        executionMode
+        schemaValidation.data,
+        effectiveExecutionMode
       );
     }
     if (
       selectedScenario.route === 'SOL' &&
-      step1Validation.data.schema !== 'NOX-QISKIT'
+      schemaValidation.data.schema !== 'NOX-QISKIT'
     ) {
       return generateSolBundle(
         selectedScenario,
         solParams,
-        step1Validation.data,
-        executionMode
+        schemaValidation.data,
+        effectiveExecutionMode
       );
     }
     return null;
-  }, [selectedScenario, step1Validation, solParams, noxParams, executionMode]);
+  }, [
+    selectedScenario,
+    isClassicalSelected,
+    schemaValidation,
+    solParams,
+    noxParams,
+    effectiveExecutionMode,
+  ]);
 
-  const handleToggleQuantumOnly = () => {
-    setShowQuantumOnly((prev) => {
-      const next = !prev;
-      if (next && selectedScenario?.route === 'classical') {
-        setSelectedScenarioId(null);
+  const generatedClassicalBundle: ClassicalCodeBundle | null = useMemo(() => {
+    if (!selectedScenario || !isClassicalSelected) return null;
+    return generateClassicalBundle(selectedScenario, classicalParams);
+  }, [selectedScenario, isClassicalSelected, classicalParams]);
+
+  const generatedBannerText = useMemo(() => {
+    if (!selectedScenario) return '';
+    if (isClassicalSelected) return 'CODICE METODO CLASSICO';
+    if (effectiveExecutionMode === 'emulator') return 'CODICE PER EMULATORE HPC (Leonardo)';
+    return isSol ? 'CODICE PER QPU SOL' : 'CODICE PER QPU NOX';
+  }, [selectedScenario, isClassicalSelected, effectiveExecutionMode, isSol]);
+
+  // Stima euristica indicativa di impatto nello Step 3
+  const impactEstimate = useMemo(() => {
+    if (!selectedScenario) return null;
+    if (isClassicalSelected) {
+      const workFactor =
+        (classicalParams.problemSize / 15000) *
+        (classicalParams.maxIter / 100) *
+        (8 / Math.max(1, classicalParams.cpuCores));
+      const hpcMinutes = Math.max(1, Math.min(45, Math.round(workFactor * 2.5)));
+      return {
+        primaryText: `Tempo stimato: ~${hpcMinutes} ${
+          hpcMinutes === 1 ? 'minuto' : 'minuti'
+        } su nodi CPU/GPU di Leonardo (calcolo classico HPC, nessuna QPU)`,
+      };
+    }
+    if (isSol) {
+      const unitCount =
+        activeSchema === 'SOL-MOLECOLA' ? solMoleculeInput.numAtoms : solGraphInput.numNodes;
+      const qpuMins = Math.max(
+        1,
+        Math.round((solParams.shots / 1000) * (solParams.maxIter / 25) * 1.5)
+      );
+      const emuMins = Math.max(
+        1,
+        Math.round((unitCount / 5) * (solParams.pulseDurationNs / 4000) * (solParams.maxIter / 20) * 2)
+      );
+      if (isSoloQpu) {
+        return {
+          primaryText: `Tempo stimato: ~${qpuMins} ${
+            qpuMins === 1 ? 'minuto' : 'minuti'
+          } su QPU reale SOL (calcolo quantistico su hardware)`,
+        };
       }
-      return next;
+      if (isSoloHpc) {
+        return {
+          primaryText: `Tempo stimato: ~${emuMins} ${
+            emuMins === 1 ? 'minuto' : 'minuti'
+          } su emulatore HPC (emulazione su CPU di Leonardo, senza QPU)`,
+        };
+      }
+      return {
+        primaryText: `Tempo stimato: ~${qpuMins} ${
+          qpuMins === 1 ? 'minuto' : 'minuti'
+        } su QPU reale SOL (calcolo quantistico su hardware) / ~${emuMins} ${
+          emuMins === 1 ? 'minuto' : 'minuti'
+        } su emulatore HPC (emulazione su CPU di Leonardo, senza QPU)`,
+      };
+    }
+
+    // NOX
+    const qpuMins = Math.max(
+      1,
+      Math.round((noxParams.shots / 1024) * (noxParams.maxIter / 25) * 1.4)
+    );
+    const emuMins = Math.max(
+      1,
+      Math.round((noxQiskitInput.numQubits / 4) * (noxParams.shots / 1024) * (noxParams.maxIter / 20) * 1.8)
+    );
+    if (isSoloQpu) {
+      return {
+        primaryText: `Tempo stimato: ~${qpuMins} ${
+          qpuMins === 1 ? 'minuto' : 'minuti'
+        } su QPU reale NOX (calcolo quantistico su hardware)`,
+      };
+    }
+    if (isSoloHpc) {
+      return {
+        primaryText: `Tempo stimato: ~${emuMins} ${
+          emuMins === 1 ? 'minuto' : 'minuti'
+        } su emulatore HPC (emulazione su CPU di Leonardo, senza QPU)`,
+      };
+    }
+    return {
+      primaryText: `Tempo stimato: ~${qpuMins} ${
+        qpuMins === 1 ? 'minuto' : 'minuti'
+      } su QPU reale NOX (calcolo quantistico su hardware) / ~${emuMins} ${
+        emuMins === 1 ? 'minuto' : 'minuti'
+      } su emulatore HPC (emulazione su CPU di Leonardo, senza QPU)`,
+    };
+  }, [
+    selectedScenario,
+    isClassicalSelected,
+    classicalParams,
+    isSol,
+    activeSchema,
+    solMoleculeInput.numAtoms,
+    solGraphInput.numNodes,
+    solParams,
+    noxParams,
+    noxQiskitInput.numQubits,
+    isSoloQpu,
+    isSoloHpc,
+  ]);
+
+  const handleFieldValidityChange = (fieldKey: string, isValid: boolean) => {
+    setInvalidFields((prev) => {
+      const currentlyInvalid = Boolean(prev[fieldKey]);
+      if (currentlyInvalid === !isValid) return prev;
+      return { ...prev, [fieldKey]: !isValid };
     });
   };
 
-  const handleResetStep1Defaults = () => {
-    setSolGraphInput(DEFAULT_SOL_GRAPH_INPUT);
-    setSolMoleculeInput(DEFAULT_SOL_MOLECULE_INPUT);
-    setNoxQiskitInput(DEFAULT_NOX_QISKIT_INPUT);
+  const handleSelectCategory = (catName: CategoryName) => {
+    if (selectedCategory !== catName) {
+      setSelectedCategory(catName);
+      setSelectedScenarioId(null);
+      setSelectedPreset(null);
+      setInvalidFields({});
+      setIsCodeGenerated(false);
+    }
   };
 
   const handleSelectScenario = (scenario: QuantumScenario) => {
-    setPendingSavedState(null);
+    const modes = getScenarioModes(scenario);
     setSelectedScenarioId(scenario.id);
-    setWizardStep(1);
-    setExecutionMode('qpu');
-    setIsBestPracticesOpen(false);
-    setCopiedTarget(null);
-    handleResetStep1Defaults();
+    setExecutionMode(
+      modes.length === 1 && modes[0] === 'emulator' ? 'emulator' : 'qpu'
+    );
+    setSelectedPreset(null);
+    setInvalidFields({});
+    setSolGraphInput(DEFAULT_SOL_GRAPH_INPUT);
+    setSolMoleculeInput(DEFAULT_SOL_MOLECULE_INPUT);
+    setNoxQiskitInput(DEFAULT_NOX_QISKIT_INPUT);
     setSolParams(DEFAULT_SOL_PARAMS);
     setNoxParams(DEFAULT_NOX_PARAMS);
+    setClassicalParams(DEFAULT_CLASSICAL_PARAMS);
     setChecklistSol(DEFAULT_CHECKLIST);
     setChecklistNox(DEFAULT_CHECKLIST);
+    setIsBestPracticesOpen(false);
+    setIsGuideOpen(false);
+    setIsScenarioExplanationOpen(false);
+    setOpenHelpParamKey(null);
+    setIsCodeGenerated(false);
+    setCopiedTarget(null);
+    setSyncSeq((s) => s + 1);
+  };
 
+  const handleApplyPreset = (presetId: WizardPresetId) => {
+    if (!selectedScenario) return;
+    const result = buildPresetForScenario(presetId, selectedScenario);
+    if (result.solGraphInput) setSolGraphInput(result.solGraphInput);
+    if (result.solMoleculeInput) setSolMoleculeInput(result.solMoleculeInput);
+    if (result.noxQiskitInput) setNoxQiskitInput(result.noxQiskitInput);
+    if (result.solParams) setSolParams(result.solParams);
+    if (result.noxParams) setNoxParams(result.noxParams);
+    if (result.classicalParams) setClassicalParams(result.classicalParams);
+    setSelectedPreset(presetId);
+    setInvalidFields({});
+    setIsCodeGenerated(false);
+    setSyncSeq((s) => s + 1);
+  };
+
+  const handleResetStep3Defaults = () => {
+    setSolGraphInput(DEFAULT_SOL_GRAPH_INPUT);
+    setSolMoleculeInput(DEFAULT_SOL_MOLECULE_INPUT);
+    setNoxQiskitInput(DEFAULT_NOX_QISKIT_INPUT);
+    setSolParams(DEFAULT_SOL_PARAMS);
+    setNoxParams(DEFAULT_NOX_PARAMS);
+    setClassicalParams(DEFAULT_CLASSICAL_PARAMS);
+    setSelectedPreset(null);
+    setInvalidFields({});
+    setIsCodeGenerated(false);
+    setSyncSeq((s) => s + 1);
+  };
+
+  const handleStartOver = () => {
+    setWizardStep(1);
+    setSelectedCategory(null);
+    setSelectedScenarioId(null);
+    setExecutionMode('qpu');
+    setSelectedPreset(null);
+    setInvalidFields({});
+    setIsCodeGenerated(false);
+    setOpenHelpParamKey(null);
+    setSyncSeq((s) => s + 1);
+    try {
+      window.localStorage.removeItem(WIZARD_STORAGE_KEY);
+    } catch {
+      // Ignora errori storage
+    }
     window.requestAnimationFrame(() => {
-      feedbackSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      wizardTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   };
 
-  const handleResetScenario = () => {
-    setSelectedScenarioId(null);
-    setWizardStep(1);
-    setExecutionMode('qpu');
-    setIsBestPracticesOpen(false);
-    setCopiedTarget(null);
+  const goToStep = (nextStep: 1 | 2 | 3 | 4) => {
+    if (nextStep === 4) {
+      setIsCodeGenerated(false);
+    }
+    setOpenHelpParamKey(null);
+    setWizardStep(nextStep);
+    window.requestAnimationFrame(() => {
+      wizardTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
   };
 
   const handleStepBack = () => {
     if (wizardStep > 1) {
-      setWizardStep((prev) => (prev - 1) as 1 | 2 | 3);
-    } else {
-      handleResetScenario();
+      goToStep((wizardStep - 1) as 1 | 2 | 3 | 4);
     }
   };
 
   const handleStepNext = () => {
-    if (wizardStep === 1) {
-      if (!step1Validation.ok) return;
-      setWizardStep(2);
+    if (wizardStep === 1 && selectedCategory) {
+      goToStep(2);
       return;
     }
-    if (wizardStep === 2) {
-      setWizardStep(3);
+    if (wizardStep === 2 && selectedScenario) {
+      goToStep(3);
+      return;
+    }
+    if (wizardStep === 3 && canAdvanceFromStep3) {
+      goToStep(4);
+    }
+  };
+
+  const isNextDisabled =
+    (wizardStep === 1 && !selectedCategory) ||
+    (wizardStep === 2 && !selectedScenario) ||
+    (wizardStep === 3 && !canAdvanceFromStep3);
+
+  const canNavigateToTab = (stepNum: 1 | 2 | 3 | 4): boolean => {
+    if (stepNum === 1) return true;
+    if (stepNum === 2) return selectedCategory !== null;
+    if (stepNum === 3) return selectedCategory !== null && selectedScenario !== null;
+    return (
+      selectedCategory !== null &&
+      selectedScenario !== null &&
+      canAdvanceFromStep3
+    );
+  };
+
+  const handleCardGridKeyDown = (
+    e: React.KeyboardEvent,
+    index: number,
+    refsArray: React.MutableRefObject<Array<HTMLButtonElement | null>>,
+    onActivate: () => void
+  ) => {
+    const total = refsArray.current.length;
+    if (total === 0) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      refsArray.current[(index + 1) % total]?.focus();
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      refsArray.current[(index - 1 + total) % total]?.focus();
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onActivate();
     }
   };
 
@@ -717,27 +1006,35 @@ export default function SendToDamaInterface({ onBack }: Props) {
     }
   };
 
-  const stepLabels: [string, string, string] = useMemo(() => {
-    if (!selectedScenario || selectedScenario.route === 'classical') {
-      return ['Dati', 'Parametri', 'Codice'];
+  const scenarioExplanation = useMemo(
+    () => (selectedScenario ? buildScenarioExplanation(selectedScenario) : null),
+    [selectedScenario]
+  );
+
+  const scenarioGuideTips = useMemo(
+    () => (selectedScenario ? buildGuideTipsForScenario(selectedScenario) : []),
+    [selectedScenario]
+  );
+
+  const activePresetLabel =
+    WIZARD_PRESETS.find((p) => p.id === selectedPreset)?.label ?? 'Personalizzato / Default';
+
+  const modeSummaryLabel = useMemo(() => {
+    if (!selectedScenario) return '';
+    if (isClassicalSelected) {
+      return 'Metodo classico (calcolo classico su risorse HPC CPU/GPU di Leonardo, senza QPU)';
     }
-    return [
-      `Inserimento dati guidato (${activeSchema})`,
-      isSol
-        ? 'Parametri fisici SOL (Pulser) e ciclo ibrido'
-        : 'Parametri circuito NOX (Qiskit) e ciclo ibrido',
-      'Codice Python e script Slurm generati',
-    ];
-  }, [selectedScenario, activeSchema, isSol]);
+    if (effectiveExecutionMode === 'emulator') {
+      return 'Emulatore HPC (Leonardo) — emulazione su CPU, senza QPU';
+    }
+    return isSol
+      ? 'QPU reale SOL — calcolo quantistico su hardware (Pasqal 140 qubit)'
+      : 'QPU reale NOX — calcolo quantistico su hardware (IQM 54 qubit)';
+  }, [selectedScenario, isClassicalSelected, effectiveExecutionMode, isSol]);
 
-  const canEnterStep2And3 = step1Validation.ok;
-
-  const schemaTitleLabel =
-    activeSchema === 'SOL-GRAFO'
-      ? 'Schema SOL-GRAFO (nodi, archi, pesi e raggio di blocco Rydberg)'
-      : activeSchema === 'SOL-MOLECOLA'
-      ? 'Schema SOL-MOLECOLA (atomi, coordinate 3D in Ångström e numeri atomici)'
-      : 'Schema NOX-QISKIT (qubit, feature numeriche e target/pesi)';
+  const activeBundleForStep4 = isClassicalSelected
+    ? generatedClassicalBundle
+    : generatedQuantumBundle;
 
   return (
     <div className="flex flex-col flex-1 min-h-0 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-3 sm:pt-4 pb-24 relative text-slate-100 overflow-y-auto scrollbar-hide">
@@ -762,1556 +1059,1821 @@ export default function SendToDamaInterface({ onBack }: Props) {
             <span>Diagnostica</span>
           </a>
           <div className="text-xs font-mono text-slate-400 whitespace-nowrap shrink-0">
-            CINECA Quantum · NOX / SOL
+            CINECA Quantum · QPU reali NOX / SOL &amp; HPC Leonardo
           </div>
         </div>
       </nav>
 
-      {/* BANNER RIPRISTINO SESSIONE SALVATA (AGGIUNTA 2) */}
-      {pendingSavedState && (
-        <div
-          id="resume-session-banner"
-          className="mb-5 p-4 rounded-xl border border-cyan-500/45 bg-cyan-950/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-        >
-          <div className="flex items-start sm:items-center gap-3">
-            <History className="w-5 h-5 text-cyan-300 shrink-0 mt-0.5 sm:mt-0" />
-            <p className="text-sm text-slate-100">
-              Hai una sessione precedente salvata. Vuoi riprenderla?
-            </p>
-          </div>
-          <div className="flex items-center gap-2.5 shrink-0">
-            <button
-              id="resume-session-btn"
-              type="button"
-              onClick={handleResumeSavedSession}
-              className="px-3.5 py-1.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
-            >
-              Riprendi
-            </button>
-            <button
-              id="start-fresh-session-btn"
-              type="button"
-              onClick={() => handleDiscardSavedSession(false)}
-              className="px-3.5 py-1.5 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-900 hover:bg-slate-800 text-xs sm:text-sm font-medium text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              Inizia da zero
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* AVVISO NON INVASIVO ERRORI localStorage */}
-      {storageWarning && (
-        <div
-          id="localstorage-warning-banner"
-          className="mb-5 p-3.5 rounded-xl border border-amber-500/40 bg-amber-950/20 flex items-center justify-between gap-3 text-xs sm:text-sm text-amber-100"
-        >
-          <div className="flex items-center gap-2.5">
-            <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0" />
-            <span>{storageWarning}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setStorageWarning(null)}
-            className="text-xs font-mono text-amber-200 hover:text-white underline cursor-pointer shrink-0"
-          >
-            Chiudi
-          </button>
-        </div>
-      )}
-
       {/* HEADER */}
-      <header className="mb-7">
+      <header ref={wizardTopRef} className="mb-6">
         <h1 className="text-2xl sm:text-4xl font-display font-bold tracking-tight text-white mb-2.5 max-w-3xl">
           CINECA Quantum — Cosa vuoi calcolare?
         </h1>
         <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-3xl">
-          Scegli lo scenario: il sistema selezionerà automaticamente la macchina più adatta (NOX o SOL) e genererà il codice Python e lo script Slurm pronti per essere eseguiti nel tuo ambiente CINECA.
+          Percorso guidato in 4 step: scegli la categoria e lo scenario, configura i parametri con la guida integrata (scegliendo dove disponibile tra QPU reale — calcolo quantistico su hardware — ed emulatore HPC — emulazione su CPU di Leonardo, senza QPU) e genera gli script Python e Slurm pronti per il tuo ambiente CINECA.
         </p>
       </header>
 
-      {/* BANNER CLASSICO OPPURE WIZARD QUANTISTICO A 3 STEP */}
-      {selectedScenario && (
-        <section
-          ref={feedbackSectionRef}
-          aria-live="polite"
-          className="space-y-6 mb-8"
+      {/* WIZARD A 4 STEP */}
+      <section
+        aria-label="Wizard guidato CINECA Quantum"
+        className="bg-[#0B0F17] border border-slate-800 rounded-xl p-5 sm:p-7 mb-8"
+      >
+        {/* Intestazione Wizard + Tab Step */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 mb-5 border-b border-slate-800">
+          <div>
+            <div className="text-xs font-mono text-cyan-300/90 mb-1 tabular-nums">
+              Step {wizardStep}/4
+              {selectedCategory ? ` · ${selectedCategory}` : ''}
+              {selectedScenario ? ` · ${selectedScenario.title}` : ''}
+            </div>
+            <h2 className="text-lg sm:text-2xl font-display font-semibold text-white">
+              {WIZARD_STEP_TITLES[wizardStep - 1]}
+            </h2>
+          </div>
+
+          <div
+            className="flex flex-wrap items-center gap-2 shrink-0"
+            role="tablist"
+            aria-label="Avanzamento wizard a 4 step"
+          >
+            {([1, 2, 3, 4] as const).map((stepNum) => {
+              const isActive = wizardStep === stepNum;
+              const isDone = wizardStep > stepNum;
+              const unlocked = canNavigateToTab(stepNum);
+              return (
+                <button
+                  key={stepNum}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  disabled={!unlocked}
+                  onClick={() => {
+                    if (unlocked) goToStep(stepNum);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg border text-xs font-mono tabular-nums transition-colors whitespace-nowrap ${
+                    !unlocked
+                      ? 'bg-slate-950/60 border-slate-800/70 text-slate-600 cursor-not-allowed'
+                      : isActive
+                      ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200 font-semibold cursor-pointer'
+                      : isDone
+                      ? 'bg-slate-800/80 border-slate-600 text-slate-200 hover:border-slate-500 cursor-pointer'
+                      : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200 cursor-pointer'
+                  }`}
+                >
+                  Step {stepNum}/4
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Barra di avanzamento */}
+        <div
+          className="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden mb-6"
+          role="progressbar"
+          aria-valuenow={wizardStep}
+          aria-valuemin={1}
+          aria-valuemax={4}
+          aria-label={`Avanzamento wizard step ${wizardStep} di 4`}
         >
-          {isClassicalSelected ? (
-            <div
-              id="classical-route-notice"
-              className="p-5 sm:p-6 rounded-xl border border-slate-600/70 bg-slate-900/90"
-            >
-              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                <div className="flex items-start gap-3.5">
-                  <div className="w-10 h-10 rounded-lg border border-slate-600 bg-slate-800 flex items-center justify-center shrink-0 text-slate-300">
-                    <Server className="w-5 h-5" />
-                  </div>
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-mono px-2.5 py-0.5 rounded-md bg-slate-800 border border-slate-600 text-slate-200">
-                        💻 CLASSICO (HPC)
-                      </span>
-                      <span className="text-sm font-semibold text-white">
-                        {selectedScenario.title}
+          <div
+            className="h-full bg-cyan-400 transition-all duration-200"
+            style={{ width: `${(wizardStep / 4) * 100}%` }}
+          />
+        </div>
+
+        {/* ==================== STEP 1: CATEGORIA ==================== */}
+        {wizardStep === 1 && (
+          <div data-testid="wizard-step1" className="space-y-5">
+            <p className="text-sm text-slate-300">
+              Seleziona una delle 7 aree applicative per vedere gli scenari quantistici e classici corrispondenti.
+            </p>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch">
+              {CATEGORY_CARDS.map((cat, idx) => {
+                const isSelected = selectedCategory === cat.name;
+                const scenariosInCat = QUANTUM_SCENARIOS.filter(
+                  (s) => s.category === cat.name
+                );
+                const qCount = scenariosInCat.filter((s) => s.route !== 'classical').length;
+                const cCount = scenariosInCat.length - qCount;
+
+                return (
+                  <button
+                    key={cat.slug}
+                    ref={(el) => {
+                      categoryBtnRefs.current[idx] = el;
+                    }}
+                    type="button"
+                    data-testid={`category-card-${cat.slug}`}
+                    aria-pressed={isSelected}
+                    onClick={() => handleSelectCategory(cat.name)}
+                    onKeyDown={(e) =>
+                      handleCardGridKeyDown(e, idx, categoryBtnRefs, () =>
+                        handleSelectCategory(cat.name)
+                      )
+                    }
+                    className={`text-left flex flex-col justify-between p-5 rounded-xl border transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                      isSelected
+                        ? 'bg-[#101826] border-cyan-400 ring-1 ring-cyan-400/50'
+                        : 'bg-[#0C1018] border-slate-800 hover:border-slate-600 hover:bg-[#101521]'
+                    }`}
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-2xl" aria-hidden="true">
+                          {cat.icon}
+                        </span>
+                        {isSelected && (
+                          <CheckCircle2 className="w-5 h-5 text-cyan-300 shrink-0" />
+                        )}
+                      </div>
+                      <h3 className="text-base sm:text-lg font-display font-semibold text-white leading-snug">
+                        {cat.name}
+                      </h3>
+                      <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                        {cat.microDescription}
+                      </p>
+                    </div>
+
+                    <div className="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between text-[11px] font-mono text-slate-400 tabular-nums">
+                      <span>{scenariosInCat.length} scenari totali</span>
+                      <span>
+                        {qCount} quantum · {cCount} classici
                       </span>
                     </div>
-                    <p className="text-sm sm:text-base text-slate-200 leading-relaxed">
-                      Questo scenario è ottimale per il calcolo classico HPC su Leonardo e non richiede una QPU. Non è disponibile nel wizard quantistico.
-                    </p>
-                  </div>
-                </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
+        {/* ==================== STEP 2: SCENARIO + LEGENDA ==================== */}
+        {wizardStep === 2 && (
+          <div data-testid="wizard-step2" className="space-y-5">
+            {/* Legenda sempre visibile sopra l'elenco */}
+            <div
+              id="machine-legend"
+              className="rounded-xl border border-slate-700/80 bg-[#080B12] p-4 space-y-2.5"
+            >
+              <div className="text-xs font-mono font-semibold uppercase tracking-wider text-slate-300">
+                Legenda macchine e modalità
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs text-slate-200 leading-relaxed">
+                <div>
+                  <span className="font-mono font-semibold text-slate-100">🟦 CLASSICO</span> — Calcolo classico su risorse HPC (CPU/GPU di Leonardo, senza QPU).
+                </div>
+                <div>
+                  <span className="font-mono font-semibold text-amber-300">⚛️ QUANTISTICO (SOL)</span> — QPU reale SOL (Pasqal a 140 atomi neutri — calcolo quantistico su hardware con Pulser).
+                </div>
+                <div>
+                  <span className="font-mono font-semibold text-cyan-300">⚛️ QUANTISTICO (NOX)</span> — QPU reale NOX (IQM a 54 qubit superconduttori — calcolo quantistico su hardware con Qiskit).
+                </div>
+                <div>
+                  <span className="font-mono font-semibold text-emerald-300">
+                    🧪 SIMULABILE HPC
+                  </span>{' '}
+                  — Emulazione su CPU di Leonardo, senza QPU. Non è una terza macchina: è la modalità di test/debug dello stesso codice.
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm text-slate-300">
+                Categoria selezionata: <strong className="text-white">{selectedCategory}</strong> ({scenariosInSelectedCategory.length} scenari).
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch">
+              {scenariosInSelectedCategory.map((scenario, idx) => {
+                const isSelected = selectedScenarioId === scenario.id;
+                const route = scenario.route;
+                const modes = getScenarioModes(scenario);
+                const supportsEmulator = modes.includes('emulator');
+                const isOnlyQpuCard =
+                  modes.length === 1 && (modes[0] === 'qpu-sol' || modes[0] === 'qpu-nox');
+                const isOnlyHpcCard = modes.length === 1 && modes[0] === 'emulator';
+
+                let cardBorderClass =
+                  'bg-[#0C1018] border-slate-800 hover:border-slate-600 hover:bg-[#101521]';
+                if (route === 'classical') {
+                  cardBorderClass = isSelected
+                    ? 'bg-slate-900/90 border-slate-400 ring-1 ring-slate-400/50'
+                    : 'bg-[#0A0D13] border-slate-800/90 hover:border-slate-600 hover:bg-slate-900/60';
+                } else if (isSelected) {
+                  cardBorderClass =
+                    route === 'SOL'
+                      ? 'bg-[#121620] border-amber-400 ring-1 ring-amber-400/50'
+                      : 'bg-[#101822] border-cyan-400 ring-1 ring-cyan-400/50';
+                }
+
+                return (
+                  <div
+                    key={scenario.id}
+                    className={`group flex flex-col justify-between rounded-xl border transition-all duration-150 ${cardBorderClass}`}
+                  >
+                    <button
+                      ref={(el) => {
+                        scenarioBtnRefs.current[idx] = el;
+                      }}
+                      id={`scenario-card-${scenario.id}`}
+                      type="button"
+                      onClick={() => handleSelectScenario(scenario)}
+                      onKeyDown={(e) =>
+                        handleCardGridKeyDown(e, idx, scenarioBtnRefs, () =>
+                          handleSelectScenario(scenario)
+                        )
+                      }
+                      aria-pressed={isSelected}
+                      className="text-left flex-1 flex flex-col justify-start p-4 sm:p-5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded-xl"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2 mb-3 w-full">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {route === 'classical' && (
+                            <span className="inline-flex items-center px-2.5 py-1 rounded-md border border-slate-600/60 bg-slate-800/70 text-slate-200 text-xs font-mono font-semibold whitespace-nowrap">
+                              🟦 CLASSICO
+                            </span>
+                          )}
+                          {route === 'SOL' && (
+                            <span className="inline-flex items-center px-2.5 py-1 rounded-md border border-amber-500/40 bg-amber-950/35 text-amber-200 text-xs font-mono font-semibold whitespace-nowrap">
+                              ⚛️ QUANTISTICO (SOL)
+                            </span>
+                          )}
+                          {route === 'NOX' && (
+                            <span className="inline-flex items-center px-2.5 py-1 rounded-md border border-cyan-500/40 bg-cyan-950/35 text-cyan-200 text-xs font-mono font-semibold whitespace-nowrap">
+                              ⚛️ QUANTISTICO (NOX)
+                            </span>
+                          )}
+
+                          {supportsEmulator && (
+                            <span className="inline-flex items-center px-2 py-1 rounded-md border border-emerald-500/35 bg-emerald-950/30 text-emerald-200 text-[11px] font-mono font-medium whitespace-nowrap">
+                              🧪 SIMULABILE HPC
+                            </span>
+                          )}
+                        </div>
+
+                        {isSelected && (
+                          <CheckCircle2
+                            className={`w-4 h-4 shrink-0 ${
+                              route === 'SOL'
+                                ? 'text-amber-300'
+                                : route === 'NOX'
+                                ? 'text-cyan-300'
+                                : 'text-slate-300'
+                            }`}
+                          />
+                        )}
+                      </div>
+
+                      <h3 className="text-sm sm:text-base font-display font-semibold text-white mb-1.5 leading-snug">
+                        {scenario.title}
+                      </h3>
+
+                      <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                        {scenario.description}
+                      </p>
+
+                      {isOnlyQpuCard && (
+                        <p className="mt-2.5 text-[11px] font-mono text-amber-200/90">
+                          Solo QPU reale ({route}) — calcolo quantistico su hardware
+                        </p>
+                      )}
+                      {isOnlyHpcCard && (
+                        <p className="mt-2.5 text-[11px] font-mono text-emerald-200/90">
+                          Solo emulazione HPC su CPU di Leonardo (nessuna QPU)
+                        </p>
+                      )}
+                    </button>
+
+                    {route !== 'classical' && (
+                      <div className="px-4 sm:px-5 pb-3 pt-2 border-t border-slate-800/60 flex items-center justify-end">
+                        <button
+                          type="button"
+                          onClick={() => setIsAccessModalOpen(true)}
+                          className="text-[11px] font-mono text-cyan-300/90 hover:text-cyan-200 underline underline-offset-2 cursor-pointer whitespace-nowrap"
+                        >
+                          Come ottenere l&apos;accesso?
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* ==================== STEP 3: PARAMETRI + MODALITÀ + GUIDA INTEGRATA ==================== */}
+        {wizardStep === 3 && selectedScenario && (
+          <div data-testid="wizard-step3" className="space-y-6">
+            {/* Barra scenario + pulsante "Spiega questo scenario" (Opzione F) */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-slate-800 bg-[#080B12]">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm sm:text-base font-display font-semibold text-white">
+                    {selectedScenario.title}
+                  </span>
+                  {isClassicalSelected ? (
+                    <span className="px-2 py-0.5 rounded border border-slate-600/60 bg-slate-800 text-slate-200 text-xs font-mono">
+                      🟦 CLASSICO
+                    </span>
+                  ) : isSol ? (
+                    <span className="px-2 py-0.5 rounded border border-amber-500/40 bg-amber-950/35 text-amber-200 text-xs font-mono">
+                      ⚛️ QUANTISTICO (SOL)
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded border border-cyan-500/40 bg-cyan-950/35 text-cyan-200 text-xs font-mono">
+                      ⚛️ QUANTISTICO (NOX)
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-slate-400">{selectedScenario.description}</p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  onClick={handleResetScenario}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-200 hover:text-white px-3.5 py-2 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-800/80 transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start"
+                  data-testid="explain-scenario-btn"
+                  aria-expanded={isScenarioExplanationOpen}
+                  onClick={() => setIsScenarioExplanationOpen((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-cyan-500/40 bg-cyan-950/30 hover:bg-cyan-950/50 text-xs sm:text-sm font-medium text-cyan-200 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Info className="w-4 h-4 shrink-0" />
+                  <span>Spiega questo scenario</span>
+                </button>
+
+                <button
+                  id="reset-step3-defaults-btn"
+                  type="button"
+                  onClick={handleResetStep3Defaults}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-900 hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Chiudi avviso</span>
+                  <span>Ripristina default</span>
                 </button>
               </div>
             </div>
-          ) : (
-            <>
-              {/* Conferma automatica macchina target */}
+
+            {/* Pannello "Spiega questo scenario" (Opzione F) */}
+            {isScenarioExplanationOpen && scenarioExplanation && (
               <div
-                id="scenario-confirmation-box"
-                className={`p-4 sm:p-5 rounded-xl border ${
-                  isSol
-                    ? 'bg-amber-950/20 border-amber-500/40'
-                    : 'bg-cyan-950/20 border-cyan-500/40'
-                }`}
+                id="scenario-explanation-panel"
+                className="rounded-xl border border-cyan-500/40 bg-cyan-950/20 p-4 sm:p-5 space-y-3 text-xs sm:text-sm text-slate-200 leading-relaxed"
               >
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                  <div className="flex items-start gap-3">
-                    <CheckCircle2
-                      className={`w-5 h-5 mt-0.5 shrink-0 ${
-                        isSol ? 'text-amber-300' : 'text-cyan-300'
-                      }`}
-                    />
-                    <p className="text-sm sm:text-base text-slate-100 leading-relaxed">
-                      Scenario: <strong className="text-white">{selectedScenario.title}</strong>. In base alla tua scelta, utilizzerai{' '}
-                      <strong className={isSol ? 'text-amber-300 font-semibold' : 'text-cyan-300 font-semibold'}>
-                        {selectedScenario.route}
-                      </strong>
-                      . Motivo: {selectedScenario.confirmationReason}
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-display font-semibold text-white text-sm sm:text-base">
+                    Approfondimento: {selectedScenario.title}
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setIsScenarioExplanationOpen(false)}
+                    className="text-xs font-mono text-cyan-300 hover:text-white underline cursor-pointer"
+                  >
+                    Chiudi
+                  </button>
+                </div>
+                <p>
+                  <strong className="text-white">Problema risolto:</strong>{' '}
+                  {scenarioExplanation.problem}
+                </p>
+                <p>
+                  <strong className="text-white">Significato dei parametri nel contesto:</strong>{' '}
+                  {scenarioExplanation.parametersContext}
+                </p>
+                <p>
+                  <strong className="text-white">Output atteso:</strong>{' '}
+                  {scenarioExplanation.expectedOutput}
+                </p>
+              </div>
+            )}
+
+            {/* Sezione espandibile/collassabile "Come scegliere i valori" (Opzione E) */}
+            <div
+              data-testid="guide-collapsible"
+              className="rounded-xl border border-slate-800 bg-[#080B12] overflow-hidden"
+            >
+              <button
+                type="button"
+                aria-expanded={isGuideOpen}
+                onClick={() => setIsGuideOpen((prev) => !prev)}
+                className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left text-sm font-display font-semibold text-slate-100 hover:bg-slate-900/60 transition-colors cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <BookOpen className="w-4 h-4 text-cyan-300 shrink-0" />
+                  <span>Come scegliere i valori</span>
+                </span>
+                {isGuideOpen ? (
+                  <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                )}
+              </button>
+
+              {isGuideOpen && (
+                <div className="px-4 pb-4 pt-3 border-t border-slate-800 space-y-2 text-xs sm:text-sm text-slate-300 leading-relaxed">
+                  {scenarioGuideTips.map((tip) => (
+                    <p key={tip}>{tip}</p>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Scelta modalità condizionale (#execution-mode-selector) */}
+            <div
+              id="execution-mode-selector"
+              className="rounded-xl border border-slate-800 bg-[#080B12] p-4 space-y-2.5"
+            >
+              {isClassicalSelected && (
+                <div className="flex items-start gap-3">
+                  <Cpu className="w-4 h-4 text-slate-300 shrink-0 mt-0.5" />
+                  <div>
+                    <div className="text-sm font-semibold text-white">Metodo classico</div>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Calcolo classico su nodi HPC (CPU/GPU di Leonardo, senza QPU).
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {isSoloQpu && (
+                <div className="flex items-start gap-3">
+                  <Cpu
+                    className={`w-4 h-4 shrink-0 mt-0.5 ${
+                      isSol ? 'text-amber-300' : 'text-cyan-300'
+                    }`}
+                  />
+                  <div>
+                    <div className="text-sm font-semibold text-white">
+                      {isSol ? 'Esecuzione su QPU reale SOL' : 'Esecuzione su QPU reale NOX'}
+                    </div>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      {isSol
+                        ? 'Calcolo quantistico su hardware reale Pasqal (140 qubit ad atomi neutri). Per questo scenario non è prevista la modalità emulatore CPU.'
+                        : 'Calcolo quantistico su hardware reale IQM (54 qubit superconduttori). Per questo scenario non è prevista la modalità emulatore CPU.'}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {isSoloHpc && (
+                <div className="flex items-start gap-3">
+                  <Cpu className="w-4 h-4 text-emerald-300 shrink-0 mt-0.5" />
+                  <div>
+                    <div className="text-sm font-semibold text-white">
+                      Emulazione su CPU di Leonardo (nessuna QPU)
+                    </div>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Modalità fissa su emulatore HPC di Leonardo (emulazione su CPU, senza QPU reale allocata).
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {isBimodal && (
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2 text-sm font-medium text-white">
+                      <Cpu className="w-4 h-4 text-cyan-300 shrink-0" />
+                      <span>Modalità di esecuzione: QPU reale vs Emulatore HPC (Leonardo)</span>
+                    </div>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Scegli tra esecuzione su QPU reale (calcolo quantistico su hardware) ed emulazione su CPU di Leonardo (senza QPU).
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={handleResetScenario}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-300 hover:text-white px-3 py-1.5 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-900/70 transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Cambia scenario</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* LIVELLO 3 — Wizard a 3 Step */}
-              <div className="bg-[#0B0F17] border border-slate-800 rounded-xl p-5 sm:p-7">
-                {/* Intestazione Wizard + Tab Step */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 mb-6 border-b border-slate-800">
-                  <div>
-                    <div className="text-xs font-mono text-slate-400 mb-1 tabular-nums">
-                      {selectedScenario.title} · {isSol ? 'SOL (Pasqal Pulser)' : 'NOX (IQM Qiskit)'} · Step {wizardStep}/3
-                    </div>
-                    <h3 className="text-lg sm:text-xl font-display font-semibold text-white">
-                      {stepLabels[wizardStep - 1]}
-                    </h3>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0" role="tablist" aria-label="Avanzamento wizard">
-                    {([1, 2, 3] as const).map((stepNum) => {
-                      const isActive = wizardStep === stepNum;
-                      const isDone = wizardStep > stepNum;
-                      const isDisabled = stepNum > 1 && !canEnterStep2And3;
-                      return (
-                        <button
-                          key={stepNum}
-                          type="button"
-                          disabled={isDisabled}
-                          onClick={() => {
-                            if (!isDisabled) setWizardStep(stepNum);
-                          }}
-                          className={`px-3 py-1.5 rounded-lg border text-xs font-mono tabular-nums transition-colors whitespace-nowrap ${
-                            isDisabled
-                              ? 'bg-slate-950/60 border-slate-800/70 text-slate-600 cursor-not-allowed'
-                              : isActive
-                              ? isSol
-                                ? 'bg-amber-500/20 border-amber-400 text-amber-200 font-semibold cursor-pointer'
-                                : 'bg-cyan-500/20 border-cyan-400 text-cyan-200 font-semibold cursor-pointer'
-                              : isDone
-                              ? 'bg-slate-800/80 border-slate-600 text-slate-200 hover:border-slate-500 cursor-pointer'
-                              : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200 cursor-pointer'
-                          }`}
-                        >
-                          Step {stepNum}/3
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Barra di avanzamento */}
-                <div className="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden mb-6">
                   <div
-                    className={`h-full transition-all duration-200 ${
-                      isSol ? 'bg-amber-400' : 'bg-cyan-400'
-                    }`}
-                    style={{ width: `${(wizardStep / 3) * 100}%` }}
-                  />
-                </div>
-
-                {/* ==================== STEP 1: INSERIMENTO DATI GUIDATO ==================== */}
-                {wizardStep === 1 && (
-                  <div className="space-y-6">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-slate-800 bg-[#080B12]">
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2 text-sm font-medium text-white">
-                          <SlidersHorizontal
-                            className={`w-4 h-4 ${isSol ? 'text-amber-300' : 'text-cyan-300'}`}
-                          />
-                          <span>{schemaTitleLabel}</span>
-                        </div>
-                        <p className="text-xs text-slate-400">
-                          Compila i campi guidati qui sotto: i dati verranno integrati direttamente negli array NumPy dello script Python.
-                        </p>
-                      </div>
-
-                      <button
-                        id="reset-step1-defaults-btn"
-                        type="button"
-                        onClick={handleResetStep1Defaults}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-900 hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors cursor-pointer whitespace-nowrap self-start sm:self-auto"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                        <span>Ripristina esempi</span>
-                      </button>
-                    </div>
-
-                    {/* SCHEMA SOL-GRAFO */}
-                    {activeSchema === 'SOL-GRAFO' && (
-                      <div className="space-y-5">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                          <NumericInputField
-                            id="sol-graph-num-nodes"
-                            label="Numero di nodi *"
-                            value={solGraphInput.numNodes}
-                            min={2}
-                            max={1024}
-                            fallback={5}
-                            accent="amber"
-                            helper="Default: 5 · Limite hardware: max 256 atomi/nodi per SOL"
-                            onCommit={(val) =>
-                              setSolGraphInput((prev) => ({ ...prev, numNodes: Math.round(val) }))
-                            }
-                          />
-
-                          <NumericInputField
-                            id="sol-graph-rydberg-radius"
-                            label="Raggio di blocco Rydberg (µm) *"
-                            value={solGraphInput.rydbergRadiusUm}
-                            min={1.0}
-                            max={30.0}
-                            step={0.1}
-                            fallback={6.5}
-                            accent="amber"
-                            helper="Default: 6.5 µm (usato anche per la disposizione circolare automatica)"
-                            help={{
-                              tooltip:
-                                "Distanza entro cui due atomi interagiscono tramite blocco di Rydberg, in micrometri. Determina quali archi del grafo sono 'attivi'.",
-                              docUrl: PULSER_DOC_URL,
-                            }}
-                            onCommit={(val) =>
-                              setSolGraphInput((prev) => ({ ...prev, rydbergRadiusUm: val }))
-                            }
-                          />
-                        </div>
-
-                        <div>
-                          <label
-                            htmlFor="sol-graph-edges"
-                            className="block text-sm font-medium text-slate-200 mb-2"
-                          >
-                            Lista archi *
-                          </label>
-                          <textarea
-                            id="sol-graph-edges"
-                            rows={2}
-                            value={solGraphInput.edgesText}
-                            onChange={(e) =>
-                              setSolGraphInput((prev) => ({ ...prev, edgesText: e.target.value }))
-                            }
-                            placeholder="0-1, 1-2, 2-3, 3-4, 0-4"
-                            className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
-                          />
-                          <p className="mt-1 text-xs text-slate-400">
-                            Formato &quot;i-j&quot; separati da virgola o nuova riga, con indici da 0 a{' '}
-                            {Math.max(1, solGraphInput.numNodes - 1)}.
-                          </p>
-                        </div>
-
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                          <div>
-                            <label
-                              htmlFor="sol-graph-weights"
-                              className="block text-sm font-medium text-slate-200 mb-2"
-                            >
-                              Pesi archi (opzionale)
-                            </label>
-                            <textarea
-                              id="sol-graph-weights"
-                              rows={3}
-                              value={solGraphInput.weightsText}
-                              onChange={(e) =>
-                                setSolGraphInput((prev) => ({
-                                  ...prev,
-                                  weightsText: e.target.value,
-                                }))
-                              }
-                              placeholder="1.0, 2.5, 1.8..."
-                              className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
-                            />
-                            <p className="mt-1 text-xs text-slate-400">
-                              Se vuoto, assegna automaticamente 1.0 a ogni arco.
-                            </p>
-                          </div>
-
-                          <div>
-                            <label
-                              htmlFor="sol-graph-coords"
-                              className="block text-sm font-medium text-slate-200 mb-2"
-                            >
-                              Coordinate atomi µm (opzionale)
-                            </label>
-                            <textarea
-                              id="sol-graph-coords"
-                              rows={3}
-                              value={solGraphInput.coordsText}
-                              onChange={(e) =>
-                                setSolGraphInput((prev) => ({
-                                  ...prev,
-                                  coordsText: e.target.value,
-                                }))
-                              }
-                              placeholder="0: 6.5, 0; 1: 0, 6.5; ..."
-                              className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
-                            />
-                            <p className="mt-1 text-xs text-slate-400">
-                              Se vuoto, genera automaticamente coordinate circolari con raggio{' '}
-                              {solGraphInput.rydbergRadiusUm} µm.
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* SCHEMA SOL-MOLECOLA */}
-                    {activeSchema === 'SOL-MOLECOLA' && (
-                      <div className="space-y-5">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                          <NumericInputField
-                            id="sol-mol-num-atoms"
-                            label="Numero di atomi *"
-                            value={solMoleculeInput.numAtoms}
-                            min={2}
-                            max={1024}
-                            fallback={4}
-                            accent="amber"
-                            helper="Default: 4 · Limite hardware: max 256 atomi/nodi per SOL"
-                            onCommit={(val) =>
-                              setSolMoleculeInput((prev) => ({
-                                ...prev,
-                                numAtoms: Math.round(val),
-                              }))
-                            }
-                          />
-
-                          <div>
-                            <label
-                              htmlFor="sol-mol-atomic-numbers"
-                              className="block text-sm font-medium text-slate-200 mb-2"
-                            >
-                              Numeri atomici *
-                            </label>
-                            <input
-                              id="sol-mol-atomic-numbers"
-                              type="text"
-                              value={solMoleculeInput.atomicNumbersText}
-                              onChange={(e) =>
-                                setSolMoleculeInput((prev) => ({
-                                  ...prev,
-                                  atomicNumbersText: e.target.value,
-                                }))
-                              }
-                              placeholder="1, 6, 8, 1"
-                              className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
-                            />
-                            <p className="mt-1 text-xs text-slate-400">
-                              Un intero positivo per atomo separato da virgola (es. 1, 6, 8, 1).
-                            </p>
-                          </div>
-                        </div>
-
-                        <div>
-                          <label
-                            htmlFor="sol-mol-coords"
-                            className="block text-sm font-medium text-slate-200 mb-2"
-                          >
-                            Coordinate atomiche (Å) *
-                          </label>
-                          <textarea
-                            id="sol-mol-coords"
-                            rows={4}
-                            value={solMoleculeInput.coordsText}
-                            onChange={(e) =>
-                              setSolMoleculeInput((prev) => ({
-                                ...prev,
-                                coordsText: e.target.value,
-                              }))
-                            }
-                            placeholder="0: 0.0, 0.0, 0.0; 1: 1.2, 0.0, 0.0; ..."
-                            className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 leading-relaxed"
-                          />
-                          <p className="mt-1 text-xs text-slate-400">
-                            Una riga (o blocco separato da <code className="font-mono text-slate-300">;</code>) per atomo con tre numeri X, Y, Z separati da virgola.
-                          </p>
-                        </div>
-
-                        <div>
-                          <label
-                            htmlFor="sol-mol-energy-coeffs"
-                            className="block text-sm font-medium text-slate-200 mb-2"
-                          >
-                            Coefficienti energetici (opzionale)
-                          </label>
-                          <textarea
-                            id="sol-mol-energy-coeffs"
-                            rows={2}
-                            value={solMoleculeInput.energyCoeffsText}
-                            onChange={(e) =>
-                              setSolMoleculeInput((prev) => ({
-                                ...prev,
-                                energyCoeffsText: e.target.value,
-                              }))
-                            }
-                            placeholder="0.5, 1.2, ..."
-                            className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
-                          />
-                          <p className="mt-1 text-xs text-slate-400">
-                            Se vuoto, imposta automaticamente 0.0 per ogni atomo.
-                          </p>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* SCHEMA NOX-QISKIT */}
-                    {activeSchema === 'NOX-QISKIT' && (
-                      <div className="space-y-5">
-                        <div className="max-w-xs">
-                          <NumericInputField
-                            id="nox-input-qubits"
-                            label="Numero di qubit *"
-                            value={noxQiskitInput.numQubits}
-                            min={2}
-                            max={128}
-                            fallback={3}
-                            accent="cyan"
-                            helper="Default: 3 · Limite hardware NOX: max 54 qubit"
-                            onCommit={(val) =>
-                              setNoxQiskitInput((prev) => ({
-                                ...prev,
-                                numQubits: Math.round(val),
-                              }))
-                            }
-                          />
-                        </div>
-
-                        <div>
-                          <label
-                            htmlFor="nox-input-features"
-                            className="block text-sm font-medium text-slate-200 mb-2"
-                          >
-                            Feature numeriche *
-                          </label>
-                          <textarea
-                            id="nox-input-features"
-                            rows={4}
-                            value={noxQiskitInput.featuresText}
-                            onChange={(e) =>
-                              setNoxQiskitInput((prev) => ({
-                                ...prev,
-                                featuresText: e.target.value,
-                              }))
-                            }
-                            placeholder="0.1, 0.2, 0.3, 0.4; 0.5, 0.6, 0.7, 0.8; ..."
-                            className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400 leading-relaxed"
-                          />
-                          <p className="mt-1 text-xs text-slate-400">
-                            Un campione per riga (o separato da <code className="font-mono text-slate-300">;</code>), con lo stesso numero di valori separati da virgola per ogni riga.
-                          </p>
-                        </div>
-
-                        <div>
-                          <label
-                            htmlFor="nox-input-targets"
-                            className="block text-sm font-medium text-slate-200 mb-2"
-                          >
-                            Target / pesi (opzionale)
-                          </label>
-                          <textarea
-                            id="nox-input-targets"
-                            rows={2}
-                            value={noxQiskitInput.targetsText}
-                            onChange={(e) =>
-                              setNoxQiskitInput((prev) => ({
-                                ...prev,
-                                targetsText: e.target.value,
-                              }))
-                            }
-                            placeholder="0.5, 0.8, ..."
-                            className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
-                          />
-                          <p className="mt-1 text-xs text-slate-400">
-                            Se vuoto, imposta automaticamente 0.0 per ogni campione.
-                          </p>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* RIEPILOGO LIVE O ERRORE DI VALIDAZIONE */}
-                    {step1Validation.ok === false ? (
-                      <div
-                        id="step1-validation-error"
-                        className="flex items-start gap-3 p-4 rounded-xl border border-rose-500/40 bg-rose-950/25 text-rose-100"
-                      >
-                        <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
-                        <div className="space-y-0.5 text-xs sm:text-sm">
-                          <p className="font-semibold text-rose-200">
-                            Completa correttamente i campi per proseguire allo Step 2
-                          </p>
-                          <p>{step1Validation.error}</p>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="space-y-3">
-                        <div
-                          id="step1-live-summary"
-                          className="flex items-center gap-2.5 p-3.5 rounded-xl border border-emerald-500/35 bg-emerald-950/20 text-xs sm:text-sm font-mono text-emerald-200"
-                        >
-                          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                          <span>Riepilogo live: {step1Validation.data.summaryText}</span>
-                        </div>
-
-                        {step1Validation.data.hardwareLimitWarning && (
-                          <div
-                            id="hardware-limit-warning"
-                            className="flex items-start gap-2.5 p-3.5 rounded-xl border border-amber-500/45 bg-amber-950/25 text-xs sm:text-sm text-amber-100"
-                          >
-                            <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
-                            <span>{step1Validation.data.hardwareLimitWarning}</span>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* AGGIUNTA 7: ANTEPRIMA VISIVA OPZIONALE (SOL-GRAFO E SOL-MOLECOLA) */}
-                    {(activeSchema === 'SOL-GRAFO' || activeSchema === 'SOL-MOLECOLA') && (
-                      <div
-                        id="sol-visual-preview-box"
-                        className="rounded-xl border border-slate-800 bg-[#070A10] p-4 space-y-3"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-slate-200">
-                            <Eye className="w-4 h-4 text-amber-300 shrink-0" />
-                            <span>
-                              {activeSchema === 'SOL-GRAFO'
-                                ? 'Anteprima visiva 2D del registro (nodi e archi)'
-                                : 'Proiezione 2D delle coordinate atomiche (etichette con numero atomico Z)'}
-                            </span>
-                          </div>
-                          <span className="text-[11px] font-mono text-slate-400">
-                            Solo supporto visivo (non bloccante)
-                          </span>
-                        </div>
-
-                        {step1Validation.ok &&
-                        step1Validation.data.schema !== 'NOX-QISKIT' ? (
-                          <SolVisualPreview data={step1Validation.data} />
-                        ) : (
-                          <div className="py-6 px-4 rounded-lg border border-dashed border-slate-800 bg-[#05070C] text-center text-xs sm:text-sm text-slate-400">
-                            Anteprima non disponibile: completa i campi obbligatori
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* ==================== STEP 2: MODALITÀ DI ESECUZIONE, PARAMETRI E BEST PRACTICE ==================== */}
-                {wizardStep === 2 && (
-                  <div className="space-y-6">
-                    {/* AGGIUNTA 9: Selettore Modalità di esecuzione (QPU reale vs Emulatore HPC) */}
-                    <div
-                      id="execution-mode-selector"
-                      className="rounded-xl border border-slate-800 bg-[#080B12] p-4 space-y-3"
-                    >
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div>
-                          <div className="flex items-center gap-2 text-sm font-medium text-white">
-                            <Cpu className="w-4 h-4 text-cyan-300 shrink-0" />
-                            <span>Modalità di esecuzione — Simulazione su HPC (senza QPU)</span>
-                          </div>
-                          <p className="text-xs text-slate-400 mt-0.5">
-                            Scegli se inviare il calcolo alla QPU fisica oppure testare su emulatore HPC su Leonardo senza allocare la QPU.
-                          </p>
-                        </div>
-
-                        <div
-                          role="radiogroup"
-                          aria-label="Modalità di esecuzione"
-                          className="inline-flex items-center gap-1.5 p-1 rounded-lg border border-slate-800 bg-[#05070C] shrink-0 self-start sm:self-auto"
-                        >
-                          <button
-                            id="execution-mode-qpu"
-                            type="button"
-                            role="radio"
-                            aria-checked={executionMode === 'qpu'}
-                            onClick={() => setExecutionMode('qpu')}
-                            className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                              executionMode === 'qpu'
-                                ? isSol
-                                  ? 'bg-amber-400 text-slate-950 font-semibold'
-                                  : 'bg-cyan-400 text-slate-950 font-semibold'
-                                : 'text-slate-300 hover:text-white'
-                            }`}
-                          >
-                            QPU reale (CINECA)
-                          </button>
-                          <button
-                            id="execution-mode-emulator"
-                            type="button"
-                            role="radio"
-                            aria-checked={executionMode === 'emulator'}
-                            onClick={() => setExecutionMode('emulator')}
-                            className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                              executionMode === 'emulator'
-                                ? 'bg-emerald-400 text-slate-950 font-semibold'
-                                : 'text-slate-300 hover:text-white'
-                            }`}
-                          >
-                            Emulatore HPC (Leonardo)
-                          </button>
-                        </div>
-                      </div>
-
-                      {executionMode === 'emulator' && (
-                        <p className="text-xs text-emerald-200/90 bg-emerald-950/25 border border-emerald-500/30 rounded-lg px-3 py-2">
-                          Modalità Emulatore HPC attiva: verrà generato codice per{' '}
-                          <span className="font-mono font-semibold">
-                            {isSol ? 'QutipEmulator (Pulser)' : 'AerSimulator (Qiskit)'}
-                          </span>{' '}
-                          senza richiedere l&apos;allocazione della QPU (utile per debug o dimensioni superiori ai limiti QPU).
-                        </p>
-                      )}
-                    </div>
-
-                    {isSol ? (
-                      <div className="space-y-5">
-                        {step1Validation.ok && step1Validation.data.hardwareLimitWarning && (
-                          <div className="flex items-start gap-2.5 p-3.5 rounded-lg border border-amber-500/45 bg-amber-950/25 text-xs sm:text-sm text-amber-100">
-                            <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
-                            <span>{step1Validation.data.hardwareLimitWarning}</span>
-                          </div>
-                        )}
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                          <NumericInputField
-                            id="sol-pulse-duration"
-                            label="Durata impulso (ns)"
-                            value={solParams.pulseDurationNs}
-                            min={100}
-                            max={20000}
-                            step={100}
-                            fallback={4000}
-                            accent="amber"
-                            helper="Default: 4000 ns (4 µs)"
-                            help={{
-                              tooltip:
-                                "Tempo totale dell'impulso laser, in nanosecondi. Valori più lunghi consentono evoluzioni più accurate ma richiedono più tempo di calcolo.",
-                              docUrl: PULSER_DOC_URL,
-                            }}
-                            onCommit={(val) =>
-                              setSolParams((prev) => ({
-                                ...prev,
-                                pulseDurationNs: Math.round(val),
-                              }))
-                            }
-                          />
-
-                          <NumericInputField
-                            id="sol-rabi-amp"
-                            label="Ampiezza massima (rad/µs)"
-                            value={solParams.rabiAmplitude}
-                            min={0.1}
-                            max={40}
-                            step={0.1}
-                            fallback={12.57}
-                            accent="amber"
-                            helper="Default: 12.57 rad/µs (2 MHz)"
-                            help={{
-                              tooltip:
-                                "Intensità massima dell'impulso Rabi, in rad/µs. Controlla la forza dell'accoppiamento tra stato fondamentale e stato di Rydberg.",
-                              docUrl: PULSER_DOC_URL,
-                            }}
-                            onCommit={(val) =>
-                              setSolParams((prev) => ({ ...prev, rabiAmplitude: val }))
-                            }
-                          />
-
-                          <NumericInputField
-                            id="sol-detuning-start"
-                            label="Detuning iniziale (rad/µs)"
-                            value={solParams.detuningStart}
-                            min={-50}
-                            max={50}
-                            step={0.1}
-                            fallback={-18.85}
-                            accent="amber"
-                            helper="Default: -18.85 rad/µs"
-                            help={{
-                              tooltip:
-                                'Differenza di frequenza tra laser e transizione atomica, in rad/µs. Il detuning iniziale negativo prepara lo stato fondamentale iniziale.',
-                              docUrl: PULSER_DOC_URL,
-                            }}
-                            onCommit={(val) =>
-                              setSolParams((prev) => ({ ...prev, detuningStart: val }))
-                            }
-                          />
-
-                          <NumericInputField
-                            id="sol-detuning-end"
-                            label="Detuning finale (rad/µs)"
-                            value={solParams.detuningEnd}
-                            min={-50}
-                            max={50}
-                            step={0.1}
-                            fallback={12.57}
-                            accent="amber"
-                            helper="Default: 12.57 rad/µs"
-                            help={{
-                              tooltip:
-                                'Differenza di frequenza tra laser e transizione atomica, in rad/µs. Il detuning finale positivo favorisce configurazioni con atomi indipendenti (es. MIS).',
-                              docUrl: PULSER_DOC_URL,
-                            }}
-                            onCommit={(val) =>
-                              setSolParams((prev) => ({ ...prev, detuningEnd: val }))
-                            }
-                          />
-
-                          <div>
-                            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                              <label
-                                htmlFor="sol-waveform"
-                                className="text-sm font-medium text-slate-200"
-                              >
-                                Forma onda ampiezza
-                              </label>
-                              <ParamHelpBadge
-                                paramLabel="Forma onda ampiezza"
-                                tooltip="Profilo temporale dell'impulso. Blackman riduce le oscillazioni indesiderate; Ramp è una salita lineare."
-                                docUrl={PULSER_DOC_URL}
-                                accent="amber"
-                              />
-                            </div>
-                            <select
-                              id="sol-waveform"
-                              value={solParams.waveform}
-                              onChange={(e) =>
-                                setSolParams((prev) => ({
-                                  ...prev,
-                                  waveform: e.target.value as SolWaveformType,
-                                }))
-                              }
-                              className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-400"
-                            >
-                              <option value="Blackman">Blackman</option>
-                              <option value="Ramp">Ramp</option>
-                            </select>
-                          </div>
-
-                          <NumericInputField
-                            id="sol-shots"
-                            label="Shots"
-                            value={solParams.shots}
-                            min={50}
-                            max={50000}
-                            fallback={1024}
-                            accent="amber"
-                            helper="Default: 1024"
-                            help={{
-                              tooltip:
-                                'Numero di esecuzioni della sequenza. Più shots danno stime statistiche più accurate.',
-                              docUrl: PULSER_DOC_URL,
-                            }}
-                            onCommit={(val) =>
-                              setSolParams((prev) => ({ ...prev, shots: Math.round(val) }))
-                            }
-                          />
-
-                          <NumericInputField
-                            id="sol-max-iter"
-                            label="Iterazioni massime ciclo ibrido (max_iter)"
-                            value={solParams.maxIter}
-                            min={1}
-                            max={500}
-                            fallback={30}
-                            accent="amber"
-                            helper={
-                              <>
-                                Passato allo script Slurm come{' '}
-                                <code className="font-mono text-slate-300">HYBRID_MAX_ITER</code>
-                              </>
-                            }
-                            help={{
-                              tooltip:
-                                'Numero massimo di cicli di ottimizzazione tra Leonardo e la QPU. Valori più alti possono migliorare la soluzione ma aumentano il tempo di calcolo.',
-                              docUrl: PULSER_DOC_URL,
-                            }}
-                            onCommit={(val) =>
-                              setSolParams((prev) => ({ ...prev, maxIter: Math.round(val) }))
-                            }
-                          />
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="space-y-5">
-                        {step1Validation.ok && step1Validation.data.hardwareLimitWarning && (
-                          <div className="flex items-start gap-2.5 p-3.5 rounded-lg border border-amber-500/45 bg-amber-950/25 text-xs sm:text-sm text-amber-100">
-                            <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
-                            <span>{step1Validation.data.hardwareLimitWarning}</span>
-                          </div>
-                        )}
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                          <div>
-                            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                              <label
-                                htmlFor="nox-circuit-type"
-                                className="text-sm font-medium text-slate-200"
-                              >
-                                Tipo di circuito
-                              </label>
-                              <ParamHelpBadge
-                                paramLabel="Tipo di circuito"
-                                tooltip="Schema di circuito quantistico Qiskit costruito a partire dai dati inseriti nello Step 1."
-                                docUrl={QISKIT_DOC_URL}
-                                accent="cyan"
-                              />
-                            </div>
-                            <select
-                              id="nox-circuit-type"
-                              value={noxParams.circuitType}
-                              onChange={(e) =>
-                                setNoxParams((prev) => ({
-                                  ...prev,
-                                  circuitType: e.target.value as NoxCircuitType,
-                                }))
-                              }
-                              className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-400"
-                            >
-                              <option value="parametric_ansatz">Ansatz parametrico (dati Step 1)</option>
-                              <option value="bell_state">Bell State</option>
-                              <option value="qft">QFT / Trasformata di fase</option>
-                              <option value="custom_qasm">Circuito personalizzato (OpenQASM)</option>
-                            </select>
-                          </div>
-
-                          <NumericInputField
-                            id="nox-shots"
-                            label="Shots"
-                            value={noxParams.shots}
-                            min={1}
-                            max={100000}
-                            fallback={1024}
-                            accent="cyan"
-                            helper="Default consigliato: 1024"
-                            help={{
-                              tooltip:
-                                'Numero di esecuzioni del circuito. Più shots danno stime statistiche più accurate.',
-                              docUrl: QISKIT_DOC_URL,
-                            }}
-                            onCommit={(val) =>
-                              setNoxParams((prev) => ({ ...prev, shots: Math.round(val) }))
-                            }
-                          />
-
-                          <div>
-                            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                              <label
-                                htmlFor="nox-opt-level"
-                                className="text-sm font-medium text-slate-200"
-                              >
-                                optimization_level
-                              </label>
-                              <ParamHelpBadge
-                                paramLabel="optimization_level"
-                                tooltip="Livello di ottimizzazione della transpilazione Qiskit (0–3). Livelli più alti riducono la profondità del circuito ma richiedono più tempo."
-                                docUrl={QISKIT_DOC_URL}
-                                accent="cyan"
-                              />
-                            </div>
-                            <select
-                              id="nox-opt-level"
-                              value={noxParams.optimizationLevel}
-                              onChange={(e) =>
-                                setNoxParams((prev) => ({
-                                  ...prev,
-                                  optimizationLevel: Number(e.target.value) as 0 | 1 | 2 | 3,
-                                }))
-                              }
-                              className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-cyan-400"
-                            >
-                              <option value={0}>0 (nessuna ottimizzazione)</option>
-                              <option value={1}>1 (leggera)</option>
-                              <option value={2}>2 (bilanciata - consigliata)</option>
-                              <option value={3}>3 (massima)</option>
-                            </select>
-                          </div>
-
-                          <div>
-                            <label
-                              htmlFor="nox-backend"
-                              className="block text-sm font-medium text-slate-200 mb-2"
-                            >
-                              Nome del backend (opzionale)
-                            </label>
-                            <input
-                              id="nox-backend"
-                              type="text"
-                              value={noxParams.backendName}
-                              onChange={(e) =>
-                                setNoxParams((prev) => ({ ...prev, backendName: e.target.value }))
-                              }
-                              placeholder="es. iqm_apollo oppure vuoto per emulatore"
-                              className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
-                            />
-                            <p className="mt-1 text-xs text-slate-400">
-                              Se vuoto usa qiskit_aer_simulator
-                            </p>
-                          </div>
-
-                          <NumericInputField
-                            id="nox-max-iter"
-                            label="Iterazioni massime ciclo ibrido (max_iter)"
-                            value={noxParams.maxIter}
-                            min={1}
-                            max={500}
-                            fallback={30}
-                            accent="cyan"
-                            helper={
-                              <>
-                                Passato allo script Slurm come{' '}
-                                <code className="font-mono text-slate-300">HYBRID_MAX_ITER</code>
-                              </>
-                            }
-                            help={{
-                              tooltip:
-                                'Numero massimo di cicli di ottimizzazione tra Leonardo e la QPU. Valori più alti possono migliorare la soluzione ma aumentano il tempo di calcolo.',
-                              docUrl: QISKIT_DOC_URL,
-                            }}
-                            onCommit={(val) =>
-                              setNoxParams((prev) => ({ ...prev, maxIter: Math.round(val) }))
-                            }
-                          />
-                        </div>
-
-                        {noxParams.circuitType === 'custom_qasm' && (
-                          <div>
-                            <label
-                              htmlFor="nox-custom-qasm"
-                              className="block text-sm font-medium text-slate-200 mb-2"
-                            >
-                              Codice OpenQASM personalizzato
-                            </label>
-                            <textarea
-                              id="nox-custom-qasm"
-                              rows={8}
-                              value={noxParams.customQasm}
-                              onChange={(e) =>
-                                setNoxParams((prev) => ({ ...prev, customQasm: e.target.value }))
-                              }
-                              placeholder="Incolla qui il tuo codice OPENQASM 2.0..."
-                              className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3.5 text-xs sm:text-sm font-mono text-cyan-100 focus:outline-none focus:border-cyan-400 leading-relaxed"
-                            />
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* AGGIUNTA 10: ACCORDION "BEST PRACTICE PER QUESTO SCENARIO" (CHIUSO DI DEFAULT) */}
-                    <div
-                      id="best-practices-accordion"
-                      className="rounded-xl border border-slate-800 bg-[#080B12] overflow-hidden"
-                    >
-                      <button
-                        id="best-practices-toggle-btn"
-                        type="button"
-                        aria-expanded={isBestPracticesOpen}
-                        onClick={() => setIsBestPracticesOpen((prev) => !prev)}
-                        className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left text-sm font-display font-semibold text-slate-100 hover:bg-slate-900/60 transition-colors cursor-pointer"
-                      >
-                        <span className="flex items-center gap-2">
-                          <BookOpen
-                            className={`w-4 h-4 shrink-0 ${
-                              isSol ? 'text-amber-300' : 'text-cyan-300'
-                            }`}
-                          />
-                          <span>Best practice per questo scenario</span>
-                        </span>
-                        {isBestPracticesOpen ? (
-                          <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
-                        ) : (
-                          <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
-                        )}
-                      </button>
-
-                      {isBestPracticesOpen && (
-                        <div className="px-4 pb-4 pt-3 border-t border-slate-800 space-y-3 text-xs sm:text-sm text-slate-300 leading-relaxed">
-                          <ul className="space-y-2.5">
-                            {(isSol ? SOL_BEST_PRACTICES : NOX_BEST_PRACTICES).map((item) => (
-                              <li key={item.title}>
-                                <strong className="text-slate-100">{item.title}:</strong>{' '}
-                                <span>{item.detail}</span>
-                              </li>
-                            ))}
-                          </ul>
-
-                          <div className="pt-2 border-t border-slate-800/80">
-                            <a
-                              id="best-practices-doc-link"
-                              href={isSol ? PULSER_DOC_URL : QISKIT_DOC_URL}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className={`inline-flex items-center gap-1.5 text-xs font-mono underline underline-offset-2 transition-colors ${
-                                isSol
-                                  ? 'text-amber-300 hover:text-amber-200'
-                                  : 'text-cyan-300 hover:text-cyan-200'
-                              }`}
-                            >
-                              <span>Leggi la documentazione completa</span>
-                              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                            </a>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {/* ==================== STEP 3: CHECKLIST, CODICE PYTHON E SCRIPT SLURM ==================== */}
-                {wizardStep === 3 && generatedBundle && (
-                  <div className="space-y-5">
-                    <div
-                      id="generated-machine-banner"
-                      className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-lg border ${
-                        executionMode === 'emulator'
-                          ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-200'
-                          : isSol
-                          ? 'bg-amber-500/15 border-amber-400/50 text-amber-200'
-                          : 'bg-cyan-500/15 border-cyan-400/50 text-cyan-200'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <Terminal className="w-5 h-5 shrink-0" />
-                        <span className="font-mono text-sm sm:text-base font-bold tracking-wide">
-                          {generatedBundle.machineBanner}
-                        </span>
-                      </div>
-                      <span className="text-xs font-mono text-slate-300">
-                        {executionMode === 'emulator'
-                          ? isSol
-                            ? 'Emulatore HPC · QutipEmulator'
-                            : 'Emulatore HPC · AerSimulator'
-                          : isSol
-                          ? 'Framework: Pulser · QRMI'
-                          : 'Framework: Qiskit'}
-                      </span>
-                    </div>
-
-                    {/* AGGIUNTA 1: CHECKLIST DI AUTOCONTROLLO NON BLOCCANTE (PRIMA DEI PULSANTI DI DOWNLOAD) */}
-                    <div
-                      id="pre-submit-checklist"
-                      className="rounded-xl border border-slate-800 bg-[#080B12] p-4 sm:p-5 space-y-3.5"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex flex-wrap items-center gap-2.5">
-                          <h4 className="text-sm sm:text-base font-display font-semibold text-white">
-                            Checklist prima dell&apos;invio
-                          </h4>
-                          {isChecklistComplete && (
-                            <span
-                              id="checklist-completed-badge"
-                              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md border border-emerald-500/40 bg-emerald-950/35 text-emerald-300 text-xs font-mono font-semibold"
-                            >
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              <span>Checklist completata</span>
-                            </span>
-                          )}
-                        </div>
-
-                        <button
-                          id="mark-all-checklist-btn"
-                          type="button"
-                          onClick={handleCheckAllChecklist}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-900 hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                          <span>Segna tutte come verificate</span>
-                        </button>
-                      </div>
-
-                      <div className="space-y-2">
-                        {activeChecklistItems.map((label, idx) => (
-                          <label
-                            key={label}
-                            className="flex items-start gap-2.5 text-xs sm:text-sm text-slate-200 cursor-pointer select-none py-1"
-                          >
-                            <input
-                              type="checkbox"
-                              checked={activeChecklistValues[idx]}
-                              onChange={() => handleToggleChecklistItem(idx)}
-                              className={`mt-0.5 w-4 h-4 rounded border-slate-600 bg-[#05070C] cursor-pointer ${
-                                isSol ? 'accent-amber-400' : 'accent-cyan-400'
-                              }`}
-                            />
-                            <span
-                              className={
-                                activeChecklistValues[idx] ? 'text-slate-100' : 'text-slate-300'
-                              }
-                            >
-                              {label}
-                            </span>
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Pulsanti di azione Step 3 (incluso "Salva sessione") */}
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <button
-                        id="copy-generated-code-btn"
-                        type="button"
-                        onClick={() => handleCopyCode(generatedBundle.pythonCode, 'python')}
-                        className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                          isSol
-                            ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
-                            : 'bg-cyan-400 hover:bg-cyan-300 text-slate-950'
-                        }`}
-                      >
-                        {copiedTarget === 'python' ? (
-                          <>
-                            <Check className="w-4 h-4" />
-                            <span>Codice Python copiato</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-4 h-4" />
-                            <span>Copia codice Python</span>
-                          </>
-                        )}
-                      </button>
-
-                      <button
-                        id="download-python-btn"
-                        type="button"
-                        onClick={() =>
-                          downloadTextFile(
-                            generatedBundle.pythonFilename,
-                            generatedBundle.pythonCode
-                          )
-                        }
-                        className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-900 hover:bg-slate-800 text-sm font-medium text-white transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        <Download className="w-4 h-4" />
-                        <span>Scarica script Python (.py)</span>
-                      </button>
-
-                      <button
-                        id="download-slurm-btn"
-                        type="button"
-                        onClick={() =>
-                          downloadTextFile(
-                            generatedBundle.slurmFilename,
-                            generatedBundle.slurmScript
-                          )
-                        }
-                        className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-900 hover:bg-slate-800 text-sm font-medium text-white transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        <Download className="w-4 h-4" />
-                        <span>Scarica script Slurm (.sh)</span>
-                      </button>
-
-                      <button
-                        id="save-session-btn"
-                        type="button"
-                        onClick={() => persistWizardState(true)}
-                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-900 hover:bg-slate-800 text-sm font-medium text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        {manualSaveMessage ? (
-                          <>
-                            <Check className="w-4 h-4 text-emerald-400" />
-                            <span className="text-emerald-300">{manualSaveMessage}</span>
-                          </>
-                        ) : (
-                          <>
-                            <Bookmark className="w-4 h-4" />
-                            <span>Salva sessione</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-
-                    {/* File 1: Script Python */}
-                    <div className="rounded-xl border border-slate-800 bg-[#06080D] overflow-hidden">
-                      <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-800 bg-slate-900/60 text-xs font-mono text-slate-300">
-                        <span className="flex items-center gap-2">
-                          <FileCode2 className="w-3.5 h-3.5 text-slate-400" />
-                          <span>{generatedBundle.pythonFilename}</span>
-                        </span>
-                        <span className="text-slate-400">Aggiornamento in tempo reale attivo</span>
-                      </div>
-                      <pre
-                        id="generated-python-code"
-                        className="p-4 text-xs sm:text-sm font-mono text-slate-100 overflow-x-auto max-h-[420px] overflow-y-auto leading-relaxed"
-                      >
-                        <code>{generatedBundle.pythonCode}</code>
-                      </pre>
-                    </div>
-
-                    {/* File 2: Script Slurm */}
-                    <div className="rounded-xl border border-slate-800 bg-[#06080D] overflow-hidden">
-                      <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-800 bg-slate-900/60 text-xs font-mono text-slate-300">
-                        <span className="flex items-center gap-2">
-                          <Terminal className="w-3.5 h-3.5 text-slate-400" />
-                          <span>{generatedBundle.slurmFilename}</span>
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleCopyCode(generatedBundle.slurmScript, 'slurm')}
-                          className="inline-flex items-center gap-1.5 text-xs text-slate-300 hover:text-white cursor-pointer"
-                        >
-                          {copiedTarget === 'slurm' ? (
-                            <>
-                              <Check className="w-3.5 h-3.5 text-emerald-400" />
-                              <span>Copiato</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3.5 h-3.5" />
-                              <span>Copia Slurm</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-                      <pre
-                        id="generated-slurm-code"
-                        className="p-4 text-xs font-mono text-slate-200 overflow-x-auto leading-relaxed"
-                      >
-                        <code>{generatedBundle.slurmScript}</code>
-                      </pre>
-                    </div>
-
-                    {/* Avviso CINECA */}
-                    <div className="flex items-start gap-3 p-4 rounded-xl border border-amber-500/35 bg-amber-950/20 text-amber-100">
-                      <AlertTriangle className="w-5 h-5 text-amber-300 shrink-0 mt-0.5" />
-                      <p className="text-xs sm:text-sm leading-relaxed">
-                        {generatedBundle.warningMessage}
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {/* Navigazione Wizard */}
-                <div className="mt-7 pt-5 border-t border-slate-800 flex items-center justify-between gap-4">
-                  <button
-                    id="wizard-back-btn"
-                    type="button"
-                    onClick={handleStepBack}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-900 hover:bg-slate-800 text-sm font-medium text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+                    role="radiogroup"
+                    aria-label="Modalità di esecuzione"
+                    className="flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5 p-1 rounded-lg border border-slate-800 bg-[#05070C] shrink-0"
                   >
-                    <ArrowLeft className="w-4 h-4" />
-                    <span>Indietro</span>
-                  </button>
-
-                  {wizardStep < 3 ? (
                     <button
-                      id="wizard-next-btn"
+                      id="execution-mode-qpu"
                       type="button"
-                      disabled={wizardStep === 1 && !canEnterStep2And3}
-                      onClick={handleStepNext}
-                      className={`inline-flex items-center gap-2 px-5 py-2 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap ${
-                        wizardStep === 1 && !canEnterStep2And3
-                          ? 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
-                          : isSol
-                          ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 cursor-pointer'
-                          : 'bg-cyan-400 hover:bg-cyan-300 text-slate-950 cursor-pointer'
+                      role="radio"
+                      aria-checked={effectiveExecutionMode === 'qpu'}
+                      onClick={() => {
+                        setExecutionMode('qpu');
+                        setIsCodeGenerated(false);
+                      }}
+                      className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap text-left sm:text-center ${
+                        effectiveExecutionMode === 'qpu'
+                          ? isSol
+                            ? 'bg-amber-400 text-slate-950 font-semibold'
+                            : 'bg-cyan-400 text-slate-950 font-semibold'
+                          : 'text-slate-300 hover:text-white'
                       }`}
                     >
-                      <span>Avanti</span>
-                      <ArrowRight className="w-4 h-4" />
+                      {isSol
+                        ? 'QPU reale SOL — calcolo quantistico su hardware'
+                        : 'QPU reale NOX — calcolo quantistico su hardware'}
                     </button>
-                  ) : (
+
                     <button
-                      id="choose-another-scenario-btn"
+                      id="execution-mode-emulator"
                       type="button"
-                      onClick={handleResetScenario}
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-900 hover:bg-slate-800 text-sm font-medium text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+                      role="radio"
+                      aria-checked={effectiveExecutionMode === 'emulator'}
+                      onClick={() => {
+                        setExecutionMode('emulator');
+                        setIsCodeGenerated(false);
+                      }}
+                      className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap text-left sm:text-center ${
+                        effectiveExecutionMode === 'emulator'
+                          ? 'bg-emerald-400 text-slate-950 font-semibold'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
                     >
-                      <RotateCcw className="w-4 h-4" />
-                      <span>Scegli un altro scenario</span>
+                      Emulatore HPC (Leonardo) — emulazione su CPU, senza QPU
                     </button>
-                  )}
+                  </div>
                 </div>
+              )}
+            </div>
+
+            {/* 3 Preset rapidi per scenario (Opzione A) */}
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-slate-300">
+                <Sparkles className="w-3.5 h-3.5 text-cyan-300" />
+                <span>Preset consigliati per questo scenario</span>
               </div>
-            </>
-          )}
-        </section>
-      )}
-
-      {/* LIVELLO 1 & 2 — Categorie, Filtro e Scenari */}
-      <section aria-labelledby="scenario-heading" className="mb-8">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
-          <div>
-            <h2 id="scenario-heading" className="text-lg sm:text-xl font-display font-semibold text-white">
-              Scegli lo scenario
-            </h2>
-            <p className="text-xs text-slate-400 font-mono tabular-nums mt-0.5">
-              {totalVisibleCount} scenari visualizzati · {totalQuantumCount} quantistici ({QUANTUM_SCENARIOS.length} totali)
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3 self-start md:self-auto">
-            <label
-              htmlFor="toggle-quantum-only"
-              className="inline-flex items-center gap-3 px-3.5 py-2 rounded-xl border border-slate-800 bg-[#0C1018] hover:border-slate-700 transition-colors cursor-pointer select-none shrink-0"
-            >
-              <input
-                id="toggle-quantum-only"
-                type="checkbox"
-                checked={showQuantumOnly}
-                onChange={handleToggleQuantumOnly}
-                className="sr-only"
-              />
-              <span
-                aria-hidden="true"
-                className={`w-10 h-5 rounded-full p-0.5 transition-colors flex items-center ${
-                  showQuantumOnly ? 'bg-cyan-500 justify-end' : 'bg-slate-700 justify-start'
-                }`}
-              >
-                <span className="w-4 h-4 rounded-full bg-white shadow-sm" />
-              </span>
-              <span className="text-xs sm:text-sm font-medium text-slate-200 whitespace-nowrap">
-                Mostra solo scenari quantistici
-              </span>
-            </label>
-
-            <label
-              htmlFor="toggle-hpc-simulable"
-              className="inline-flex items-center gap-3 px-3.5 py-2 rounded-xl border border-slate-800 bg-[#0C1018] hover:border-slate-700 transition-colors cursor-pointer select-none shrink-0"
-            >
-              <input
-                id="toggle-hpc-simulable"
-                type="checkbox"
-                checked={showHpcSimulable}
-                onChange={() => setShowHpcSimulable((prev) => !prev)}
-                className="sr-only"
-              />
-              <span
-                aria-hidden="true"
-                className={`w-10 h-5 rounded-full p-0.5 transition-colors flex items-center ${
-                  showHpcSimulable ? 'bg-emerald-500 justify-end' : 'bg-slate-700 justify-start'
-                }`}
-              >
-                <span className="w-4 h-4 rounded-full bg-white shadow-sm" />
-              </span>
-              <span className="text-xs sm:text-sm font-medium text-slate-200 whitespace-nowrap">
-                Mostra anche scenari simulabili su HPC
-              </span>
-            </label>
-          </div>
-        </div>
-
-        {/* 7 Categorie */}
-        <div
-          role="tablist"
-          aria-label="Categorie applicative"
-          className="flex flex-wrap items-center gap-2 mb-6"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={selectedCategory === 'ALL'}
-            onClick={() => setSelectedCategory('ALL')}
-            className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-              selectedCategory === 'ALL'
-                ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
-                : 'bg-[#0C1018] border-slate-800 text-slate-300 hover:border-slate-600 hover:text-white'
-            }`}
-          >
-            Tutte le 7 categorie
-          </button>
-
-          {CATEGORIES.map((cat) => {
-            const isActive = selectedCategory === cat.name;
-            const countInCat = QUANTUM_SCENARIOS.filter(
-              (s) => s.category === cat.name && (!showQuantumOnly || s.route !== 'classical')
-            ).length;
-
-            return (
-              <button
-                key={cat.name}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => setSelectedCategory(cat.name)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                  isActive
-                    ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
-                    : 'bg-[#0C1018] border-slate-800 text-slate-300 hover:border-slate-600 hover:text-white'
-                }`}
-              >
-                <span aria-hidden="true">{cat.icon}</span>
-                <span>{cat.name}</span>
-                <span className="text-[11px] font-mono tabular-nums text-slate-400">
-                  ({countInCat})
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Card Scenari per Categoria */}
-        <div className="space-y-8">
-          {visibleScenariosByCategory.map(({ category, scenarios, quantumCount, totalCount }) => (
-            <div key={category.name} className="space-y-3.5">
-              <div className="flex flex-wrap items-baseline justify-between gap-2 pb-2 border-b border-slate-800/80">
-                <h3 className="text-base sm:text-lg font-display font-semibold text-white flex items-center gap-2">
-                  <span aria-hidden="true">{category.icon}</span>
-                  <span>{category.name}</span>
-                </h3>
-                <span className="text-xs font-mono text-slate-400 tabular-nums">
-                  {showQuantumOnly
-                    ? `${quantumCount} quantistici mostrati · ${totalCount - quantumCount} classici nascosti`
-                    : `${totalCount} scenari`}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch">
-                {scenarios.map((scenario) => {
-                  const isSelected = selectedScenarioId === scenario.id;
-                  const route = scenario.route;
-
-                  let cardBorderClass =
-                    'bg-[#0C1018] border-slate-800 hover:border-slate-600 hover:bg-[#101521]';
-                  if (route === 'classical') {
-                    cardBorderClass = isSelected
-                      ? 'bg-slate-900/90 border-slate-400 ring-1 ring-slate-400/50'
-                      : 'bg-[#0A0D13] border-slate-800/90 hover:border-slate-600 hover:bg-slate-900/60 opacity-90';
-                  } else if (isSelected) {
-                    cardBorderClass =
-                      route === 'SOL'
-                        ? 'bg-[#121620] border-amber-400 ring-1 ring-amber-400/50'
-                        : 'bg-[#101822] border-cyan-400 ring-1 ring-cyan-400/50';
-                  }
-
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {WIZARD_PRESETS.map((preset) => {
+                  const isActivePreset = selectedPreset === preset.id;
                   return (
-                    <div
-                      key={scenario.id}
-                      className={`group flex flex-col justify-between rounded-xl border transition-all duration-150 ${cardBorderClass}`}
+                    <button
+                      key={preset.id}
+                      type="button"
+                      data-testid={`preset-${preset.id}`}
+                      aria-pressed={isActivePreset}
+                      onClick={() => handleApplyPreset(preset.id)}
+                      className={`text-left p-3.5 rounded-xl border transition-colors cursor-pointer ${
+                        isActivePreset
+                          ? 'bg-cyan-950/35 border-cyan-400 text-white'
+                          : 'bg-[#080B12] border-slate-800 hover:border-slate-600 text-slate-200'
+                      }`}
                     >
-                      <button
-                        id={`scenario-card-${scenario.id}`}
-                        type="button"
-                        onClick={() => handleSelectScenario(scenario)}
-                        aria-pressed={isSelected}
-                        className="text-left flex-1 flex flex-col justify-start p-4 sm:p-5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded-xl"
-                      >
-                        <div className="flex flex-wrap items-start justify-between gap-2 mb-3 w-full">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {route === 'SOL' && (
-                              <span className="inline-flex items-center px-2.5 py-1 rounded-md border border-amber-500/40 bg-amber-950/35 text-amber-200 text-xs font-mono font-semibold whitespace-nowrap">
-                                ⚛️ QUANTUM (SOL)
-                              </span>
-                            )}
-                            {route === 'NOX' && (
-                              <span className="inline-flex items-center px-2.5 py-1 rounded-md border border-cyan-500/40 bg-cyan-950/35 text-cyan-200 text-xs font-mono font-semibold whitespace-nowrap">
-                                ⚛️ QUANTUM (NOX)
-                              </span>
-                            )}
-                            {route === 'classical' && (
-                              <span className="inline-flex items-center px-2.5 py-1 rounded-md border border-slate-600/60 bg-slate-800/70 text-slate-300 text-xs font-mono font-semibold whitespace-nowrap">
-                                💻 CLASSICO (HPC)
-                              </span>
-                            )}
-
-                            {showHpcSimulable && route !== 'classical' && (
-                              <span className="inline-flex items-center px-2 py-1 rounded-md border border-emerald-500/35 bg-emerald-950/30 text-emerald-200 text-[11px] font-mono font-medium whitespace-nowrap">
-                                🧪 SIMULABILE SU HPC
-                              </span>
-                            )}
-                          </div>
-
-                          {isSelected && (
-                            <CheckCircle2
-                              className={`w-4 h-4 shrink-0 ${
-                                route === 'SOL'
-                                  ? 'text-amber-300'
-                                  : route === 'NOX'
-                                  ? 'text-cyan-300'
-                                  : 'text-slate-300'
-                              }`}
-                            />
-                          )}
-                        </div>
-
-                        <h4
-                          className={`text-sm sm:text-base font-display font-semibold mb-1.5 leading-snug ${
-                            route === 'classical' ? 'text-slate-200' : 'text-white'
-                          }`}
-                        >
-                          {scenario.title}
-                        </h4>
-
-                        <p
-                          className={`text-xs sm:text-sm leading-relaxed ${
-                            route === 'classical' ? 'text-slate-400' : 'text-slate-300'
-                          }`}
-                        >
-                          {scenario.description}
-                        </p>
-                      </button>
-
-                      {route !== 'classical' && (
-                        <div className="px-4 sm:px-5 pb-3 pt-2 border-t border-slate-800/60 flex items-center justify-end">
-                          <button
-                            type="button"
-                            onClick={() => setIsAccessModalOpen(true)}
-                            className="text-[11px] font-mono text-cyan-300/90 hover:text-cyan-200 underline underline-offset-2 cursor-pointer whitespace-nowrap"
-                          >
-                            Come ottenere l&apos;accesso?
-                          </button>
-                        </div>
-                      )}
-                    </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-white">{preset.label}</span>
+                        {isActivePreset && (
+                          <Check className="w-4 h-4 text-cyan-300 shrink-0" />
+                        )}
+                      </div>
+                      <p className="mt-1 text-xs text-slate-400 leading-snug">
+                        {preset.subtitle}
+                      </p>
+                    </button>
                   );
                 })}
               </div>
             </div>
-          ))}
+
+            {/* INPUT DATI & PARAMETRI NUMERICI CON GUIDA INTEGRATA */}
+            {isClassicalSelected ? (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+                <GuidedNumericField
+                  id="classical-problem-size"
+                  paramKey="problemSize"
+                  value={classicalParams.problemSize}
+                  min={100}
+                  max={10000000}
+                  step={100}
+                  isInteger
+                  accent="cyan"
+                  spec={PARAM_GUIDE_SPECS.problemSize}
+                  scenarioTitle={selectedScenario.title}
+                  syncSeq={syncSeq}
+                  isHelpOpen={openHelpParamKey === 'problemSize'}
+                  onToggleHelp={() =>
+                    setOpenHelpParamKey((curr) =>
+                      curr === 'problemSize' ? null : 'problemSize'
+                    )
+                  }
+                  onValidCommit={(val) =>
+                    setClassicalParams((prev) => ({
+                      ...prev,
+                      problemSize: Math.round(val),
+                    }))
+                  }
+                  onValidityChange={(ok) => handleFieldValidityChange('problemSize', ok)}
+                />
+
+                <GuidedNumericField
+                  id="classical-cpu-cores"
+                  paramKey="cpuCores"
+                  value={classicalParams.cpuCores}
+                  min={1}
+                  max={128}
+                  step={1}
+                  isInteger
+                  accent="cyan"
+                  spec={PARAM_GUIDE_SPECS.cpuCores}
+                  scenarioTitle={selectedScenario.title}
+                  syncSeq={syncSeq}
+                  isHelpOpen={openHelpParamKey === 'cpuCores'}
+                  onToggleHelp={() =>
+                    setOpenHelpParamKey((curr) => (curr === 'cpuCores' ? null : 'cpuCores'))
+                  }
+                  onValidCommit={(val) =>
+                    setClassicalParams((prev) => ({ ...prev, cpuCores: Math.round(val) }))
+                  }
+                  onValidityChange={(ok) => handleFieldValidityChange('cpuCores', ok)}
+                />
+
+                <GuidedNumericField
+                  id="classical-max-iter"
+                  paramKey="classicalMaxIter"
+                  value={classicalParams.maxIter}
+                  min={1}
+                  max={10000}
+                  step={1}
+                  isInteger
+                  accent="cyan"
+                  spec={PARAM_GUIDE_SPECS.classicalMaxIter}
+                  scenarioTitle={selectedScenario.title}
+                  syncSeq={syncSeq}
+                  isHelpOpen={openHelpParamKey === 'classicalMaxIter'}
+                  onToggleHelp={() =>
+                    setOpenHelpParamKey((curr) =>
+                      curr === 'classicalMaxIter' ? null : 'classicalMaxIter'
+                    )
+                  }
+                  onValidCommit={(val) =>
+                    setClassicalParams((prev) => ({ ...prev, maxIter: Math.round(val) }))
+                  }
+                  onValidityChange={(ok) =>
+                    handleFieldValidityChange('classicalMaxIter', ok)
+                  }
+                />
+              </div>
+            ) : isSol ? (
+              <div className="space-y-6">
+                {/* Schema Dati SOL-GRAFO o SOL-MOLECOLA */}
+                <div className="rounded-xl border border-slate-800 bg-[#080B12] p-4 sm:p-5 space-y-5">
+                  <div className="flex items-center gap-2 text-sm font-medium text-white">
+                    <SlidersHorizontal className="w-4 h-4 text-amber-300" />
+                    <span>
+                      {activeSchema === 'SOL-GRAFO'
+                        ? 'Dati grafo (SOL-GRAFO)'
+                        : 'Dati molecolari (SOL-MOLECOLA)'}
+                    </span>
+                  </div>
+
+                  {activeSchema === 'SOL-GRAFO' ? (
+                    <div className="space-y-5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                        <GuidedNumericField
+                          id="sol-graph-num-nodes"
+                          paramKey="numNodes"
+                          value={solGraphInput.numNodes}
+                          min={2}
+                          max={256}
+                          step={1}
+                          isInteger
+                          accent="amber"
+                          spec={PARAM_GUIDE_SPECS.numNodes}
+                          scenarioTitle={selectedScenario.title}
+                          syncSeq={syncSeq}
+                          isHelpOpen={openHelpParamKey === 'numNodes'}
+                          onToggleHelp={() =>
+                            setOpenHelpParamKey((curr) =>
+                              curr === 'numNodes' ? null : 'numNodes'
+                            )
+                          }
+                          onValidCommit={(val) =>
+                            setSolGraphInput((prev) => ({
+                              ...prev,
+                              numNodes: Math.round(val),
+                            }))
+                          }
+                          onValidityChange={(ok) =>
+                            handleFieldValidityChange('numNodes', ok)
+                          }
+                        />
+
+                        <GuidedNumericField
+                          id="sol-graph-rydberg-radius"
+                          paramKey="rydbergRadiusUm"
+                          value={solGraphInput.rydbergRadiusUm}
+                          min={1.0}
+                          max={30.0}
+                          step={0.1}
+                          accent="amber"
+                          spec={PARAM_GUIDE_SPECS.rydbergRadiusUm}
+                          scenarioTitle={selectedScenario.title}
+                          syncSeq={syncSeq}
+                          isHelpOpen={openHelpParamKey === 'rydbergRadiusUm'}
+                          onToggleHelp={() =>
+                            setOpenHelpParamKey((curr) =>
+                              curr === 'rydbergRadiusUm' ? null : 'rydbergRadiusUm'
+                            )
+                          }
+                          onValidCommit={(val) =>
+                            setSolGraphInput((prev) => ({
+                              ...prev,
+                              rydbergRadiusUm: val,
+                            }))
+                          }
+                          onValidityChange={(ok) =>
+                            handleFieldValidityChange('rydbergRadiusUm', ok)
+                          }
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="sol-graph-edges"
+                          className="block text-sm font-medium text-slate-200 mb-2"
+                        >
+                          Lista archi *
+                        </label>
+                        <textarea
+                          id="sol-graph-edges"
+                          rows={2}
+                          value={solGraphInput.edgesText}
+                          onChange={(e) =>
+                            setSolGraphInput((prev) => ({
+                              ...prev,
+                              edgesText: e.target.value,
+                            }))
+                          }
+                          placeholder="0-1, 1-2, 2-3, 3-4, 0-4"
+                          className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
+                        />
+                        <p className="mt-1 text-xs text-slate-400">
+                          Formato &quot;i-j&quot; separati da virgola, indici da 0 a{' '}
+                          {Math.max(1, solGraphInput.numNodes - 1)}.
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                        <div>
+                          <label
+                            htmlFor="sol-graph-weights"
+                            className="block text-sm font-medium text-slate-200 mb-2"
+                          >
+                            Pesi archi (opzionale)
+                          </label>
+                          <textarea
+                            id="sol-graph-weights"
+                            rows={2}
+                            value={solGraphInput.weightsText}
+                            onChange={(e) =>
+                              setSolGraphInput((prev) => ({
+                                ...prev,
+                                weightsText: e.target.value,
+                              }))
+                            }
+                            placeholder="1.0, 2.5, 1.8..."
+                            className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
+                          />
+                          <p className="mt-1 text-xs text-slate-400">
+                            Se vuoto, assegna 1.0 a ogni arco.
+                          </p>
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="sol-graph-coords"
+                            className="block text-sm font-medium text-slate-200 mb-2"
+                          >
+                            Coordinate atomi µm (opzionale)
+                          </label>
+                          <textarea
+                            id="sol-graph-coords"
+                            rows={2}
+                            value={solGraphInput.coordsText}
+                            onChange={(e) =>
+                              setSolGraphInput((prev) => ({
+                                ...prev,
+                                coordsText: e.target.value,
+                              }))
+                            }
+                            placeholder="0: 6.5, 0; 1: 0, 6.5; ..."
+                            className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
+                          />
+                          <p className="mt-1 text-xs text-slate-400">
+                            Se vuoto, disposizione circolare automatica a {solGraphInput.rydbergRadiusUm} µm.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                        <GuidedNumericField
+                          id="sol-mol-num-atoms"
+                          paramKey="numAtoms"
+                          value={solMoleculeInput.numAtoms}
+                          min={2}
+                          max={256}
+                          step={1}
+                          isInteger
+                          accent="amber"
+                          spec={PARAM_GUIDE_SPECS.numAtoms}
+                          scenarioTitle={selectedScenario.title}
+                          syncSeq={syncSeq}
+                          isHelpOpen={openHelpParamKey === 'numAtoms'}
+                          onToggleHelp={() =>
+                            setOpenHelpParamKey((curr) =>
+                              curr === 'numAtoms' ? null : 'numAtoms'
+                            )
+                          }
+                          onValidCommit={(val) =>
+                            setSolMoleculeInput((prev) => ({
+                              ...prev,
+                              numAtoms: Math.round(val),
+                            }))
+                          }
+                          onValidityChange={(ok) =>
+                            handleFieldValidityChange('numAtoms', ok)
+                          }
+                        />
+
+                        <div>
+                          <label
+                            htmlFor="sol-mol-atomic-numbers"
+                            className="block text-sm font-medium text-slate-200 mb-2"
+                          >
+                            Numeri atomici *
+                          </label>
+                          <input
+                            id="sol-mol-atomic-numbers"
+                            type="text"
+                            value={solMoleculeInput.atomicNumbersText}
+                            onChange={(e) =>
+                              setSolMoleculeInput((prev) => ({
+                                ...prev,
+                                atomicNumbersText: e.target.value,
+                              }))
+                            }
+                            placeholder="1, 6, 8, 1"
+                            className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
+                          />
+                          <p className="mt-1 text-xs text-slate-400">
+                            Un intero positivo per atomo separato da virgola (es. 1, 6, 8, 1).
+                          </p>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="sol-mol-coords"
+                          className="block text-sm font-medium text-slate-200 mb-2"
+                        >
+                          Coordinate atomiche (Å) *
+                        </label>
+                        <textarea
+                          id="sol-mol-coords"
+                          rows={3}
+                          value={solMoleculeInput.coordsText}
+                          onChange={(e) =>
+                            setSolMoleculeInput((prev) => ({
+                              ...prev,
+                              coordsText: e.target.value,
+                            }))
+                          }
+                          placeholder="0: 0.0, 0.0, 0.0; 1: 1.2, 0.0, 0.0; ..."
+                          className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 leading-relaxed"
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="sol-mol-energy-coeffs"
+                          className="block text-sm font-medium text-slate-200 mb-2"
+                        >
+                          Coefficienti energetici (opzionale)
+                        </label>
+                        <input
+                          id="sol-mol-energy-coeffs"
+                          type="text"
+                          value={solMoleculeInput.energyCoeffsText}
+                          onChange={(e) =>
+                            setSolMoleculeInput((prev) => ({
+                              ...prev,
+                              energyCoeffsText: e.target.value,
+                            }))
+                          }
+                          placeholder="0.5, 1.2, ..."
+                          className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Validazione live schema SOL + Anteprima 2D */}
+                  {'error' in schemaValidation ? (
+                    <div
+                      id="step1-validation-error"
+                      className="flex items-start gap-3 p-3.5 rounded-xl border border-rose-500/40 bg-rose-950/25 text-rose-100 text-xs sm:text-sm"
+                    >
+                      <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                      <span>{schemaValidation.error}</span>
+                    </div>
+                  ) : (
+                    <div
+                      id="step1-live-summary"
+                      className="flex items-center gap-2.5 p-3 rounded-xl border border-emerald-500/35 bg-emerald-950/20 text-xs font-mono text-emerald-200"
+                    >
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <span>Dati validi: {schemaValidation.data.summaryText}</span>
+                    </div>
+                  )}
+
+                  <div
+                    id="sol-visual-preview-box"
+                    className="rounded-xl border border-slate-800 bg-[#070A10] p-4 space-y-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-slate-200">
+                        <Eye className="w-4 h-4 text-amber-300 shrink-0" />
+                        <span>
+                          {activeSchema === 'SOL-GRAFO'
+                            ? 'Anteprima visiva 2D del registro (nodi e archi)'
+                            : 'Proiezione 2D delle coordinate atomiche'}
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-mono text-slate-400">
+                        Supporto visivo in tempo reale
+                      </span>
+                    </div>
+
+                    {schemaValidation.ok &&
+                    schemaValidation.data.schema !== 'NOX-QISKIT' ? (
+                      <SolVisualPreview data={schemaValidation.data} />
+                    ) : (
+                      <div className="py-5 px-4 rounded-lg border border-dashed border-slate-800 bg-[#05070C] text-center text-xs text-slate-400">
+                        Anteprima non disponibile: correggi i campi dati sopra indicati.
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Parametri fisici Pulser (SOL) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  <GuidedNumericField
+                    id="sol-pulse-duration"
+                    paramKey="pulseDurationNs"
+                    value={solParams.pulseDurationNs}
+                    min={100}
+                    max={20000}
+                    step={100}
+                    isInteger
+                    accent="amber"
+                    spec={PARAM_GUIDE_SPECS.pulseDurationNs}
+                    scenarioTitle={selectedScenario.title}
+                    syncSeq={syncSeq}
+                    isHelpOpen={openHelpParamKey === 'pulseDurationNs'}
+                    onToggleHelp={() =>
+                      setOpenHelpParamKey((curr) =>
+                        curr === 'pulseDurationNs' ? null : 'pulseDurationNs'
+                      )
+                    }
+                    onValidCommit={(val) =>
+                      setSolParams((prev) => ({
+                        ...prev,
+                        pulseDurationNs: Math.round(val),
+                      }))
+                    }
+                    onValidityChange={(ok) =>
+                      handleFieldValidityChange('pulseDurationNs', ok)
+                    }
+                  />
+
+                  <GuidedNumericField
+                    id="sol-rabi-amp"
+                    paramKey="rabiAmplitude"
+                    value={solParams.rabiAmplitude}
+                    min={0.1}
+                    max={40}
+                    step={0.1}
+                    accent="amber"
+                    spec={PARAM_GUIDE_SPECS.rabiAmplitude}
+                    scenarioTitle={selectedScenario.title}
+                    syncSeq={syncSeq}
+                    isHelpOpen={openHelpParamKey === 'rabiAmplitude'}
+                    onToggleHelp={() =>
+                      setOpenHelpParamKey((curr) =>
+                        curr === 'rabiAmplitude' ? null : 'rabiAmplitude'
+                      )
+                    }
+                    onValidCommit={(val) =>
+                      setSolParams((prev) => ({ ...prev, rabiAmplitude: val }))
+                    }
+                    onValidityChange={(ok) =>
+                      handleFieldValidityChange('rabiAmplitude', ok)
+                    }
+                  />
+
+                  <GuidedNumericField
+                    id="sol-detuning-start"
+                    paramKey="detuningStart"
+                    value={solParams.detuningStart}
+                    min={-50}
+                    max={50}
+                    step={0.1}
+                    accent="amber"
+                    spec={PARAM_GUIDE_SPECS.detuningStart}
+                    scenarioTitle={selectedScenario.title}
+                    syncSeq={syncSeq}
+                    isHelpOpen={openHelpParamKey === 'detuningStart'}
+                    onToggleHelp={() =>
+                      setOpenHelpParamKey((curr) =>
+                        curr === 'detuningStart' ? null : 'detuningStart'
+                      )
+                    }
+                    onValidCommit={(val) =>
+                      setSolParams((prev) => ({ ...prev, detuningStart: val }))
+                    }
+                    onValidityChange={(ok) =>
+                      handleFieldValidityChange('detuningStart', ok)
+                    }
+                  />
+
+                  <GuidedNumericField
+                    id="sol-detuning-end"
+                    paramKey="detuningEnd"
+                    value={solParams.detuningEnd}
+                    min={-50}
+                    max={50}
+                    step={0.1}
+                    accent="amber"
+                    spec={PARAM_GUIDE_SPECS.detuningEnd}
+                    scenarioTitle={selectedScenario.title}
+                    syncSeq={syncSeq}
+                    isHelpOpen={openHelpParamKey === 'detuningEnd'}
+                    onToggleHelp={() =>
+                      setOpenHelpParamKey((curr) =>
+                        curr === 'detuningEnd' ? null : 'detuningEnd'
+                      )
+                    }
+                    onValidCommit={(val) =>
+                      setSolParams((prev) => ({ ...prev, detuningEnd: val }))
+                    }
+                    onValidityChange={(ok) =>
+                      handleFieldValidityChange('detuningEnd', ok)
+                    }
+                  />
+
+                  <div>
+                    <label
+                      htmlFor="sol-waveform"
+                      className="block text-sm font-medium text-slate-200 mb-2"
+                    >
+                      Forma onda ampiezza
+                    </label>
+                    <select
+                      id="sol-waveform"
+                      value={solParams.waveform}
+                      onChange={(e) =>
+                        setSolParams((prev) => ({
+                          ...prev,
+                          waveform: e.target.value as SolWaveformType,
+                        }))
+                      }
+                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-400"
+                    >
+                      <option value="Blackman">Blackman</option>
+                      <option value="Ramp">Ramp</option>
+                    </select>
+                    <p className="mt-1 text-xs text-slate-400">
+                      Blackman riduce oscillazioni; Ramp è lineare.
+                    </p>
+                  </div>
+
+                  <GuidedNumericField
+                    id="sol-shots"
+                    paramKey="shots"
+                    value={solParams.shots}
+                    min={50}
+                    max={50000}
+                    step={50}
+                    isInteger
+                    accent="amber"
+                    spec={PARAM_GUIDE_SPECS.shots}
+                    scenarioTitle={selectedScenario.title}
+                    syncSeq={syncSeq}
+                    isHelpOpen={openHelpParamKey === 'shots'}
+                    onToggleHelp={() =>
+                      setOpenHelpParamKey((curr) => (curr === 'shots' ? null : 'shots'))
+                    }
+                    onValidCommit={(val) =>
+                      setSolParams((prev) => ({ ...prev, shots: Math.round(val) }))
+                    }
+                    onValidityChange={(ok) => handleFieldValidityChange('shots', ok)}
+                  />
+
+                  <GuidedNumericField
+                    id="sol-max-iter"
+                    paramKey="maxIter"
+                    value={solParams.maxIter}
+                    min={1}
+                    max={500}
+                    step={1}
+                    isInteger
+                    accent="amber"
+                    spec={PARAM_GUIDE_SPECS.maxIter}
+                    scenarioTitle={selectedScenario.title}
+                    syncSeq={syncSeq}
+                    isHelpOpen={openHelpParamKey === 'maxIter'}
+                    onToggleHelp={() =>
+                      setOpenHelpParamKey((curr) =>
+                        curr === 'maxIter' ? null : 'maxIter'
+                      )
+                    }
+                    onValidCommit={(val) =>
+                      setSolParams((prev) => ({ ...prev, maxIter: Math.round(val) }))
+                    }
+                    onValidityChange={(ok) => handleFieldValidityChange('maxIter', ok)}
+                  />
+                </div>
+              </div>
+            ) : (
+              // NOX (Qiskit)
+              <div className="space-y-6">
+                <div className="rounded-xl border border-slate-800 bg-[#080B12] p-4 sm:p-5 space-y-5">
+                  <div className="flex items-center gap-2 text-sm font-medium text-white">
+                    <SlidersHorizontal className="w-4 h-4 text-cyan-300" />
+                    <span>Dati circuito (NOX-QISKIT)</span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                    <GuidedNumericField
+                      id="nox-input-qubits"
+                      paramKey="numQubits"
+                      value={noxQiskitInput.numQubits}
+                      min={2}
+                      max={54}
+                      step={1}
+                      isInteger
+                      accent="cyan"
+                      spec={PARAM_GUIDE_SPECS.numQubits}
+                      scenarioTitle={selectedScenario.title}
+                      syncSeq={syncSeq}
+                      isHelpOpen={openHelpParamKey === 'numQubits'}
+                      onToggleHelp={() =>
+                        setOpenHelpParamKey((curr) =>
+                          curr === 'numQubits' ? null : 'numQubits'
+                        )
+                      }
+                      onValidCommit={(val) =>
+                        setNoxQiskitInput((prev) => ({
+                          ...prev,
+                          numQubits: Math.round(val),
+                        }))
+                      }
+                      onValidityChange={(ok) =>
+                        handleFieldValidityChange('numQubits', ok)
+                      }
+                    />
+
+                    <div>
+                      <label
+                        htmlFor="nox-input-targets"
+                        className="block text-sm font-medium text-slate-200 mb-2"
+                      >
+                        Target / pesi (opzionale)
+                      </label>
+                      <input
+                        id="nox-input-targets"
+                        type="text"
+                        value={noxQiskitInput.targetsText}
+                        onChange={(e) =>
+                          setNoxQiskitInput((prev) => ({
+                            ...prev,
+                            targetsText: e.target.value,
+                          }))
+                        }
+                        placeholder="0.5, 0.8, ..."
+                        className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
+                      />
+                      <p className="mt-1 text-xs text-slate-400">
+                        Se vuoto, imposta automaticamente 0.0 per campione.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="nox-input-features"
+                      className="block text-sm font-medium text-slate-200 mb-2"
+                    >
+                      Feature numeriche *
+                    </label>
+                    <textarea
+                      id="nox-input-features"
+                      rows={3}
+                      value={noxQiskitInput.featuresText}
+                      onChange={(e) =>
+                        setNoxQiskitInput((prev) => ({
+                          ...prev,
+                          featuresText: e.target.value,
+                        }))
+                      }
+                      placeholder="0.1, 0.2, 0.3, 0.4; 0.5, 0.6, 0.7, 0.8; ..."
+                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400 leading-relaxed"
+                    />
+                  </div>
+
+                  {'error' in schemaValidation ? (
+                    <div
+                      id="step1-validation-error"
+                      className="flex items-start gap-3 p-3.5 rounded-xl border border-rose-500/40 bg-rose-950/25 text-rose-100 text-xs sm:text-sm"
+                    >
+                      <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                      <span>{schemaValidation.error}</span>
+                    </div>
+                  ) : (
+                    <div
+                      id="step1-live-summary"
+                      className="flex items-center gap-2.5 p-3 rounded-xl border border-emerald-500/35 bg-emerald-950/20 text-xs font-mono text-emerald-200"
+                    >
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <span>Dati validi: {schemaValidation.data.summaryText}</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Parametri Qiskit (NOX) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  <div>
+                    <label
+                      htmlFor="nox-circuit-type"
+                      className="block text-sm font-medium text-slate-200 mb-2"
+                    >
+                      Tipo di circuito
+                    </label>
+                    <select
+                      id="nox-circuit-type"
+                      value={noxParams.circuitType}
+                      onChange={(e) =>
+                        setNoxParams((prev) => ({
+                          ...prev,
+                          circuitType: e.target.value as NoxCircuitType,
+                        }))
+                      }
+                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-400"
+                    >
+                      <option value="parametric_ansatz">Ansatz parametrico (dati inseriti)</option>
+                      <option value="bell_state">Bell State</option>
+                      <option value="qft">QFT / Trasformata di fase</option>
+                      <option value="custom_qasm">Circuito personalizzato (OpenQASM)</option>
+                    </select>
+                    <p className="mt-1 text-xs text-slate-400">
+                      Schema di circuito Qiskit generato nello Step 4.
+                    </p>
+                  </div>
+
+                  <GuidedNumericField
+                    id="nox-shots"
+                    paramKey="shots"
+                    value={noxParams.shots}
+                    min={1}
+                    max={100000}
+                    step={64}
+                    isInteger
+                    accent="cyan"
+                    spec={{
+                      ...PARAM_GUIDE_SPECS.shots,
+                      docUrl: QISKIT_DOC_URL,
+                    }}
+                    scenarioTitle={selectedScenario.title}
+                    syncSeq={syncSeq}
+                    isHelpOpen={openHelpParamKey === 'shots'}
+                    onToggleHelp={() =>
+                      setOpenHelpParamKey((curr) => (curr === 'shots' ? null : 'shots'))
+                    }
+                    onValidCommit={(val) =>
+                      setNoxParams((prev) => ({ ...prev, shots: Math.round(val) }))
+                    }
+                    onValidityChange={(ok) => handleFieldValidityChange('shots', ok)}
+                  />
+
+                  <div>
+                    <label
+                      htmlFor="nox-opt-level"
+                      className="block text-sm font-medium text-slate-200 mb-2"
+                    >
+                      optimization_level
+                    </label>
+                    <select
+                      id="nox-opt-level"
+                      value={noxParams.optimizationLevel}
+                      onChange={(e) =>
+                        setNoxParams((prev) => ({
+                          ...prev,
+                          optimizationLevel: Number(e.target.value) as 0 | 1 | 2 | 3,
+                        }))
+                      }
+                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-cyan-400"
+                    >
+                      <option value={0}>0 (nessuna ottimizzazione)</option>
+                      <option value={1}>1 (leggera)</option>
+                      <option value={2}>2 (bilanciata - consigliata)</option>
+                      <option value={3}>3 (massima)</option>
+                    </select>
+                    <p className="mt-1 text-xs text-slate-400">
+                      Livello di ottimizzazione transpilazione Qiskit (0–3).
+                    </p>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="nox-backend"
+                      className="block text-sm font-medium text-slate-200 mb-2"
+                    >
+                      Nome del backend (opzionale)
+                    </label>
+                    <input
+                      id="nox-backend"
+                      type="text"
+                      value={noxParams.backendName}
+                      onChange={(e) =>
+                        setNoxParams((prev) => ({ ...prev, backendName: e.target.value }))
+                      }
+                      placeholder="es. iqm_apollo oppure vuoto per emulatore"
+                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
+                    />
+                    <p className="mt-1 text-xs text-slate-400">
+                      Se vuoto usa qiskit_aer_simulator.
+                    </p>
+                  </div>
+
+                  <GuidedNumericField
+                    id="nox-max-iter"
+                    paramKey="maxIter"
+                    value={noxParams.maxIter}
+                    min={1}
+                    max={500}
+                    step={1}
+                    isInteger
+                    accent="cyan"
+                    spec={{
+                      ...PARAM_GUIDE_SPECS.maxIter,
+                      docUrl: QISKIT_DOC_URL,
+                    }}
+                    scenarioTitle={selectedScenario.title}
+                    syncSeq={syncSeq}
+                    isHelpOpen={openHelpParamKey === 'maxIter'}
+                    onToggleHelp={() =>
+                      setOpenHelpParamKey((curr) =>
+                        curr === 'maxIter' ? null : 'maxIter'
+                      )
+                    }
+                    onValidCommit={(val) =>
+                      setNoxParams((prev) => ({ ...prev, maxIter: Math.round(val) }))
+                    }
+                    onValidityChange={(ok) => handleFieldValidityChange('maxIter', ok)}
+                  />
+                </div>
+
+                {noxParams.circuitType === 'custom_qasm' && (
+                  <div>
+                    <label
+                      htmlFor="nox-custom-qasm"
+                      className="block text-sm font-medium text-slate-200 mb-2"
+                    >
+                      Codice OpenQASM personalizzato
+                    </label>
+                    <textarea
+                      id="nox-custom-qasm"
+                      rows={6}
+                      value={noxParams.customQasm}
+                      onChange={(e) =>
+                        setNoxParams((prev) => ({ ...prev, customQasm: e.target.value }))
+                      }
+                      placeholder="Incolla qui il tuo codice OPENQASM 2.0..."
+                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3.5 text-xs sm:text-sm font-mono text-cyan-100 focus:outline-none focus:border-cyan-400 leading-relaxed"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Stima indicativa di impatto (Opzione C) */}
+            {impactEstimate && (
+              <div
+                id="impact-estimate-box"
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-slate-700/80 bg-[#080B12] px-4 py-3 text-xs sm:text-sm"
+              >
+                <div className="flex items-center gap-2.5 text-slate-200">
+                  <Clock className="w-4 h-4 text-cyan-300 shrink-0" />
+                  <span className="tabular-nums">{impactEstimate.primaryText}</span>
+                </div>
+                <span className="text-[11px] font-mono text-slate-400 shrink-0">
+                  stima euristica, non vincolante
+                </span>
+              </div>
+            )}
+
+            {/* Accordion "Best practice per questo scenario" (solo per scenari quantistici) */}
+            {!isClassicalSelected && (
+              <div
+                id="best-practices-accordion"
+                className="rounded-xl border border-slate-800 bg-[#080B12] overflow-hidden"
+              >
+                <button
+                  id="best-practices-toggle-btn"
+                  type="button"
+                  aria-expanded={isBestPracticesOpen}
+                  onClick={() => setIsBestPracticesOpen((prev) => !prev)}
+                  className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left text-sm font-display font-semibold text-slate-100 hover:bg-slate-900/60 transition-colors cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <BookOpen
+                      className={`w-4 h-4 shrink-0 ${
+                        isSol ? 'text-amber-300' : 'text-cyan-300'
+                      }`}
+                    />
+                    <span>Best practice per questo scenario</span>
+                  </span>
+                  {isBestPracticesOpen ? (
+                    <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                  )}
+                </button>
+
+                {isBestPracticesOpen && (
+                  <div className="px-4 pb-4 pt-3 border-t border-slate-800 space-y-3 text-xs sm:text-sm text-slate-300 leading-relaxed">
+                    <ul className="space-y-2.5">
+                      {(isSol ? SOL_BEST_PRACTICES : NOX_BEST_PRACTICES).map((item) => (
+                        <li key={item.title}>
+                          <strong className="text-slate-100">{item.title}:</strong>{' '}
+                          <span>{item.detail}</span>
+                        </li>
+                      ))}
+                    </ul>
+
+                    <div className="pt-2 border-t border-slate-800/80">
+                      <a
+                        id="best-practices-doc-link"
+                        href={isSol ? PULSER_DOC_URL : QISKIT_DOC_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`inline-flex items-center gap-1.5 text-xs font-mono underline underline-offset-2 transition-colors ${
+                          isSol
+                            ? 'text-amber-300 hover:text-amber-200'
+                            : 'text-cyan-300 hover:text-cyan-200'
+                        }`}
+                      >
+                        <span>Leggi la documentazione completa</span>
+                        <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                      </a>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ==================== STEP 4: RIEPILOGO + CODICE ==================== */}
+        {wizardStep === 4 && selectedScenario && (
+          <div data-testid="wizard-step4" className="space-y-6">
+            {/* Box riepilogo */}
+            <div
+              id="wizard-summary-box"
+              className="rounded-xl border border-slate-800 bg-[#080B12] p-5 space-y-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
+                <h3 className="text-base sm:text-lg font-display font-semibold text-white">
+                  Riepilogo configurazione
+                </h3>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {isClassicalSelected ? (
+                    <span className="px-2.5 py-1 rounded-md border border-slate-600/60 bg-slate-800 text-slate-200 text-xs font-mono font-semibold">
+                      🟦 CLASSICO
+                    </span>
+                  ) : isSol ? (
+                    <span className="px-2.5 py-1 rounded-md border border-amber-500/40 bg-amber-950/35 text-amber-200 text-xs font-mono font-semibold">
+                      ⚛️ QUANTISTICO (SOL)
+                    </span>
+                  ) : (
+                    <span className="px-2.5 py-1 rounded-md border border-cyan-500/40 bg-cyan-950/35 text-cyan-200 text-xs font-mono font-semibold">
+                      ⚛️ QUANTISTICO (NOX)
+                    </span>
+                  )}
+
+                  {scenarioModes.includes('emulator') && (
+                    <span className="px-2 py-1 rounded-md border border-emerald-500/35 bg-emerald-950/30 text-emerald-200 text-[11px] font-mono font-medium">
+                      🧪 SIMULABILE HPC
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-xs sm:text-sm">
+                <div>
+                  <dt className="text-slate-400">Categoria</dt>
+                  <dd className="text-white font-medium mt-0.5">{selectedScenario.category}</dd>
+                </div>
+                <div>
+                  <dt className="text-slate-400">Scenario</dt>
+                  <dd className="text-white font-medium mt-0.5">{selectedScenario.title}</dd>
+                </div>
+                <div>
+                  <dt className="text-slate-400">Modalità selezionata</dt>
+                  <dd className="text-cyan-200 font-medium mt-0.5">{modeSummaryLabel}</dd>
+                </div>
+                <div>
+                  <dt className="text-slate-400">Preset utilizzato</dt>
+                  <dd className="text-white font-medium mt-0.5">{activePresetLabel}</dd>
+                </div>
+              </dl>
+
+              <div className="pt-3 border-t border-slate-800/80 text-xs font-mono text-slate-300 space-y-1">
+                {isClassicalSelected ? (
+                  <div>
+                    Parametri: Dimensione={classicalParams.problemSize}, Core CPU={classicalParams.cpuCores}, Iterazioni={classicalParams.maxIter}
+                  </div>
+                ) : isSol ? (
+                  <>
+                    <div>
+                      Dati: {schemaValidation.ok ? schemaValidation.data.summaryText : '—'}
+                    </div>
+                    <div>
+                      Parametri Pulser: Durata={solParams.pulseDurationNs} ns, Rabi={solParams.rabiAmplitude} rad/µs, Detuning=[{solParams.detuningStart}, {solParams.detuningEnd}] rad/µs, Onda={solParams.waveform}, Shots={solParams.shots}, max_iter={solParams.maxIter}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div>
+                      Dati: {schemaValidation.ok ? schemaValidation.data.summaryText : '—'}
+                    </div>
+                    <div>
+                      Parametri Qiskit: Circuito={noxParams.circuitType}, Shots={noxParams.shots}, optimization_level={noxParams.optimizationLevel}, max_iter={noxParams.maxIter}
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <div className="pt-2">
+                <button
+                  id="generate-code-btn"
+                  type="button"
+                  onClick={() => setIsCodeGenerated(true)}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-sm font-semibold transition-colors cursor-pointer"
+                >
+                  <Terminal className="w-4 h-4 shrink-0" />
+                  <span>Genera codice</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Output generato dopo click su "Genera codice" */}
+            {isCodeGenerated && activeBundleForStep4 && (
+              <div className="space-y-5">
+                <div
+                  id="generated-machine-banner"
+                  className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-lg border ${
+                    isClassicalSelected
+                      ? 'bg-slate-800/70 border-slate-500/60 text-slate-100'
+                      : effectiveExecutionMode === 'emulator'
+                      ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-200'
+                      : isSol
+                      ? 'bg-amber-500/15 border-amber-400/50 text-amber-200'
+                      : 'bg-cyan-500/15 border-cyan-400/50 text-cyan-200'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Terminal className="w-5 h-5 shrink-0" />
+                    <span className="font-mono text-sm sm:text-base font-bold tracking-wide">
+                      {generatedBannerText}
+                    </span>
+                  </div>
+                  <span className="text-xs font-mono text-slate-300">
+                    {isClassicalSelected
+                      ? 'HPC Leonardo (CPU/GPU, nessuna QPU)'
+                      : effectiveExecutionMode === 'emulator'
+                      ? isSol
+                        ? 'Emulatore HPC (CPU Leonardo, senza QPU) · QutipEmulator'
+                        : 'Emulatore HPC (CPU Leonardo, senza QPU) · AerSimulator'
+                      : isSol
+                      ? 'QPU reale SOL (calcolo quantistico su hardware) · Pulser'
+                      : 'QPU reale NOX (calcolo quantistico su hardware) · Qiskit'}
+                  </span>
+                </div>
+
+                {/* Checklist pre-invio (solo per scenari quantistici) */}
+                {!isClassicalSelected && (
+                  <div
+                    id="pre-submit-checklist"
+                    className="rounded-xl border border-slate-800 bg-[#080B12] p-4 sm:p-5 space-y-3.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <h4 className="text-sm sm:text-base font-display font-semibold text-white">
+                          Checklist prima dell&apos;invio
+                        </h4>
+                        {isChecklistComplete && (
+                          <span
+                            id="checklist-completed-badge"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md border border-emerald-500/40 bg-emerald-950/35 text-emerald-300 text-xs font-mono font-semibold"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Checklist completata</span>
+                          </span>
+                        )}
+                      </div>
+
+                      <button
+                        id="mark-all-checklist-btn"
+                        type="button"
+                        onClick={handleCheckAllChecklist}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-900 hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Segna tutte come verificate</span>
+                      </button>
+                    </div>
+
+                    <div className="space-y-2">
+                      {activeChecklistItems.map((label, idx) => (
+                        <label
+                          key={label}
+                          className="flex items-start gap-2.5 text-xs sm:text-sm text-slate-200 cursor-pointer select-none py-1"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={activeChecklistValues[idx]}
+                            onChange={() => handleToggleChecklistItem(idx)}
+                            className={`mt-0.5 w-4 h-4 rounded border-slate-600 bg-[#05070C] cursor-pointer ${
+                              isSol ? 'accent-amber-400' : 'accent-cyan-400'
+                            }`}
+                          />
+                          <span
+                            className={
+                              activeChecklistValues[idx] ? 'text-slate-100' : 'text-slate-300'
+                            }
+                          >
+                            {label}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Azioni copia / download */}
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    id="copy-generated-code-btn"
+                    type="button"
+                    onClick={() => handleCopyCode(activeBundleForStep4.pythonCode, 'python')}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    {copiedTarget === 'python' ? (
+                      <>
+                        <Check className="w-4 h-4" />
+                        <span>Codice Python copiato</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-4 h-4" />
+                        <span>Copia codice Python</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    id="download-python-btn"
+                    type="button"
+                    onClick={() =>
+                      downloadTextFile(
+                        activeBundleForStep4.pythonFilename,
+                        activeBundleForStep4.pythonCode
+                      )
+                    }
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-900 hover:bg-slate-800 text-sm font-medium text-white transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>Scarica script Python (.py)</span>
+                  </button>
+
+                  <button
+                    id="download-slurm-btn"
+                    type="button"
+                    onClick={() =>
+                      downloadTextFile(
+                        activeBundleForStep4.slurmFilename,
+                        activeBundleForStep4.slurmScript
+                      )
+                    }
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-900 hover:bg-slate-800 text-sm font-medium text-white transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>Scarica script Slurm (.sh)</span>
+                  </button>
+                </div>
+
+                {/* File 1: Script Python */}
+                <div className="rounded-xl border border-slate-800 bg-[#06080D] overflow-hidden">
+                  <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-800 bg-slate-900/60 text-xs font-mono text-slate-300">
+                    <span className="flex items-center gap-2">
+                      <FileCode2 className="w-3.5 h-3.5 text-slate-400" />
+                      <span>{activeBundleForStep4.pythonFilename}</span>
+                    </span>
+                    <span className="text-slate-400">Template pronto per ambiente CINECA</span>
+                  </div>
+                  <pre
+                    id="generated-python-code"
+                    className="p-4 text-xs sm:text-sm font-mono text-slate-100 overflow-x-auto max-h-[420px] overflow-y-auto leading-relaxed"
+                  >
+                    <code>{activeBundleForStep4.pythonCode}</code>
+                  </pre>
+                </div>
+
+                {/* File 2: Script Slurm */}
+                <div className="rounded-xl border border-slate-800 bg-[#06080D] overflow-hidden">
+                  <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-800 bg-slate-900/60 text-xs font-mono text-slate-300">
+                    <span className="flex items-center gap-2">
+                      <Terminal className="w-3.5 h-3.5 text-slate-400" />
+                      <span>{activeBundleForStep4.slurmFilename}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyCode(activeBundleForStep4.slurmScript, 'slurm')}
+                      className="inline-flex items-center gap-1.5 text-xs text-slate-300 hover:text-white cursor-pointer"
+                    >
+                      {copiedTarget === 'slurm' ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>Copiato</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>Copia Slurm</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <pre
+                    id="generated-slurm-code"
+                    className="p-4 text-xs font-mono text-slate-200 overflow-x-auto leading-relaxed"
+                  >
+                    <code>{activeBundleForStep4.slurmScript}</code>
+                  </pre>
+                </div>
+
+                {/* Avviso CINECA */}
+                <div className="flex items-start gap-3 p-4 rounded-xl border border-amber-500/35 bg-amber-950/20 text-amber-100">
+                  <AlertTriangle className="w-5 h-5 text-amber-300 shrink-0 mt-0.5" />
+                  <p className="text-xs sm:text-sm leading-relaxed">
+                    {activeBundleForStep4.warningMessage}
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Navigazione Wizard Indietro / Avanti */}
+        <div className="mt-7 pt-5 border-t border-slate-800 flex flex-wrap items-center justify-between gap-4">
+          <button
+            id="wizard-back-btn"
+            type="button"
+            disabled={wizardStep === 1}
+            onClick={handleStepBack}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-colors whitespace-nowrap ${
+              wizardStep === 1
+                ? 'border-slate-800 bg-slate-950 text-slate-600 cursor-not-allowed'
+                : 'border-slate-700 hover:border-slate-500 bg-slate-900 hover:bg-slate-800 text-slate-200 cursor-pointer'
+            }`}
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Indietro</span>
+          </button>
+
+          {wizardStep < 4 ? (
+            <button
+              id="wizard-next-btn"
+              type="button"
+              disabled={isNextDisabled}
+              onClick={handleStepNext}
+              className={`inline-flex items-center gap-2 px-5 py-2 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap ${
+                isNextDisabled
+                  ? 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
+                  : 'bg-cyan-400 hover:bg-cyan-300 text-slate-950 cursor-pointer'
+              }`}
+            >
+              <span>Avanti</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          ) : (
+            <button
+              id="choose-another-scenario-btn"
+              type="button"
+              onClick={handleStartOver}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-900 hover:bg-slate-800 text-sm font-medium text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <RotateCcw className="w-4 h-4" />
+              <span>Scegli un altro scenario</span>
+            </button>
+          )}
         </div>
       </section>
 
@@ -2440,7 +3002,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
           )}
         </section>
 
-        {/* Accordion statico chiuso di default */}
+        {/* Accordion statico "Errori comuni e come risolverli" */}
         <div
           id="common-errors-accordion"
           className="rounded-xl border border-slate-800 bg-[#0B0F17] overflow-hidden"
@@ -2470,7 +3032,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                 <ul className="space-y-1.5 list-disc pl-4">
                   <li>
                     <strong className="text-slate-100">La sequenza non supera la validazione:</strong>{' '}
-                    verifica che le coordinate degli atomi siano entro i limiti del dispositivo e che il raggio di blocco sia coerente. Usa la validazione Pulser sull&apos;emulatore prima dell&apos;invio.
+                    verifica che le coordinate degli atomi siano entro i limiti del dispositivo e che il raggio di blocco sia coerente. Usa la validazione Pulser sull&apos;emulatore HPC (CPU di Leonardo, senza QPU) prima dell&apos;invio.
                   </li>
                   <li>
                     <strong className="text-slate-100">Job rifiutato per tempo di esecuzione:</strong>{' '}
@@ -2496,7 +3058,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                   </li>
                   <li>
                     <strong className="text-slate-100">Risultati inattesi:</strong>{' '}
-                    controlla la fase di transpilazione e verifica il circuito sull&apos;emulatore prima dell&apos;invio.
+                    controlla la fase di transpilazione e verifica il circuito sull&apos;emulatore HPC (CPU di Leonardo, senza QPU) prima dell&apos;invio.
                   </li>
                 </ul>
               </div>
@@ -2506,7 +3068,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                 <ul className="space-y-1.5 list-disc pl-4">
                   <li>
                     <strong className="text-slate-100">Il job resta in coda:</strong>{' '}
-                    è normale, la QPU è una risorsa condivisa. Controlla lo stato con i comandi Slurm appropriati.
+                    è normale, la QPU reale (risorsa quantistica su hardware) è condivisa tra i progetti. Controlla lo stato con i comandi Slurm appropriati.
                   </li>
                   <li>
                     <strong className="text-slate-100">Il codice generato non gira nel mio ambiente:</strong>{' '}
@@ -2576,32 +3138,13 @@ export default function SendToDamaInterface({ onBack }: Props) {
           </ul>
 
           <p className="text-xs text-slate-300 leading-relaxed pt-1 border-t border-slate-800/80">
-            Questa pagina genera codice di partenza. Per ottenere l&apos;accesso effettivo alle QPU e allocare ore di calcolo, è necessario presentare domanda tramite i bandi CINECA o contattare il supporto commerciale.
+            Questa pagina genera codice di partenza. Per ottenere l&apos;accesso effettivo alle QPU reali (calcolo quantistico su hardware) e alle partizioni HPC (calcolo ad alte prestazioni su CPU/GPU di Leonardo), è necessario presentare domanda tramite i bandi CINECA o contattare il supporto commerciale.
           </p>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-            La generazione del codice avviene nel browser. I dati inseriti servono a popolare il codice Python (Pulser per SOL, Qiskit per NOX). Il codice è chiaramente etichettato per NOX o SOL. L&apos;uso successivo nel proprio ambiente CINECA è a discrezione dell&apos;utente.
-          </p>
-
-          <div className="flex items-center gap-3 shrink-0">
-            {footerClearNotice && (
-              <span className="text-xs font-mono text-emerald-300 whitespace-nowrap">
-                {footerClearNotice}
-              </span>
-            )}
-            <button
-              id="clear-saved-session-btn"
-              type="button"
-              onClick={() => handleDiscardSavedSession(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 hover:border-rose-500/60 bg-slate-900 hover:bg-rose-950/30 text-xs font-medium text-slate-300 hover:text-rose-200 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Cancella sessione salvata</span>
-            </button>
-          </div>
-        </div>
+        <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
+          La generazione del codice avviene nel browser. I dati inseriti popolano gli script Python (Pulser per SOL, Qiskit per NOX o template classico per nodi HPC di Leonardo). Il codice è etichettato in modo esplicito e pronto per essere eseguito nel tuo ambiente CINECA.
+        </p>
       </footer>
 
       {/* MODAL "COME OTTENERE L'ACCESSO?" (AGGIUNTA 11) */}
@@ -2619,7 +3162,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                 id="access-modal-title"
                 className="text-base sm:text-lg font-display font-semibold text-white"
               >
-                Come ottenere l&apos;accesso alle QPU CINECA (NOX e SOL)?
+                Come ottenere l&apos;accesso alle QPU reali CINECA (NOX e SOL)?
               </h3>
               <button
                 type="button"
@@ -2633,16 +3176,16 @@ export default function SendToDamaInterface({ onBack }: Props) {
 
             <div className="space-y-3 text-xs sm:text-sm text-slate-300 leading-relaxed">
               <p>
-                Per eseguire i job sulle QPU reali di Leonardo sono disponibili due percorsi principali:
+                Per eseguire i job sulle QPU reali di Leonardo (calcolo quantistico su hardware fisico) o sugli emulatori HPC (emulazione su CPU di Leonardo, senza QPU) sono disponibili due percorsi principali:
               </p>
               <ul className="space-y-2 list-disc pl-4">
                 <li>
                   <strong className="text-white">Ricerca accademica e pubblica (ISCRA-C):</strong>{' '}
-                  presenta una proposta sui bandi ISCRA-C di CINECA per richiedere ore di calcolo su NOX, SOL o sugli emulatori HPC.
+                  presenta una proposta sui bandi ISCRA-C di CINECA per richiedere ore di calcolo su QPU reale NOX, QPU reale SOL o sugli emulatori HPC (CPU di Leonardo).
                 </li>
                 <li>
                   <strong className="text-white">Aziende e progetti industriali (Accordo commerciale):</strong>{' '}
-                  contatta il supporto commerciale CINECA per attivare un contratto di accesso dedicato alle risorse quantistiche.
+                  contatta il supporto commerciale CINECA per attivare un contratto di accesso dedicato alle risorse quantistiche e HPC.
                 </li>
               </ul>
             </div>
@@ -2671,30 +3214,109 @@ export default function SendToDamaInterface({ onBack }: Props) {
   );
 }
 
-interface ParamHelpBadgeProps {
-  paramLabel: string;
-  tooltip: string;
-  docUrl: string;
+interface GuidedNumericFieldProps {
+  id: string;
+  paramKey: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  isInteger?: boolean;
   accent: 'amber' | 'cyan';
+  spec: NumericParamGuideSpec;
+  scenarioTitle: string;
+  syncSeq: number;
+  isHelpOpen: boolean;
+  onToggleHelp: () => void;
+  onValidCommit: (value: number) => void;
+  onValidityChange: (isValid: boolean) => void;
 }
 
-function ParamHelpBadge({ paramLabel, tooltip, docUrl, accent }: ParamHelpBadgeProps) {
-  const [isOpen, setIsOpen] = useState<boolean>(false);
+function GuidedNumericField({
+  id,
+  paramKey,
+  value,
+  min,
+  max,
+  step,
+  isInteger,
+  accent,
+  spec,
+  scenarioTitle,
+  syncSeq,
+  isHelpOpen,
+  onToggleHelp,
+  onValidCommit,
+  onValidityChange,
+}: GuidedNumericFieldProps) {
+  const [draft, setDraft] = useState<string>(String(value));
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Sincronizza quando cambia scenario o viene applicato un preset / ripristino
+  useEffect(() => {
+    setDraft(String(value));
+    setErrorMsg(null);
+    onValidityChange(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [syncSeq]);
+
+  const validateRaw = (raw: string): { ok: true; num: number } | { ok: false; message: string } => {
+    const trimmed = raw.trim();
+    if (trimmed === '' || trimmed === '-') {
+      return {
+        ok: false,
+        message: `Inserisci un numero valido: per questo scenario (${scenarioTitle}) il valore consigliato è tra ${spec.recommendedRange} perché ${spec.outOfRangeReason}`,
+      };
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed) || (isInteger && !Number.isInteger(parsed))) {
+      return {
+        ok: false,
+        message: `Valore non valido (${isInteger ? 'serve un numero intero' : 'numero non valido'}): per questo scenario (${scenarioTitle}) il valore consigliato è tra ${spec.recommendedRange} perché ${spec.outOfRangeReason}`,
+      };
+    }
+    if (parsed < min || parsed > max) {
+      return {
+        ok: false,
+        message: `Valore fuori intervallo (${min}–${max}): per questo scenario (${scenarioTitle}) il valore consigliato è tra ${spec.recommendedRange} perché ${spec.outOfRangeReason}`,
+      };
+    }
+    return { ok: true, num: parsed };
+  };
+
+  const handleChange = (next: string) => {
+    setDraft(next);
+    const check = validateRaw(next);
+    if ('num' in check) {
+      setErrorMsg(null);
+      onValidityChange(true);
+      onValidCommit(check.num);
+    } else {
+      setErrorMsg(check.message);
+      onValidityChange(false);
+    }
+  };
+
+  const focusClass = errorMsg
+    ? 'border-rose-500 focus:border-rose-400'
+    : accent === 'amber'
+    ? 'border-slate-700 focus:border-amber-400'
+    : 'border-slate-700 focus:border-cyan-400';
 
   return (
-    <span className="inline-flex items-center gap-2 relative">
-      <span
-        className="relative inline-flex items-center"
-        onMouseEnter={() => setIsOpen(true)}
-        onMouseLeave={() => setIsOpen(false)}
-      >
+    <div className="relative">
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <label htmlFor={id} className="text-sm font-medium text-slate-200">
+          {spec.label}
+        </label>
+
         <button
           type="button"
-          onClick={() => setIsOpen((prev) => !prev)}
-          onBlur={() => setIsOpen(false)}
-          aria-label={`Aiuto su ${paramLabel}`}
-          aria-expanded={isOpen}
-          className={`inline-flex items-center justify-center w-5 h-5 rounded-full border text-[11px] font-mono font-bold transition-colors cursor-pointer ${
+          data-testid={`param-help-${paramKey}`}
+          aria-label={`Guida parametro ${spec.label}`}
+          aria-expanded={isHelpOpen}
+          onClick={onToggleHelp}
+          className={`inline-flex items-center justify-center w-5 h-5 rounded-full border text-[11px] font-mono font-bold transition-colors cursor-pointer shrink-0 ${
             accent === 'amber'
               ? 'border-amber-500/50 bg-amber-950/40 text-amber-200 hover:border-amber-400'
               : 'border-cyan-500/50 bg-cyan-950/40 text-cyan-200 hover:border-cyan-400'
@@ -2702,126 +3324,81 @@ function ParamHelpBadge({ paramLabel, tooltip, docUrl, accent }: ParamHelpBadgeP
         >
           ?
         </button>
-        {isOpen && (
-          <span
-            role="tooltip"
-            className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 sm:w-72 p-2.5 rounded-lg border border-slate-700 bg-[#05080F] text-xs text-slate-100 shadow-xl z-40 leading-relaxed pointer-events-none"
-          >
-            {tooltip}
-          </span>
-        )}
-      </span>
-
-      <a
-        href={docUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className={`inline-flex items-center gap-1 text-[11px] font-mono underline underline-offset-2 transition-colors whitespace-nowrap ${
-          accent === 'amber'
-            ? 'text-amber-300/90 hover:text-amber-200'
-            : 'text-cyan-300/90 hover:text-cyan-200'
-        }`}
-      >
-        <span>Documentazione</span>
-        <ExternalLink className="w-3 h-3 shrink-0" />
-      </a>
-    </span>
-  );
-}
-
-interface NumericInputFieldProps {
-  id: string;
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step?: number;
-  fallback: number;
-  accent: 'amber' | 'cyan';
-  helper?: React.ReactNode;
-  help?: {
-    tooltip: string;
-    docUrl: string;
-  };
-  onCommit: (value: number) => void;
-}
-
-function NumericInputField({
-  id,
-  label,
-  value,
-  min,
-  max,
-  step,
-  fallback,
-  accent,
-  helper,
-  help,
-  onCommit,
-}: NumericInputFieldProps) {
-  const [draft, setDraft] = useState<string>(String(value));
-  const [isFocused, setIsFocused] = useState<boolean>(false);
-
-  useEffect(() => {
-    if (!isFocused) {
-      setDraft(String(value));
-    }
-  }, [value, isFocused]);
-
-  const focusClass =
-    accent === 'amber' ? 'focus:border-amber-400' : 'focus:border-cyan-400';
-
-  return (
-    <div>
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-        <label htmlFor={id} className="text-sm font-medium text-slate-200">
-          {label}
-        </label>
-        {help && (
-          <ParamHelpBadge
-            paramLabel={label}
-            tooltip={help.tooltip}
-            docUrl={help.docUrl}
-            accent={accent}
-          />
-        )}
       </div>
+
       <input
         id={id}
         type="number"
         min={min}
         max={max}
         step={step}
-        value={isFocused ? draft : String(value)}
-        onFocus={() => {
-          setIsFocused(true);
-          setDraft(String(value));
-        }}
-        onChange={(e) => {
-          const next = e.target.value;
-          setDraft(next);
-          if (next.trim() !== '' && next.trim() !== '-') {
-            const parsed = Number(next);
-            if (Number.isFinite(parsed)) {
-              onCommit(parsed);
-            }
-          }
-        }}
-        onBlur={() => {
-          setIsFocused(false);
-          const parsed = Number(draft);
-          if (draft.trim() === '' || !Number.isFinite(parsed)) {
-            setDraft(String(fallback));
-            onCommit(fallback);
-          } else {
-            const clamped = Math.max(min, Math.min(max, parsed));
-            setDraft(String(clamped));
-            onCommit(clamped);
-          }
-        }}
-        className={`w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono tabular-nums text-white focus:outline-none ${focusClass}`}
+        value={draft}
+        aria-invalid={Boolean(errorMsg)}
+        onChange={(e) => handleChange(e.target.value)}
+        className={`w-full bg-[#070A10] border rounded-lg px-3.5 py-2.5 text-sm font-mono tabular-nums text-white focus:outline-none ${focusClass}`}
       />
-      {helper && <p className="mt-1 text-xs text-slate-400">{helper}</p>}
+
+      <p className="mt-1 text-xs text-slate-400">{spec.shortHelper}</p>
+
+      {errorMsg && (
+        <p
+          role="alert"
+          data-testid={`param-error-${paramKey}`}
+          className="mt-1.5 text-xs text-rose-300 leading-snug"
+        >
+          {errorMsg}
+        </p>
+      )}
+
+      {/* Popover dettagliato ? (Opzione D: significato, intervallo, esempio pratico + prima/dopo) */}
+      {isHelpOpen && (
+        <div
+          role="dialog"
+          aria-label={`Dettagli ${spec.label}`}
+          data-testid={`param-popover-${paramKey}`}
+          className="mt-2 p-3.5 rounded-xl border border-slate-700 bg-[#05080F] text-xs text-slate-200 shadow-xl space-y-2 leading-relaxed"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <span className="font-semibold text-white">{spec.label}</span>
+            <button
+              type="button"
+              aria-label="Chiudi guida parametro"
+              onClick={onToggleHelp}
+              className="text-slate-400 hover:text-white cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <p>
+            <strong className="text-slate-100">Significato:</strong> {spec.meaning}
+          </p>
+          <p>
+            <strong className="text-slate-100">Intervallo consigliato:</strong>{' '}
+            {spec.recommendedRange}
+          </p>
+          <p>
+            <strong className="text-slate-100">Esempio in {scenarioTitle}:</strong>{' '}
+            {spec.scenarioExamplePrefix}
+          </p>
+          <div className="rounded-lg border border-slate-800 bg-[#090D16] p-2.5 space-y-1 font-mono text-[11px]">
+            <div className="text-rose-300">
+              <strong>Prima:</strong> {spec.beforeExample}
+            </div>
+            <div className="text-emerald-300">
+              <strong>Dopo:</strong> {spec.afterExample}
+            </div>
+          </div>
+          <a
+            href={spec.docUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-[11px] font-mono text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
+          >
+            <span>Documentazione ufficiale</span>
+            <ExternalLink className="w-3 h-3" />
+          </a>
+        </div>
+      )}
     </div>
   );
 }
@@ -2878,7 +3455,6 @@ function SolVisualPreview({ data }: SolVisualPreviewProps) {
 
     const mapped = points.map(mapPoint);
 
-    // Disegna archi se schema SOL-GRAFO
     if (data.schema === 'SOL-GRAFO') {
       ctx.strokeStyle = 'rgba(251, 191, 36, 0.48)';
       ctx.lineWidth = 1.6;
@@ -2891,7 +3467,6 @@ function SolVisualPreview({ data }: SolVisualPreviewProps) {
         }
       }
     } else {
-      // Legami visivi di prossimità tra atomi consecutivi nella proiezione molecolare
       ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
       ctx.lineWidth = 1.25;
       for (let i = 0; i < mapped.length - 1; i++) {
@@ -2902,7 +3477,6 @@ function SolVisualPreview({ data }: SolVisualPreviewProps) {
       }
     }
 
-    // Disegna nodi / atomi (massimo 64 etichette leggibili per non affollare)
     const drawLimit = Math.min(mapped.length, 256);
     const radius = drawLimit > 40 ? 4 : 8;
     ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
@@ -2954,7 +3528,10 @@ function SolVisualPreview({ data }: SolVisualPreviewProps) {
           <>
             <p className="text-slate-200 font-semibold">Proiezione piano XY (Å)</p>
             <p>Atomi visualizzati: {data.numAtoms}</p>
-            <p>Numeri atomici (Z): {data.atomicNumbers.slice(0, 8).join(', ')}{data.atomicNumbers.length > 8 ? '…' : ''}</p>
+            <p>
+              Numeri atomici (Z): {data.atomicNumbers.slice(0, 8).join(', ')}
+              {data.atomicNumbers.length > 8 ? '…' : ''}
+            </p>
           </>
         )}
       </div>
