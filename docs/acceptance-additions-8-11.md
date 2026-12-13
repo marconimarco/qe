@@ -24,9 +24,9 @@ URL monitorati in `src/components/SendToDamaInterface.tsx`:
 - `https://docs.quantum.ibm.com/` (W15 — documentazione Qiskit)
 - `https://www.hpc.cineca.it/` (W14 — bandi ISCRA-C e documentazione Quantum Computing CINECA)
 - `https://www.cineca.it/` (W14 — accesso commerciale per aziende)
-- `https://www.icsc.unibo.it/` (W14 — Centro Nazionale ICSC)
+- `https://www.supercomputing-icsc.it/` (W14 — Centro Nazionale ICSC)
 
-*(Nota: nell'implementazione reale, `#cineca-access-opportunities` espone 4 link su 3 domini distinti — `hpc.cineca.it`, `cineca.it`, `icsc.unibo.it` — più i 2 link di documentazione nella diagnostica/tooltip.)*
+*(Nota: nell'implementazione reale, `#cineca-access-opportunities` espone 4 link su 3 domini distinti — `hpc.cineca.it`, `cineca.it`, `supercomputing-icsc.it` — più i 2 link di documentazione nella diagnostica/tooltip.)*
 
 ## 3. Comandi di verifica
 

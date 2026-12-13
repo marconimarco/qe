@@ -67,7 +67,7 @@ const PULSER_DOC_URL = 'https://pulser.readthedocs.io/';
 const QISKIT_DOC_URL = 'https://docs.quantum.ibm.com/';
 const CINECA_HPC_URL = 'https://www.hpc.cineca.it/';
 const CINECA_COMMERCIAL_URL = 'https://www.cineca.it/';
-const ICSC_URL = 'https://www.icsc.unibo.it/';
+const ICSC_URL = 'https://www.supercomputing-icsc.it/';
 
 const SOL_CHECKLIST_ITEMS: readonly string[] = [
   'Ho verificato che il numero di atomi/nodi sia ≤ 256.',
