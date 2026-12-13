@@ -32,7 +32,7 @@ async function openCinecaQuantumPage(page: Page): Promise<void> {
   }, SEEDED_ADMIN_USER);
 
   await page.goto('/');
-  const damaLauncher = page.getByRole('button', { name: /Invia a Dama/i });
+  const damaLauncher = page.getByRole('button', { name: /Cineca DAMA/i });
   await expect(damaLauncher).toBeVisible();
   await damaLauncher.dispatchEvent('click');
 

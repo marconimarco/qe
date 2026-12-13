@@ -160,7 +160,7 @@ export default function SectorSelector({
           name: t('s_send_to_dama_name'),
           icon: 'Send',
           description: t('s_send_to_dama_desc'),
-          focus: 'Invia a Dama',
+          focus: 'Cineca DAMA',
           variablesLabel: 'Dama',
           stressEvent: 'Network Latency',
           isSpecial: true,

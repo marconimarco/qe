@@ -121,7 +121,7 @@ export const ALL_APP_ICONS: AppIconPermission[] = [
   },
   {
     id: 'send_to_dama',
-    name: 'Invia a Dama',
+    name: 'Cineca DAMA',
     category: 'quantum',
     icon: 'Send',
     description: 'Modulo dedicato per l’invio e l’integrazione operativa con Dama.'
