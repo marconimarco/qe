@@ -116,7 +116,7 @@ test.describe('CINECA Quantum — Wizard 4 step, avanzamento automatico e sezion
     await expect(banner).toContainText('CODICE PER QPU SOL');
   });
 
-  test('2. Scenario solo-QPU ("Simulazione Molecolare con VQE su Hardware Reale") senza toggle emulatore', async ({
+  test('2. Scenario solo-QPU ("VQE su Hardware Reale" e "Colorazione di Grafi") senza toggle emulatore', async ({
     page,
   }) => {
     await navigateToCategoryStep2(page, 'chimica-farmaceutica-e-materiali');
@@ -137,47 +137,68 @@ test.describe('CINECA Quantum — Wizard 4 step, avanzamento automatico e sezion
     await page.locator('#wizard-next-btn').click();
     await page.locator('#generate-code-btn').click();
     await expect(page.locator('#generated-machine-banner')).toContainText('CODICE PER QPU NOX');
+
+    // Verifica anche solo-QPU SOL in Sicurezza
+    await page.getByRole('tab', { name: 'Step 1/4' }).click();
+    await navigateToCategoryStep2(page, 'sicurezza-telecomunicazioni-e-reti');
+    const secSoloQpu = page.locator('#scenario-card-sec-colorazione-grafi');
+    await expect(secSoloQpu).toBeVisible();
+    await expect(secSoloQpu).toContainText('⚛️ QUANTISTICO (SOL)');
+    await expect(secSoloQpu).not.toContainText('🧪 SIMULABILE HPC');
   });
 
-  test('3. Scenario solo-HPC ("scRNA-seq") mostra solo emulazione su CPU di Leonardo', async ({
+  test('3. Scenari solo-HPC ("VaR/CVaR" e "scRNA-seq") mostrano solo badge HPC e nessuna QPU', async ({
     page,
   }) => {
+    // Verifica VaR/CVaR in Finanza e Mercati
+    await navigateToCategoryStep2(page, 'finanza-e-mercati');
+    const varCard = page.locator('#scenario-card-fin-var-cvar');
+    await expect(varCard).toBeVisible();
+    await expect(varCard).toContainText('🧪 SIMULABILE HPC');
+    await expect(varCard).toContainText('Solo emulazione HPC su CPU di Leonardo (nessuna QPU)');
+    await expect(varCard).not.toContainText('⚛️ QUANTISTICO');
+
+    await varCard.click();
+    await expect(page.getByTestId('wizard-step3')).toBeVisible();
+    await expect(page.getByTestId('wizard-step3')).not.toContainText('⚛️ QUANTISTICO (SOL)');
+    await expect(page.locator('#execution-mode-selector')).toContainText(
+      'Emulazione su CPU di Leonardo (nessuna QPU)'
+    );
+    await expect(page.locator('#execution-mode-selector').getByRole('radio')).toHaveCount(0);
+
+    await page.locator('#wizard-next-btn').click();
+    await expect(page.locator('#wizard-summary-box')).toContainText('🧪 SIMULABILE HPC');
+    await expect(page.locator('#wizard-summary-box')).not.toContainText('⚛️ QUANTISTICO (SOL)');
+    await page.locator('#generate-code-btn').click();
+    await expect(page.locator('#generated-machine-banner')).toContainText(
+      'CODICE PER EMULATORE HPC (Leonardo)'
+    );
+
+    // Verifica anche scRNA-seq in Sanità e Genomica
+    await page.getByRole('tab', { name: 'Step 1/4' }).click();
     await navigateToCategoryStep2(page, 'sanita-e-genomica');
 
     const soloHpcCard = page.locator('#scenario-card-san-scrna');
     await expect(soloHpcCard).toBeVisible();
     await expect(soloHpcCard).toContainText('🧪 SIMULABILE HPC');
-
-    await soloHpcCard.click();
-    await expect(page.getByTestId('wizard-step3')).toBeVisible();
-
-    const modeSelector = page.locator('#execution-mode-selector');
-    await expect(modeSelector).toContainText('Emulazione su CPU di Leonardo (nessuna QPU)');
-    await expect(page.locator('#execution-mode-qpu')).toHaveCount(0);
-    await expect(page.locator('#execution-mode-emulator')).toHaveCount(0);
-
-    await page.locator('#wizard-next-btn').click();
-    await page.locator('#generate-code-btn').click();
-    await expect(page.locator('#generated-machine-banner')).toContainText(
-      'CODICE PER EMULATORE HPC (Leonardo)'
-    );
+    await expect(soloHpcCard).not.toContainText('⚛️ QUANTISTICO');
   });
 
-  test('4. Scenario solo-classico ("Black-Scholes Analitico") senza scelte QPU/HPC', async ({
+  test('4. Scenario solo-classico ("Backtesting Storico") senza selettore modalità nello Step 3', async ({
     page,
   }) => {
     await navigateToCategoryStep2(page, 'finanza-e-mercati');
 
-    const classicalCard = page.locator('#scenario-card-fin-black-scholes');
+    const classicalCard = page.locator('#scenario-card-fin-backtesting');
     await expect(classicalCard).toBeVisible();
     await expect(classicalCard).toContainText('🟦 CLASSICO');
     await expect(classicalCard).not.toContainText('🧪 SIMULABILE HPC');
+    await expect(classicalCard).not.toContainText('⚛️ QUANTISTICO');
 
     await classicalCard.click();
     await expect(page.getByTestId('wizard-step3')).toBeVisible();
 
-    const modeSelector = page.locator('#execution-mode-selector');
-    await expect(modeSelector).toContainText('Metodo classico');
+    await expect(page.locator('#execution-mode-selector')).toHaveCount(0);
     await expect(page.locator('#execution-mode-qpu')).toHaveCount(0);
     await expect(page.locator('#execution-mode-emulator')).toHaveCount(0);
 
@@ -188,14 +209,16 @@ test.describe('CINECA Quantum — Wizard 4 step, avanzamento automatico e sezion
     );
   });
 
-  test('5. Legenda #machine-legend visibile nello Step 2 con distinzione chiara tra Classico e Simulabile HPC', async ({
+  test('5. Legenda #machine-legend visibile nello Step 2 con dicitura esatta CLASSICO e Simulabile HPC', async ({
     page,
   }) => {
     await navigateToCategoryStep2(page, 'finanza-e-mercati');
 
     const legend = page.locator('#machine-legend');
     await expect(legend).toBeVisible();
-    await expect(legend).toContainText('🟦 CLASSICO — Algoritmo tradizionale');
+    await expect(legend).toContainText(
+      '🟦 CLASSICO — Metodo numerico/classico tradizionale su CPU/GPU (nessuna QPU).'
+    );
     await expect(legend).toContainText('⚛️ QUANTISTICO (SOL)');
     await expect(legend).toContainText('⚛️ QUANTISTICO (NOX)');
     await expect(legend).toContainText(

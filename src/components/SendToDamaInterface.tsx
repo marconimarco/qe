@@ -1206,7 +1206,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs text-slate-200 leading-relaxed">
                 <div>
-                  <span className="font-mono font-semibold text-slate-100">🟦 CLASSICO</span> — Algoritmo tradizionale (non quantistico) eseguito sui nodi standard di Leonardo.
+                  <span className="font-mono font-semibold text-slate-100">🟦 CLASSICO</span> — Metodo numerico/classico tradizionale su CPU/GPU (nessuna QPU).
                 </div>
                 <div>
                   <span className="font-mono font-semibold text-amber-300">⚛️ QUANTISTICO (SOL)</span> — QPU reale SOL (Pasqal a 140 atomi neutri — calcolo quantistico su hardware con Pulser).
@@ -1232,24 +1232,27 @@ export default function SendToDamaInterface({ onBack }: Props) {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch">
               {scenariosInSelectedCategory.map((scenario, idx) => {
                 const isSelected = selectedScenarioId === scenario.id;
-                const route = scenario.route;
                 const modes = getScenarioModes(scenario);
+                const showClassicalBadge = modes.includes('classical');
+                const showSolBadge = modes.includes('qpu-sol');
+                const showNoxBadge = modes.includes('qpu-nox');
                 const supportsEmulator = modes.includes('emulator');
-                const isOnlyQpuCard =
-                  modes.length === 1 && (modes[0] === 'qpu-sol' || modes[0] === 'qpu-nox');
-                const isOnlyHpcCard = modes.length === 1 && modes[0] === 'emulator';
+                const hasQpuMode = showSolBadge || showNoxBadge;
+                const isOnlyQpuCard = hasQpuMode && !supportsEmulator;
+                const isOnlyHpcCard = !hasQpuMode && supportsEmulator;
 
                 let cardBorderClass =
                   'bg-[#0C1018] border-slate-800 hover:border-slate-600 hover:bg-[#101521]';
-                if (route === 'classical') {
+                if (showClassicalBadge) {
                   cardBorderClass = isSelected
                     ? 'bg-slate-900/90 border-slate-400 ring-1 ring-slate-400/50'
                     : 'bg-[#0A0D13] border-slate-800/90 hover:border-slate-600 hover:bg-slate-900/60';
                 } else if (isSelected) {
-                  cardBorderClass =
-                    route === 'SOL'
-                      ? 'bg-[#121620] border-amber-400 ring-1 ring-amber-400/50'
-                      : 'bg-[#101822] border-cyan-400 ring-1 ring-cyan-400/50';
+                  cardBorderClass = isOnlyHpcCard
+                    ? 'bg-[#0B1412] border-emerald-400 ring-1 ring-emerald-400/50'
+                    : showSolBadge
+                    ? 'bg-[#121620] border-amber-400 ring-1 ring-amber-400/50'
+                    : 'bg-[#101822] border-cyan-400 ring-1 ring-cyan-400/50';
                 }
 
                 return (
@@ -1274,22 +1277,21 @@ export default function SendToDamaInterface({ onBack }: Props) {
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2 mb-3 w-full">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          {route === 'classical' && (
+                          {showClassicalBadge && (
                             <span className="inline-flex items-center px-2.5 py-1 rounded-md border border-slate-600/60 bg-slate-800/70 text-slate-200 text-xs font-mono font-semibold whitespace-nowrap">
                               🟦 CLASSICO
                             </span>
                           )}
-                          {route === 'SOL' && (
+                          {showSolBadge && (
                             <span className="inline-flex items-center px-2.5 py-1 rounded-md border border-amber-500/40 bg-amber-950/35 text-amber-200 text-xs font-mono font-semibold whitespace-nowrap">
                               ⚛️ QUANTISTICO (SOL)
                             </span>
                           )}
-                          {route === 'NOX' && (
+                          {showNoxBadge && (
                             <span className="inline-flex items-center px-2.5 py-1 rounded-md border border-cyan-500/40 bg-cyan-950/35 text-cyan-200 text-xs font-mono font-semibold whitespace-nowrap">
                               ⚛️ QUANTISTICO (NOX)
                             </span>
                           )}
-
                           {supportsEmulator && (
                             <span className="inline-flex items-center px-2 py-1 rounded-md border border-emerald-500/35 bg-emerald-950/30 text-emerald-200 text-[11px] font-mono font-medium whitespace-nowrap">
                               🧪 SIMULABILE HPC
@@ -1300,9 +1302,11 @@ export default function SendToDamaInterface({ onBack }: Props) {
                         {isSelected && (
                           <CheckCircle2
                             className={`w-4 h-4 shrink-0 ${
-                              route === 'SOL'
+                              isOnlyHpcCard
+                                ? 'text-emerald-300'
+                                : showSolBadge
                                 ? 'text-amber-300'
-                                : route === 'NOX'
+                                : showNoxBadge
                                 ? 'text-cyan-300'
                                 : 'text-slate-300'
                             }`}
@@ -1320,7 +1324,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
 
                       {isOnlyQpuCard && (
                         <p className="mt-2.5 text-[11px] font-mono text-amber-200/90">
-                          Solo QPU reale ({route}) — calcolo quantistico su hardware
+                          Solo QPU reale ({showSolBadge ? 'SOL' : 'NOX'}) — calcolo quantistico su hardware
                         </p>
                       )}
                       {isOnlyHpcCard && (
@@ -1330,7 +1334,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                       )}
                     </button>
 
-                    {route !== 'classical' && (
+                    {hasQpuMode && (
                       <div className="px-4 sm:px-5 pb-3 pt-2 border-t border-slate-800/60 flex items-center justify-end">
                         <button
                           type="button"
@@ -1361,6 +1365,10 @@ export default function SendToDamaInterface({ onBack }: Props) {
                   {isClassicalSelected ? (
                     <span className="px-2 py-0.5 rounded border border-slate-600/60 bg-slate-800 text-slate-200 text-xs font-mono">
                       🟦 CLASSICO
+                    </span>
+                  ) : isSoloHpc ? (
+                    <span className="px-2 py-0.5 rounded border border-emerald-500/35 bg-emerald-950/30 text-emerald-200 text-xs font-mono">
+                      🧪 SIMULABILE HPC
                     </span>
                   ) : isSol ? (
                     <span className="px-2 py-0.5 rounded border border-amber-500/40 bg-amber-950/35 text-amber-200 text-xs font-mono">
@@ -1463,58 +1471,47 @@ export default function SendToDamaInterface({ onBack }: Props) {
               )}
             </div>
 
-            {/* Scelta modalità condizionale (#execution-mode-selector) */}
-            <div
-              id="execution-mode-selector"
-              className="rounded-xl border border-slate-800 bg-[#080B12] p-4 space-y-2.5"
-            >
-              {isClassicalSelected && (
-                <div className="flex items-start gap-3">
-                  <Cpu className="w-4 h-4 text-slate-300 shrink-0 mt-0.5" />
-                  <div>
-                    <div className="text-sm font-semibold text-white">Metodo classico</div>
-                    <p className="text-xs text-slate-400 mt-0.5">
-                      Calcolo classico su nodi HPC (CPU/GPU di Leonardo, senza QPU).
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {isSoloQpu && (
-                <div className="flex items-start gap-3">
-                  <Cpu
-                    className={`w-4 h-4 shrink-0 mt-0.5 ${
-                      isSol ? 'text-amber-300' : 'text-cyan-300'
-                    }`}
-                  />
-                  <div>
-                    <div className="text-sm font-semibold text-white">
-                      {isSol ? 'Esecuzione su QPU reale SOL' : 'Esecuzione su QPU reale NOX'}
+            {/* Scelta modalità condizionale (#execution-mode-selector, assente per scenari CLASSICO) */}
+            {!isClassicalSelected && (
+              <div
+                id="execution-mode-selector"
+                className="rounded-xl border border-slate-800 bg-[#080B12] p-4 space-y-2.5"
+              >
+                {isSoloQpu && (
+                  <div className="flex items-start gap-3">
+                    <Cpu
+                      className={`w-4 h-4 shrink-0 mt-0.5 ${
+                        isSol ? 'text-amber-300' : 'text-cyan-300'
+                      }`}
+                    />
+                    <div>
+                      <div className="text-sm font-semibold text-white">
+                        {isSol ? 'Esecuzione su QPU reale SOL' : 'Esecuzione su QPU reale NOX'}
+                      </div>
+                      <p className="text-xs text-slate-400 mt-0.5">
+                        {isSol
+                          ? 'Calcolo quantistico su hardware reale Pasqal (140 qubit ad atomi neutri). Per questo scenario non è prevista la modalità emulatore CPU.'
+                          : 'Calcolo quantistico su hardware reale IQM (54 qubit superconduttori). Per questo scenario non è prevista la modalità emulatore CPU.'}
+                      </p>
                     </div>
-                    <p className="text-xs text-slate-400 mt-0.5">
-                      {isSol
-                        ? 'Calcolo quantistico su hardware reale Pasqal (140 qubit ad atomi neutri). Per questo scenario non è prevista la modalità emulatore CPU.'
-                        : 'Calcolo quantistico su hardware reale IQM (54 qubit superconduttori). Per questo scenario non è prevista la modalità emulatore CPU.'}
-                    </p>
                   </div>
-                </div>
-              )}
+                )}
 
-              {isSoloHpc && (
-                <div className="flex items-start gap-3">
-                  <Cpu className="w-4 h-4 text-emerald-300 shrink-0 mt-0.5" />
-                  <div>
-                    <div className="text-sm font-semibold text-white">
-                      Emulazione su CPU di Leonardo (nessuna QPU)
+                {isSoloHpc && (
+                  <div className="flex items-start gap-3">
+                    <Cpu className="w-4 h-4 text-emerald-300 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-sm font-semibold text-white">
+                        Emulazione su CPU di Leonardo (nessuna QPU)
+                      </div>
+                      <p className="text-xs text-slate-400 mt-0.5">
+                        Modalità fissa su emulatore HPC di Leonardo (emulazione su CPU, senza QPU reale allocata).
+                      </p>
                     </div>
-                    <p className="text-xs text-slate-400 mt-0.5">
-                      Modalità fissa su emulatore HPC di Leonardo (emulazione su CPU, senza QPU reale allocata).
-                    </p>
                   </div>
-                </div>
-              )}
+                )}
 
-              {isBimodal && (
+                {isBimodal && (
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2 text-sm font-medium text-white">
@@ -1574,6 +1571,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                 </div>
               )}
             </div>
+            )}
 
             {/* 3 Preset rapidi per scenario (Opzione A) */}
             <div className="space-y-2.5">
@@ -2529,6 +2527,10 @@ export default function SendToDamaInterface({ onBack }: Props) {
                   {isClassicalSelected ? (
                     <span className="px-2.5 py-1 rounded-md border border-slate-600/60 bg-slate-800 text-slate-200 text-xs font-mono font-semibold">
                       🟦 CLASSICO
+                    </span>
+                  ) : isSoloHpc ? (
+                    <span className="px-2.5 py-1 rounded-md border border-emerald-500/35 bg-emerald-950/30 text-emerald-200 text-xs font-mono font-semibold">
+                      🧪 SIMULABILE HPC
                     </span>
                   ) : isSol ? (
                     <span className="px-2.5 py-1 rounded-md border border-amber-500/40 bg-amber-950/35 text-amber-200 text-xs font-mono font-semibold">
