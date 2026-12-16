@@ -152,7 +152,7 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
               </span>
             </div>
             <p className="text-xs text-gray-400 font-sans mt-1">
-              Analizza in locale <span className="font-mono text-gray-300">package.json</span>, certificati PEM/X.509 o codice sorgente per rilevare RSA, ECDSA, SHA-1/MD5 e pianificare la migrazione Post-Quantum.
+              Analizza in locale <span className="font-mono text-gray-300">package.json</span>, certificati PEM/X.509 o pacchetti fornitori / M&amp;A per stimare il rischio HNDL e pianificare la migrazione NIST PQC.
             </p>
           </div>
         </div>
@@ -384,8 +384,8 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
               <span className="text-2xl font-mono font-black text-red-400 tabular-nums">
                 {report.summary.criticalCount}
               </span>
-              <span className="text-[11px] font-mono text-red-300/70 block">
-                Sostituzione immediata
+              <span className="text-[11px] font-mono text-red-300/70 block tabular-nums">
+                Sostituzione immediata · {report.summary.hndlExposedCount} esposti HNDL
               </span>
             </div>
 
@@ -530,6 +530,18 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
                             >
                               {f.recommendedPqc}
                             </div>
+                            {f.hndlRiskLevel !== 'none' && (
+                              <span
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-mono font-bold ${
+                                  f.hndlRiskLevel === 'critical'
+                                    ? 'bg-amber-500/15 text-amber-200 border-amber-400/40'
+                                    : 'bg-white/5 text-gray-300 border-white/15'
+                                }`}
+                              >
+                                <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
+                                <span>{f.hndlRiskLabel}</span>
+                              </span>
+                            )}
                             <p className="text-[11px] font-sans text-gray-400 leading-relaxed">
                               {f.rationale}
                             </p>

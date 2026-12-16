@@ -22,7 +22,10 @@ import {
   Unlock,
   ChevronDown,
   SlidersHorizontal,
+  Atom,
+  FileBadge,
 } from 'lucide-react';
+import axios from 'axios';
 import { useTranslation } from '../../lib/TranslationContext';
 import { prepareClientEntropyContribution, EntropySourceType, EntropyReport } from '../../lib/pqc/qrng';
 import { zeroizeBuffer } from '../../lib/pqc/zeroTraceMemory';
@@ -38,6 +41,14 @@ import {
   ProtectedPrivateKeyBackup,
 } from '../../lib/pqc/passwordKdf';
 import { getPqcKdfPack } from '../../lib/pqc/pqcKdfTranslations';
+import {
+  buildHadamardQrngCinecaSnippet,
+  buildHadamardQrngOpenQasm,
+  buildPqcPkiCertificatePem,
+  extractQpuSeedFromCounts,
+  parseQpuMeasurementCounts,
+  QpuSeedExtractionResult,
+} from '../../lib/pqc/qpuEntropySeed';
 
 export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolean) => void }) {
   const { t, language } = useTranslation();
@@ -51,6 +62,16 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
   const [protectBackupJson, setProtectBackupJson] = useState(true);
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
   const [isUnlockBackupOpen, setIsUnlockBackupOpen] = useState(false);
+  const [isQpuSeedOpen, setIsQpuSeedOpen] = useState(false);
+  const [qpuSeed, setQpuSeed] = useState<QpuSeedExtractionResult | null>(null);
+  const [qpuCountsJson, setQpuCountsJson] = useState('');
+  const [isExtractingQpuSeed, setIsExtractingQpuSeed] = useState(false);
+  const [qpuError, setQpuError] = useState<string | null>(null);
+  const [ibmSavedJobs, setIbmSavedJobs] = useState<Array<{ jobId: string; backend: string; status: string; counts?: Record<string, number> }>>([]);
+  const [isLoadingIbmJobs, setIsLoadingIbmJobs] = useState(false);
+  const [copiedQrngCircuit, setCopiedQrngCircuit] = useState<'qasm' | 'cineca' | null>(null);
+  const [certSubjectCn, setCertSubjectCn] = useState('quantum-engine-pqc.local');
+  const qpuFileInputRef = useRef<HTMLInputElement>(null);
 
   const [keys, setKeys] = useState<{
     publicKey: string;
@@ -117,12 +138,18 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
 
       // 2. 100% Zero-Knowledge & Offline-ready: always generate FIPS 203 ML-KEM-768 or Hybrid X25519+ML-KEM-768 keys
       // strictly in browser RAM so private keys and passwords never leave the device.
+      const combinedEntropyHex = qpuSeed
+        ? `${qpuSeed.seedHex}${report.clientEntropyHex}`
+        : report.clientEntropyHex;
       const localKeys = await clientGenerateMlKem768Keypair({
         entropySource,
-        clientEntropyHex: report.clientEntropyHex,
+        clientEntropyHex: combinedEntropyHex,
         password: keyPassword || undefined,
         cryptoMode,
       });
+      if (qpuSeed) {
+        localKeys.entropyTelemetry.source = `${qpuSeed.providerLabel} + ${localKeys.entropyTelemetry.source}`;
+      }
       setKeys(localKeys);
     } catch (error: any) {
       console.error('Key generation failed', error);
@@ -198,6 +225,134 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
     URL.revokeObjectURL(url);
   };
 
+  const downloadPkiCertificate = async () => {
+    if (!keys) return;
+    const resolvedMode: PqcCryptoMode = keys.cryptoMode ?? cryptoMode;
+    const resolvedScheme = keys.scheme || resolvePqcSchemeLabel(resolvedMode);
+    const cert = await buildPqcPkiCertificatePem({
+      publicKeyHex: keys.publicKey,
+      algorithm: keys.algorithm,
+      scheme: resolvedScheme,
+      cryptoMode: resolvedMode,
+      subjectCn: certSubjectCn,
+      entropySource: keys.entropyTelemetry?.source,
+    });
+    const blob = new Blob([cert.pemContent], { type: 'application/x-pem-file;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = cert.fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setStatusMessage({
+      type: 'info',
+      text: `Certificato PKI (.pem) esportato — Fingerprint SHA-256: ${cert.fingerprintSha256.slice(0, 29)}...`,
+    });
+  };
+
+  const handleLoadIbmJobsForSeed = async () => {
+    setIsLoadingIbmJobs(true);
+    setQpuError(null);
+    try {
+      const resp = await axios.get('/api/ibm-quantum/jobs?limit=15', { timeout: 4000 });
+      const jobs = Array.isArray(resp.data?.jobs) ? resp.data.jobs : [];
+      const completed = jobs.filter(
+        (j: any) => j?.status === 'COMPLETED' && j?.counts && Object.keys(j.counts).length > 0
+      );
+      setIbmSavedJobs(completed);
+      if (completed.length === 0) {
+        setQpuError(
+          'Nessun job IBM Quantum completato trovato in cronologia. Esegui il circuito QRNG su IBM/CINECA e incolla qui i conteggi JSON, oppure cattura QRNG ottico ANU.'
+        );
+      }
+    } catch {
+      setQpuError('Archivio job IBM non raggiungibile: puoi comunque incollare i conteggi JSON (IBM/CINECA) o usare ANU Optical QRNG.');
+    } finally {
+      setIsLoadingIbmJobs(false);
+    }
+  };
+
+  const handleExtractSeedFromCounts = async (rawCounts: Record<string, number> | string, label: string) => {
+    setIsExtractingQpuSeed(true);
+    setQpuError(null);
+    try {
+      const parsed = typeof rawCounts === 'string' ? parseQpuMeasurementCounts(rawCounts) : rawCounts;
+      const extracted = await extractQpuSeedFromCounts(parsed, label);
+      setQpuSeed(extracted);
+      setStatusMessage({
+        type: 'info',
+        text: `Seed QPU estratto (${extracted.providerLabel}, ${extracted.totalShots} shots, ${extracted.vonNeumannBits} bit Von Neumann -> SHA-512). Premi "Genera Chiavi" per applicarlo.`,
+      });
+    } catch (err: any) {
+      setQpuError(err?.message || 'Impossibile estrarre il seed dai conteggi QPU.');
+    } finally {
+      setIsExtractingQpuSeed(false);
+    }
+  };
+
+  const handleCaptureAnuQrngSeed = async () => {
+    setIsExtractingQpuSeed(true);
+    setQpuError(null);
+    try {
+      let anuLabel = 'Server Hardware CSPRNG + WebCrypto';
+      let quantumBytes = new Uint8Array(0);
+      try {
+        const directAnu = await fetch('https://qrng.anu.edu.au/API/jsonI.php?length=64&type=uint8');
+        if (directAnu.ok) {
+          const json = await directAnu.json();
+          if (json?.success && Array.isArray(json.data) && json.data.length > 0) {
+            quantumBytes = new Uint8Array(json.data);
+            anuLabel = 'ANU Optical Quantum Vacuum QRNG';
+          }
+        }
+      } catch {
+        // Fallback to backend /api/pqc/entropy
+      }
+      if (quantumBytes.length === 0) {
+        const resp = await axios.get('/api/pqc/entropy', { timeout: 4000 });
+        const data = resp.data || {};
+        if (data.anuLive) anuLabel = 'ANU Optical Quantum Vacuum QRNG';
+        const sampleClean = String(data.sampleHex || '').replace(/[^0-9a-fA-F]/g, '');
+        if (sampleClean.length >= 2) {
+          const parsedSample = new Uint8Array(Math.floor(sampleClean.length / 2));
+          for (let i = 0; i < parsedSample.length; i++) {
+            parsedSample[i] = parseInt(sampleClean.slice(i * 2, i * 2 + 2), 16);
+          }
+          quantumBytes = parsedSample;
+        }
+      }
+      const localBytes = globalThis.crypto.getRandomValues(new Uint8Array(32));
+      const allBytes = new Uint8Array(quantumBytes.length + localBytes.length);
+      allBytes.set(quantumBytes, 0);
+      allBytes.set(localBytes, quantumBytes.length);
+      const bitString = Array.from(allBytes)
+        .map((b) => b.toString(2).padStart(8, '0'))
+        .join('');
+      const counts = parseQpuMeasurementCounts({ [bitString]: 256 });
+      const extracted = await extractQpuSeedFromCounts(counts, anuLabel);
+      setQpuSeed(extracted);
+      setStatusMessage({
+        type: 'info',
+        text: `Seed QRNG pronto (${extracted.providerLabel} -> 64 B SHA-512). Premi "Genera Chiavi" per applicarlo.`,
+      });
+    } catch {
+      setQpuError('Servizio ANU QRNG offline: incolla conteggi reali da IBM Quantum o CINECA qrmi_results.json.');
+    } finally {
+      setIsExtractingQpuSeed(false);
+    }
+  };
+
+  const handleUploadQpuCountsFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    setQpuCountsJson(text);
+    await handleExtractSeedFromCounts(text, `QPU File (${file.name})`);
+    if (qpuFileInputRef.current) qpuFileInputRef.current.value = '';
+  };
+
   const handleManualPurge = () => {
     if (keys) {
       const privBytes = new TextEncoder().encode(keys.privateKey);
@@ -210,6 +365,8 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
       zeroizeBuffer(unlockedBytes);
       setUnlockedPrivateKey(null);
     }
+    setQpuSeed(null);
+    setQpuCountsJson('');
     setKeyPassword('');
     setUnlockPassword('');
     setStatusMessage({ type: 'info', text: t('keygen_purged_alert') });
@@ -320,17 +477,31 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
         <p className="text-[11px] text-gray-400 font-sans leading-relaxed">{kdfUi.keygenPasswordDesc}</p>
       </div>
 
-      <div className="flex flex-col sm:flex-row items-center justify-center gap-3 px-4">
+      <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-3 px-4">
         <button
           onClick={generateKeys}
           disabled={isGenerating}
-          className="relative group w-full sm:w-auto px-6 sm:px-12 py-4 sm:py-5 bg-quantum-primary text-black font-black uppercase tracking-[0.2em] sm:tracking-[0.3em] text-[10px] sm:text-xs rounded-xl sm:rounded-2xl transition-all hover:scale-105 active:scale-95 shadow-[0_0_50px_rgba(0,242,255,0.2)] hover:shadow-[0_0_60px_rgba(0,242,255,0.4)] disabled:opacity-50 cursor-pointer"
+          className="relative group w-full sm:w-auto px-6 sm:px-10 py-4 sm:py-5 bg-quantum-primary text-black font-black uppercase tracking-[0.2em] sm:tracking-[0.25em] text-[10px] sm:text-xs rounded-xl sm:rounded-2xl transition-all hover:scale-105 active:scale-95 shadow-[0_0_50px_rgba(0,242,255,0.2)] hover:shadow-[0_0_60px_rgba(0,242,255,0.4)] disabled:opacity-50 cursor-pointer"
         >
           <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity rounded-xl sm:rounded-2xl" />
           <div className="flex items-center justify-center gap-2 sm:gap-3">
             {isGenerating ? <RefreshCcw className="w-4 h-4 sm:w-5 h-5 animate-spin" /> : <Cpu className="w-4 h-4 sm:w-5 h-5" />}
             {isGenerating ? t('keygen_btn_computing') : t('keygen_btn_generate')}
           </div>
+        </button>
+
+        <button
+          id="keygen-qpu-seed-toggle-btn"
+          type="button"
+          onClick={() => setIsQpuSeedOpen((prev) => !prev)}
+          className={`w-full sm:w-auto px-4 py-3.5 rounded-xl font-mono text-[10px] font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer border ${
+            qpuSeed
+              ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-300'
+              : 'bg-white/5 hover:bg-quantum-primary/10 border-white/15 hover:border-quantum-primary/40 text-cyan-300'
+          }`}
+        >
+          <Atom className="w-4 h-4" />
+          <span>{qpuSeed ? 'Seed QPU Attivo' : 'Genera seed da QPU (IBM / CINECA)'}</span>
         </button>
 
         {keys && (
@@ -343,6 +514,15 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
               {keyPassword && protectBackupJson ? kdfUi.keygenDownloadProtectedJson : 'Scarica JSON'}
             </button>
             <button
+              id="keygen-export-pki-btn"
+              type="button"
+              onClick={downloadPkiCertificate}
+              className="w-full sm:w-auto px-4 py-3 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-300 font-mono text-[9px] font-bold uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <FileBadge className="w-3.5 h-3.5" />
+              <span>Esporta Certificato / PKI (.pem)</span>
+            </button>
+            <button
               onClick={handleManualPurge}
               className="w-full sm:w-auto px-4 py-3 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 font-mono text-[9px] font-bold uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
@@ -352,6 +532,147 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
           </>
         )}
       </div>
+
+      {/* Compact inline panel for QPU Seed Extraction (IBM / CINECA / ANU QRNG) & PKI Subject CN */}
+      {isQpuSeedOpen && (
+        <div
+          id="keygen-qpu-seed-panel"
+          className="mx-4 sm:mx-0 p-4 sm:p-5 rounded-2xl bg-black/65 border border-cyan-500/30 space-y-3.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/10">
+            <div className="flex items-center gap-2">
+              <Atom className="w-4 h-4 text-cyan-300" />
+              <span className="text-xs font-mono font-bold uppercase tracking-wider text-white">
+                Estrazione Seed da QPU Reale (IBM / CINECA / ANU QRNG)
+              </span>
+            </div>
+            {qpuSeed && (
+              <button
+                type="button"
+                onClick={() => setQpuSeed(null)}
+                className="text-[10px] font-mono text-red-300 hover:underline cursor-pointer"
+              >
+                Rimuovi Seed QPU
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={isLoadingIbmJobs}
+              onClick={handleLoadIbmJobsForSeed}
+              className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-quantum-primary/15 border border-white/15 text-[10px] font-mono font-bold text-cyan-300 cursor-pointer"
+            >
+              {isLoadingIbmJobs ? 'Caricamento job IBM...' : 'Leggi Job IBM Completati'}
+            </button>
+            <button
+              type="button"
+              onClick={() => qpuFileInputRef.current?.click()}
+              className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/15 text-[10px] font-mono font-bold text-gray-200 cursor-pointer"
+            >
+              Importa JSON Conteggi (qrmi_results.json)
+            </button>
+            <input
+              ref={qpuFileInputRef}
+              type="file"
+              accept=".json,.txt"
+              onChange={handleUploadQpuCountsFile}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={isExtractingQpuSeed}
+              onClick={handleCaptureAnuQrngSeed}
+              className="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-[10px] font-mono font-bold text-emerald-300 cursor-pointer"
+            >
+              Cattura ANU Quantum Vacuum QRNG
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard.writeText(buildHadamardQrngOpenQasm(8));
+                setCopiedQrngCircuit('qasm');
+                setTimeout(() => setCopiedQrngCircuit(null), 2000);
+              }}
+              className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[10px] font-mono text-gray-300 cursor-pointer"
+            >
+              {copiedQrngCircuit === 'qasm' ? 'Copiato OpenQASM IBM!' : 'Copia Circuito IBM (OpenQASM)'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard.writeText(buildHadamardQrngCinecaSnippet(8));
+                setCopiedQrngCircuit('cineca');
+                setTimeout(() => setCopiedQrngCircuit(null), 2000);
+              }}
+              className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[10px] font-mono text-gray-300 cursor-pointer"
+            >
+              {copiedQrngCircuit === 'cineca' ? 'Copiato Snippet CINECA!' : 'Copia Circuito CINECA (Qiskit)'}
+            </button>
+          </div>
+
+          {ibmSavedJobs.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {ibmSavedJobs.map((job) => (
+                <button
+                  key={job.jobId}
+                  type="button"
+                  onClick={() =>
+                    job.counts &&
+                    void handleExtractSeedFromCounts(job.counts, `IBM QPU (${job.backend})`)
+                  }
+                  className="px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-400/35 text-[10px] font-mono text-cyan-200 hover:bg-cyan-500/25 cursor-pointer"
+                >
+                  Usa {job.backend} · {job.jobId.slice(0, 8)}...
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+            <div className="sm:col-span-9">
+              <input
+                type="text"
+                value={qpuCountsJson}
+                onChange={(e) => setQpuCountsJson(e.target.value)}
+                placeholder='Incolla conteggi reali IBM / CINECA es. {"01011010": 512, "10100101": 512}'
+                className="w-full bg-black/70 border border-white/15 rounded-xl px-3 py-2 text-[11px] font-mono text-white placeholder:text-gray-600 outline-none focus:border-cyan-400"
+              />
+            </div>
+            <div className="sm:col-span-3">
+              <button
+                type="button"
+                disabled={!qpuCountsJson.trim() || isExtractingQpuSeed}
+                onClick={() => void handleExtractSeedFromCounts(qpuCountsJson, 'QPU Esterna (IBM/CINECA)')}
+                className="w-full py-2 px-3 rounded-xl bg-quantum-primary text-black text-[10px] font-black uppercase tracking-wider disabled:opacity-35 cursor-pointer"
+              >
+                Estrai Seed SHA-512
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10px] font-mono text-gray-400">
+            <span>Debiasing Von Neumann + SHA-512 miscelato con WebCrypto CSPRNG via HKDF-SHA512.</span>
+            <label className="flex items-center gap-1.5">
+              <span>PKI CN:</span>
+              <input
+                type="text"
+                value={certSubjectCn}
+                onChange={(e) => setCertSubjectCn(e.target.value)}
+                className="bg-black/60 border border-white/15 rounded px-2 py-0.5 text-[10px] text-white w-44 outline-none"
+              />
+            </label>
+          </div>
+
+          {qpuError && (
+            <p className="text-[11px] font-mono text-amber-300 flex items-center gap-1.5">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <span>{qpuError}</span>
+            </p>
+          )}
+        </div>
+      )}
 
       {statusMessage && (
         <div

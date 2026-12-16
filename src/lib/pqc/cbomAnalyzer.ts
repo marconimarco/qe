@@ -1,5 +1,6 @@
 export type CbomRiskLevel = 'critical' | 'high' | 'medium' | 'safe';
 export type CbomAssetCategory = 'dependency' | 'certificate' | 'code' | 'protocol';
+export type HndlExposureLevel = 'critical' | 'elevated' | 'none';
 
 export interface CbomFinding {
   id: string;
@@ -9,6 +10,8 @@ export interface CbomFinding {
   detectedAlgorithm: string;
   riskLevel: CbomRiskLevel;
   quantumThreat: 'Shor (Asymmetric Break)' | 'Grover (Key Halving)' | 'Classical Broken' | 'Quantum-Safe';
+  hndlRiskLevel: HndlExposureLevel;
+  hndlRiskLabel: string;
   recommendedPqc: string;
   rationale: string;
   snippet: string;
@@ -21,6 +24,7 @@ export interface CbomScanSummary {
   highCount: number;
   mediumCount: number;
   safeCount: number;
+  hndlExposedCount: number;
   pqcReadinessPercent: number;
 }
 
@@ -29,6 +33,28 @@ export interface CbomScanReport {
   files: Array<{ name: string; sizeBytes: number; findingsCount: number }>;
   findings: CbomFinding[];
   summary: CbomScanSummary;
+}
+
+export function resolveHndlRisk(
+  riskLevel: CbomRiskLevel,
+  quantumThreat: CbomFinding['quantumThreat']
+): { hndlRiskLevel: HndlExposureLevel; hndlRiskLabel: string } {
+  if (riskLevel === 'safe' || quantumThreat === 'Quantum-Safe') {
+    return {
+      hndlRiskLevel: 'none',
+      hndlRiskLabel: 'Protetto da HNDL',
+    };
+  }
+  if (quantumThreat === 'Shor (Asymmetric Break)') {
+    return {
+      hndlRiskLevel: 'critical',
+      hndlRiskLabel: 'Rischio HNDL: Dati a lunga vita esposti a decifratura futura',
+    };
+  }
+  return {
+    hndlRiskLevel: 'elevated',
+    hndlRiskLabel: 'Rischio HNDL / Integrità: Margini ridotti per dati a lunga conservazione',
+  };
 }
 
 interface PatternRule {
@@ -275,6 +301,7 @@ function scanPemOrCertificate(fileName: string, content: string, nextId: () => s
     const derBytes = decodeBase64DerSafe(body);
 
     if (label.includes('RSA')) {
+      const hndl = resolveHndlRisk('critical', 'Shor (Asymmetric Break)');
       findings.push({
         id: nextId(),
         fileName,
@@ -283,11 +310,13 @@ function scanPemOrCertificate(fileName: string, content: string, nextId: () => s
         detectedAlgorithm: `PEM ${label} (RSA)`,
         riskLevel: 'critical',
         quantumThreat: 'Shor (Asymmetric Break)',
+        ...hndl,
         recommendedPqc: 'Certificato/Chiave Ibrida o ML-DSA-65 + ML-KEM-768',
         rationale: 'Blocco PEM esplicitamente RSA: vulnerabile alla fattorizzazione quantistica.',
         snippet: `-----BEGIN ${label}----- (blocco #${blockIndex})`,
       });
     } else if (label.includes('EC PRIVATE') || label.includes('EC PARAMETERS')) {
+      const hndl = resolveHndlRisk('high', 'Shor (Asymmetric Break)');
       findings.push({
         id: nextId(),
         fileName,
@@ -296,6 +325,7 @@ function scanPemOrCertificate(fileName: string, content: string, nextId: () => s
         detectedAlgorithm: `PEM ${label} (ECC)`,
         riskLevel: 'high',
         quantumThreat: 'Shor (Asymmetric Break)',
+        ...hndl,
         recommendedPqc: 'Migra identità ECC verso ML-DSA-65 (FIPS 204)',
         rationale: 'Chiave a curva ellittica classica vulnerabile all’algoritmo di Shor.',
         snippet: `-----BEGIN ${label}----- (blocco #${blockIndex})`,
@@ -364,6 +394,7 @@ function scanPemOrCertificate(fileName: string, content: string, nextId: () => s
 
       for (const check of oidChecks) {
         if (containsByteSubsequence(derBytes, check.bytes)) {
+          const hndl = resolveHndlRisk(check.riskLevel, check.quantumThreat);
           findings.push({
             id: nextId(),
             fileName,
@@ -372,6 +403,7 @@ function scanPemOrCertificate(fileName: string, content: string, nextId: () => s
             detectedAlgorithm: check.oidName,
             riskLevel: check.riskLevel,
             quantumThreat: check.quantumThreat,
+            ...hndl,
             recommendedPqc: check.recommendedPqc,
             rationale: check.rationale,
             snippet: `ASN.1 DER [${label}] (${derBytes.length} bytes)`,
@@ -403,6 +435,7 @@ function scanPackageJson(fileName: string, content: string, nextId: () => string
         if (!rule) continue;
 
         const lineIdx = lines.findIndex((l) => l.includes(`"${pkg}"`));
+        const hndl = resolveHndlRisk(rule.riskLevel, rule.quantumThreat);
         findings.push({
           id: nextId(),
           fileName,
@@ -411,6 +444,7 @@ function scanPackageJson(fileName: string, content: string, nextId: () => string
           detectedAlgorithm: `${pkg}@${String(version)} — ${rule.detectedAlgorithm}`,
           riskLevel: rule.riskLevel,
           quantumThreat: rule.quantumThreat,
+          ...hndl,
           recommendedPqc: rule.recommendedPqc,
           rationale: rule.rationale,
           snippet: `"${pkg}": "${String(version)}" (${section})`,
@@ -467,6 +501,7 @@ export function scanCbomFiles(files: Array<{ name: string; content: string }>): 
               continue;
             }
 
+            const hndl = resolveHndlRisk(rule.riskLevel, rule.quantumThreat);
             findings.push({
               id: nextId(),
               fileName: cleanName,
@@ -475,6 +510,7 @@ export function scanCbomFiles(files: Array<{ name: string; content: string }>): 
               detectedAlgorithm: rule.detectedAlgorithm,
               riskLevel: rule.riskLevel,
               quantumThreat: rule.quantumThreat,
+              ...hndl,
               recommendedPqc: rule.recommendedPqc,
               rationale: rule.rationale,
               snippet: line.slice(0, 140),
@@ -495,6 +531,7 @@ export function scanCbomFiles(files: Array<{ name: string; content: string }>): 
   const highCount = findings.filter((f) => f.riskLevel === 'high').length;
   const mediumCount = findings.filter((f) => f.riskLevel === 'medium').length;
   const safeCount = findings.filter((f) => f.riskLevel === 'safe').length;
+  const hndlExposedCount = findings.filter((f) => f.hndlRiskLevel === 'critical').length;
   const totalAssets = findings.length;
   const pqcReadinessPercent =
     totalAssets === 0 ? 100 : Math.round((safeCount / totalAssets) * 100);
@@ -510,6 +547,7 @@ export function scanCbomFiles(files: Array<{ name: string; content: string }>): 
       highCount,
       mediumCount,
       safeCount,
+      hndlExposedCount,
       pqcReadinessPercent,
     },
   };
@@ -528,6 +566,7 @@ export function toCycloneDxCbomJson(report: CbomScanReport): string {
       },
       properties: [
         { name: 'cbom:totalAssets', value: String(report.summary.totalAssets) },
+        { name: 'cbom:hndlExposedCount', value: String(report.summary.hndlExposedCount) },
         { name: 'cbom:pqcReadinessPercent', value: String(report.summary.pqcReadinessPercent) },
       ],
     },
@@ -554,6 +593,8 @@ export function toCycloneDxCbomJson(report: CbomScanReport): string {
       },
       properties: [
         { name: 'pqc:riskLevel', value: f.riskLevel },
+        { name: 'pqc:hndlRiskLevel', value: f.hndlRiskLevel },
+        { name: 'pqc:hndlRiskLabel', value: f.hndlRiskLabel },
       ],
     })),
   };
@@ -630,6 +671,38 @@ export const CBOM_SAMPLE_PRESETS: Array<{
         content: [
           'ssl_protocols TLSv1.1 TLSv1.2;',
           'ssl_ciphers ECDHE-RSA-AES128-GCM-SHA256;',
+        ].join('\n'),
+      },
+    ],
+  },
+  {
+    id: 'vendor_ma',
+    label: 'Verifica Fornitore / M&A',
+    description: 'Due diligence su pacchetto third-party con RSA-2048, ECDH e rischi HNDL',
+    files: [
+      {
+        name: 'vendor-sdk/package.json',
+        content: JSON.stringify(
+          {
+            name: 'vendor-partner-payments-sdk',
+            version: '3.2.1',
+            dependencies: {
+              'node-forge': '^1.3.1',
+              jose: '^5.2.0',
+            },
+          },
+          null,
+          2
+        ),
+      },
+      {
+        name: 'vendor-sdk/keyExchange.ts',
+        content: [
+          "import crypto from 'crypto';",
+          '',
+          "export const VENDOR_KEX = 'ECDH-P256';",
+          "export const ARCHIVE_WRAP = 'RSA-2048';",
+          "export function createSessionKey() { return crypto.createECDH('prime256v1'); }",
         ].join('\n'),
       },
     ],

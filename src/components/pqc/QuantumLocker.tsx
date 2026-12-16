@@ -375,6 +375,9 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
                 {resolvePqcSchemeLabel(cryptoMode)} + {encryptPassword ? 'PBKDF2-SHA512 + ' : ''}AES-256-GCM · QFV1
               </p>
             </div>
+            <p className="text-[11px] text-cyan-200/80 font-sans mt-1">
+              Confidential Computing in RAM locale · Ideale per ricifratura archivi storici, Data Lake e backup a lunga conservazione.
+            </p>
           </div>
         </div>
 

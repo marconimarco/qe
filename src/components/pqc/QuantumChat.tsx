@@ -752,7 +752,7 @@ export default function QuantumChat({ onBack: _onBack }: { onBack?: (forceHome?:
                   Quantum <span className="text-quantum-primary">{t('chat_title')}</span>
                 </h2>
                 <p className="text-[11px] text-gray-400 font-mono mt-1 break-words">
-                  E2EE Reale · ML-KEM-768 + ML-DSA-65 (FIPS 204) · AES-256-GCM
+                  Protocollo Ibrido · Modello Migrazione PQC · ML-KEM-768 + ML-DSA-65 (FIPS 204) + AES-256-GCM
                 </p>
               </div>
             </div>
@@ -1150,7 +1150,7 @@ export default function QuantumChat({ onBack: _onBack }: { onBack?: (forceHome?:
           </div>
           <div className="flex items-center gap-1.5">
             <Zap className="w-3.5 h-3.5 text-quantum-primary" />
-            <span>ML-KEM-768 + Firma ML-DSA-65 (FIPS 204)</span>
+            <span>Protocollo Ibrido PQC · ML-KEM-768 + Firma ML-DSA-65</span>
           </div>
         </div>
       </div>
