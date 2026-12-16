@@ -180,7 +180,7 @@ const NOX_QISKIT_REASON =
 
 export const QUANTUM_SCENARIOS: QuantumScenario[] = [
   // ============================================================================
-  // 1. FINANZA E MERCATI (6 SOL, 2 NOX, 7 classical)
+  // 1. FINANZA E MERCATI (5 SOL, 2 NOX, 8 classical)
   // ============================================================================
   {
     id: 'fin-hedging',
@@ -237,10 +237,7 @@ export const QUANTUM_SCENARIOS: QuantumScenario[] = [
     category: 'Finanza e Mercati',
     title: 'Risoluzione di Equazioni Differenziali',
     description: 'Kernel quantistico per equazioni differenziali, applicazioni in finanza, energia e materiali.',
-    route: 'SOL',
-    inputSchema: 'SOL-GRAFO',
-    wizardType: 'sol_optimization',
-    confirmationReason: SOL_GRAPH_REASON,
+    route: 'classical',
   },
   {
     id: 'fin-pricing-esotici',
@@ -415,7 +412,7 @@ export const QUANTUM_SCENARIOS: QuantumScenario[] = [
   },
 
   // ============================================================================
-  // 3. ENERGIA E UTILITIES (6 SOL, 5 classical)
+  // 3. ENERGIA E UTILITIES (5 SOL, 6 classical)
   // ============================================================================
   {
     id: 'ene-opf',
@@ -462,10 +459,7 @@ export const QUANTUM_SCENARIOS: QuantumScenario[] = [
     category: 'Energia e Utilities',
     title: 'Simulazione Batteria Litio',
     description: 'Modellazione microscopica dei dendriti di litio per prolungare la vita utile.',
-    route: 'SOL',
-    inputSchema: 'SOL-MOLECOLA',
-    wizardType: 'sol_materials',
-    confirmationReason: SOL_MOLECULE_REASON,
+    route: 'classical',
   },
   {
     id: 'ene-ricarica-mis',
@@ -852,17 +846,14 @@ export const QUANTUM_SCENARIOS: QuantumScenario[] = [
   },
 
   // ============================================================================
-  // 7. SANITÀ E GENOMICA (14 SOL, 4 classical)
+  // 7. SANITÀ E GENOMICA (7 SOL, 1 NOX, 10 classical)
   // ============================================================================
   {
     id: 'san-igrt',
     category: 'Sanità e Genomica',
     title: 'Radioterapia IGRT',
     description: 'Conformazione fascio ionizzante a tutela dei tessuti sani adiacenti.',
-    route: 'SOL',
-    inputSchema: 'SOL-GRAFO',
-    wizardType: 'sol_optimization',
-    confirmationReason: SOL_GRAPH_REASON,
+    route: 'classical',
   },
   {
     id: 'san-folding',
@@ -879,10 +870,7 @@ export const QUANTUM_SCENARIOS: QuantumScenario[] = [
     category: 'Sanità e Genomica',
     title: 'Diagnostica GWAS',
     description: 'Correlazione mutazioni poligeniche su dataset genomici complessi.',
-    route: 'SOL',
-    inputSchema: 'SOL-GRAFO',
-    wizardType: 'sol_optimization',
-    confirmationReason: SOL_GRAPH_REASON,
+    route: 'classical',
   },
   {
     id: 'san-sale',
@@ -899,20 +887,17 @@ export const QUANTUM_SCENARIOS: QuantumScenario[] = [
     category: 'Sanità e Genomica',
     title: 'Farmacogenomica',
     description: 'Personalizzazione del dosaggio farmacologico in base al profilo genetico.',
-    route: 'SOL',
-    inputSchema: 'SOL-GRAFO',
-    wizardType: 'sol_optimization',
-    confirmationReason: SOL_GRAPH_REASON,
+    route: 'classical',
   },
   {
     id: 'san-grover',
     category: 'Sanità e Genomica',
     title: 'Grover Drug Screening',
     description: 'Ricerca mirata su database molecolari per amplificare legami ad alta affinità.',
-    route: 'SOL',
-    inputSchema: 'SOL-GRAFO',
-    wizardType: 'sol_optimization',
-    confirmationReason: SOL_GRAPH_REASON,
+    route: 'NOX',
+    inputSchema: 'NOX-QISKIT',
+    wizardType: 'nox_circuit',
+    confirmationReason: NOX_QISKIT_REASON,
   },
   {
     id: 'san-biomarcatori',
@@ -929,10 +914,7 @@ export const QUANTUM_SCENARIOS: QuantumScenario[] = [
     category: 'Sanità e Genomica',
     title: 'Microbioma',
     description: 'Simulazione delle reti simbiotiche tra ceppi batterici e citochine infiammatorie.',
-    route: 'SOL',
-    inputSchema: 'SOL-GRAFO',
-    wizardType: 'sol_optimization',
-    confirmationReason: SOL_GRAPH_REASON,
+    route: 'classical',
   },
   {
     id: 'san-scaffold',
@@ -959,20 +941,14 @@ export const QUANTUM_SCENARIOS: QuantumScenario[] = [
     category: 'Sanità e Genomica',
     title: 'Ventilazione Meccanica',
     description: 'Regolazione volumetrica e pressoria dinamica per prevenire barotraumi polmonari.',
-    route: 'SOL',
-    inputSchema: 'SOL-GRAFO',
-    wizardType: 'sol_optimization',
-    confirmationReason: SOL_GRAPH_REASON,
+    route: 'classical',
   },
   {
     id: 'san-mrsa',
     category: 'Sanità e Genomica',
     title: 'Antibiotici MRSA',
     description: 'Progettazione peptidica specifica per penetrare le membrane batteriche resistenti.',
-    route: 'SOL',
-    inputSchema: 'SOL-GRAFO',
-    wizardType: 'sol_optimization',
-    confirmationReason: SOL_GRAPH_REASON,
+    route: 'classical',
   },
   {
     id: 'san-triage',
@@ -2030,3 +2006,10 @@ export function diagnoseCinecaError(
   };
 }
 
+export { generateSolBundleQuboPortfolio } from './quantumSolvers/quboPortfolio';
+export { generateSolBundleQuboRouting } from './quantumSolvers/quboRouting';
+export { generateSolBundleQuboMis } from './quantumSolvers/quboMis';
+// A3 QUBO Packing — BLOCCO 5
+export { generateSolBundleQuboPacking } from './quantumSolvers/quboPacking';
+// A4 QUBO Scheduling — BLOCCO 6
+export { generateSolBundleQuboScheduling } from './quantumSolvers/quboScheduling';

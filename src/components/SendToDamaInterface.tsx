@@ -51,6 +51,11 @@ import {
   diagnoseCinecaError,
   generateNoxBundle,
   generateSolBundle,
+  generateSolBundleQuboMis,
+  generateSolBundleQuboPacking,
+  generateSolBundleQuboPortfolio,
+  generateSolBundleQuboRouting,
+  generateSolBundleQuboScheduling,
   validateNoxQiskitInput,
   validateSolGraphInput,
   validateSolMoleculeInput,
@@ -622,7 +627,6 @@ export default function SendToDamaInterface({ onBack }: Props) {
     if (!isClassicalSelected && !schemaValidation.ok) return false;
     return true;
   }, [selectedScenario, hasInvalidNumericParams, isClassicalSelected, schemaValidation.ok]);
-
   // Generazione codice tramite generatori esistenti (SOL/NOX) o template classico Leonardo
   const generatedQuantumBundle: GeneratedCodeBundle | null = useMemo(() => {
     if (!selectedScenario || isClassicalSelected || !schemaValidation.ok) {
@@ -643,6 +647,73 @@ export default function SendToDamaInterface({ onBack }: Props) {
       selectedScenario.route === 'SOL' &&
       schemaValidation.data.schema !== 'NOX-QISKIT'
     ) {
+      if (
+        schemaValidation.data.schema === 'SOL-GRAFO' &&
+        selectedScenario.id === 'ene-ricarica-mis'
+      ) {
+        return generateSolBundleQuboMis(
+          selectedScenario,
+          solParams,
+          schemaValidation.data
+        );
+      }
+      if (
+        schemaValidation.data.schema === 'SOL-GRAFO' &&
+        ['log-vrptw', 'log-droni', 'log-gate', 'sec-routing-5g'].includes(
+          selectedScenario.id
+        )
+      ) {
+        return generateSolBundleQuboRouting(
+          selectedScenario,
+          solParams,
+          schemaValidation.data,
+          effectiveExecutionMode
+        );
+      }
+      if (
+        schemaValidation.data.schema === 'SOL-GRAFO' &&
+        ['fin-hedging', 'fin-qubo'].includes(selectedScenario.id)
+      ) {
+        return generateSolBundleQuboPortfolio(
+          selectedScenario,
+          solParams,
+          schemaValidation.data,
+          effectiveExecutionMode
+        );
+      }
+      // === A3 QUBO Packing — BLOCCO 5 ===
+      if (
+        schemaValidation.data.schema === 'SOL-GRAFO' &&
+        ['log-bin-packing', 'man-cutting'].includes(selectedScenario.id)
+      ) {
+        return generateSolBundleQuboPacking(
+          selectedScenario,
+          solParams,
+          schemaValidation.data,
+          effectiveExecutionMode
+        );
+      }
+      // === fine A3 ===
+      // === A4 QUBO Scheduling — BLOCCO 6 ===
+      if (
+        schemaValidation.data.schema === 'SOL-GRAFO' &&
+        [
+          'log-turni',
+          'log-cross-docking',
+          'man-linea',
+          'man-manutenzione',
+          'man-robot',
+          'san-sale',
+        ].includes(selectedScenario.id)
+      ) {
+        return generateSolBundleQuboScheduling(
+          selectedScenario,
+          solParams,
+          schemaValidation.data,
+          effectiveExecutionMode
+        );
+      }
+      // === fine A4 ===
       return generateSolBundle(
         selectedScenario,
         solParams,
@@ -659,7 +730,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
     noxParams,
     effectiveExecutionMode,
   ]);
-
+  
   const generatedClassicalBundle: ClassicalCodeBundle | null = useMemo(() => {
     if (!selectedScenario || !isClassicalSelected) return null;
     return generateClassicalBundle(selectedScenario, classicalParams);

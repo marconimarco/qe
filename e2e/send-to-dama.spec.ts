@@ -363,4 +363,151 @@ test.describe('CINECA Quantum — Wizard 4 step, avanzamento automatico e sezion
     await expect(resultBox.locator('a[href*="pulser.readthedocs.io"]')).toBeVisible();
     await expect(resultBox.locator('a[href*="docs.quantum.ibm.com"]')).toHaveCount(0);
   });
+
+  test('13. Pilota A1: Hedging e QUBO generano Python con QUBO + decodifica', async ({
+    page,
+  }) => {
+    await navigateToCategoryStep2(page, 'finanza-e-mercati');
+    await page.locator('#scenario-card-fin-hedging').click();
+    await expect(page.getByTestId('wizard-step3')).toBeVisible();
+
+    await page.locator('#wizard-next-btn').click();
+    await expect(page.getByTestId('wizard-step4')).toBeVisible();
+    await page.locator('#generate-code-btn').click();
+
+    const codeLocator = page.locator('#generated-python-code');
+    await expect(codeLocator).toBeVisible();
+    await expect(codeLocator).toContainText('qubo_value');
+    await expect(codeLocator).toContainText('Top 5 soluzioni QUBO Portfolio');
+    const hedgingCode = await codeLocator.innerText();
+    expect(hedgingCode).toContain('decode_qubo_counts(counts');
+    expect(hedgingCode).toMatch(/^[^#\n]*decode_qubo_counts\(counts/m);
+    expect(hedgingCode).not.toContain('# decode_qubo_counts');
+    expect(hedgingCode).not.toContain('# decode_qubo_counts(counts, Q, shots)');
+    expect(hedgingCode).toMatch(/QRMI|qrmi|submit/);
+
+    await page.getByRole('tab', { name: 'Step 2/4' }).click();
+    await expect(page.getByTestId('wizard-step2')).toBeVisible();
+    await page.locator('#scenario-card-fin-qubo').click();
+    await expect(page.getByTestId('wizard-step3')).toBeVisible();
+
+    await page.locator('#wizard-next-btn').click();
+    await expect(page.getByTestId('wizard-step4')).toBeVisible();
+    await page.locator('#generate-code-btn').click();
+
+    await expect(codeLocator).toBeVisible();
+    await expect(codeLocator).toContainText('qubo_value');
+    await expect(codeLocator).toContainText('Top 5 soluzioni QUBO Portfolio');
+    const quboCode = await codeLocator.innerText();
+    expect(quboCode).toContain('decode_qubo_counts(counts');
+    expect(quboCode).toMatch(/^[^#\n]*decode_qubo_counts\(counts/m);
+    expect(quboCode).not.toContain('# decode_qubo_counts');
+    expect(quboCode).not.toContain('# decode_qubo_counts(counts, Q, shots)');
+    expect(quboCode).toMatch(/QRMI|qrmi|submit/);
+
+    expect(hedgingCode).not.toEqual(quboCode);
+  });
+
+  test('14. Pilota A2: Routing QUBO genera Python con path', async ({ page }) => {
+    await navigateToCategoryStep2(page, 'logistica-e-supply-chain');
+    await page.locator('#scenario-card-log-vrptw').click();
+    await expect(page.getByTestId('wizard-step3')).toBeVisible();
+
+    await page.locator('#wizard-next-btn').click();
+    await expect(page.getByTestId('wizard-step4')).toBeVisible();
+    await page.locator('#generate-code-btn').click();
+
+    const codeLocator = page.locator('#generated-python-code');
+    await expect(codeLocator).toBeVisible();
+    await expect(codeLocator).toContainText('def reconstruct_path');
+    await expect(codeLocator).toContainText('def decode_routing_counts');
+    await expect(codeLocator).toContainText('decode_routing_counts(counts');
+    await expect(codeLocator).toContainText('PERCORSO NON VALIDO');
+    await expect(codeLocator).toContainText('Minimum Path');
+    const vrptwCode = await codeLocator.innerText();
+    expect(vrptwCode).toMatch(/^[^#\n]*decode_routing_counts\(counts/m);
+
+    await page.getByRole('tab', { name: 'Step 2/4' }).click();
+    await expect(page.getByTestId('wizard-step2')).toBeVisible();
+    await page.locator('#scenario-card-log-droni').click();
+    await expect(page.getByTestId('wizard-step3')).toBeVisible();
+
+    await page.locator('#wizard-next-btn').click();
+    await expect(page.getByTestId('wizard-step4')).toBeVisible();
+    await page.locator('#generate-code-btn').click();
+
+    await expect(codeLocator).toBeVisible();
+    await expect(codeLocator).toContainText('reconstruct_path');
+    const droniCode = await codeLocator.innerText();
+
+    expect(vrptwCode).not.toEqual(droniCode);
+  });
+
+  test('15. Pilota A6: MIS su ene-ricarica-mis', async ({ page }) => {
+    await navigateToCategoryStep2(page, 'energia-e-utilities');
+    await page.locator('#scenario-card-ene-ricarica-mis').click();
+    await expect(page.getByTestId('wizard-step3')).toBeVisible();
+
+    const modeSelector = page.locator('#execution-mode-selector');
+    await expect(modeSelector).toContainText('Esecuzione su QPU reale SOL');
+    await expect(page.locator('#execution-mode-qpu')).toHaveCount(0);
+    await expect(page.locator('#execution-mode-emulator')).toHaveCount(0);
+
+    await page.locator('#wizard-next-btn').click();
+    await expect(page.getByTestId('wizard-step4')).toBeVisible();
+    await page.locator('#generate-code-btn').click();
+
+    const codeLocator = page.locator('#generated-python-code');
+    await expect(codeLocator).toBeVisible();
+    await expect(codeLocator).toContainText('Maximum Independent Set');
+    await expect(codeLocator).toContainText('def is_independent_set');
+    await expect(codeLocator).toContainText('def decode_mis_counts');
+    await expect(codeLocator).toContainText('IND_SET_VALIDO');
+    await expect(codeLocator).toContainText('VIOLAZIONE=');
+    await expect(codeLocator).toContainText('P = max(10.0');
+
+    const misCode = await codeLocator.innerText();
+    expect(misCode).toMatch(/^[^#\n]*decode_mis_counts\(counts/m);
+    expect(misCode).not.toContain('decode_qubo_counts');
+    expect(misCode).not.toContain('decode_routing_counts');
+    expect(misCode).not.toContain('QutipEmulator');
+    expect(misCode).not.toContain('sample_final_state');
+  });
+
+  test('Test 16 — Pilota A3 (log-bin-packing / QUBO Packing con decode_packing_counts)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: /CINECA Quantum/i }).click();
+
+  // Wizard step 1 → categoria
+  await page.getByTestId('wizard-step1-categoria').selectOption('logistica');
+  await page.getByTestId('wizard-step1-next').click();
+
+  // Step 2 → scenario log-bin-packing
+  await page.getByTestId('wizard-step2-scenario').selectOption('log-bin-packing');
+  await page.getByTestId('wizard-step2-next').click();
+
+  // Step 3 → modalità machine
+  await page.getByTestId('wizard-step3-machine-mode').selectOption('quantistico');
+  await page.getByTestId('wizard-step3-next').click();
+
+  // Step 4 → codice generato
+  const code = await page.getByTestId('wizard-step4-code').innerText();
+  expect(code).toMatch(/A3 QUBO Packing/);
+  expect(code).toMatch(/decode_packing_counts/);
+  expect(code).toMatch(/ITEM_NON_ASSEGNATO/);
+  expect(code).toMatch(/CAPACITA_SUPERATA/);
+
+  // SHA256 QPU presente in metadata (o esposto in UI)
+  const meta = await page.getByTestId('wizard-step4-meta').innerText();
+  expect(meta).toMatch(/sha256Qpu/);
+  // console.log('SHA256 QPU log-bin-packing:', ...); // riportalo nel riassunto
+
+  // Smoke man-cutting
+  await page.getByTestId('wizard-step2-back').click();
+  await page.getByTestId('wizard-step2-scenario').selectOption('man-cutting');
+  await page.getByTestId('wizard-step2-next').click();
+  await page.getByTestId('wizard-step3-next').click();
+  const codeCut = await page.getByTestId('wizard-step4-code').innerText();
+  expect(codeCut).toMatch(/man-cutting/);
+});
 });
