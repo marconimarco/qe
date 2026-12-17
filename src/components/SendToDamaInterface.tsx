@@ -51,7 +51,8 @@ import {
   diagnoseCinecaError,
   generateNoxBundle,
   generateSolBundle,
-  generateSolBundleQuboColoring,  
+  generateSolBundleQuboColoring,
+  generateSolBundleQuboEnergy, 
   generateSolBundleQuboMis,
   generateSolBundleQuboPacking,
   generateSolBundleQuboPortfolio,
@@ -730,6 +731,21 @@ export default function SendToDamaInterface({ onBack }: Props) {
         );
       }
       // === fine A5 ===
+      // === A7 QUBO Energy — BLOCCO 8 ===
+      if (
+        schemaValidation.data.schema === 'SOL-GRAFO' &&
+        ['ene-opf', 'ene-turbine', 'ene-v2g', 'ene-microgrid'].includes(
+          selectedScenario.id
+        )
+      ) {
+        return generateSolBundleQuboEnergy(
+          selectedScenario,
+          solParams,
+          schemaValidation.data,
+          effectiveExecutionMode
+        );
+      }
+      // === fine A7 ===
       return generateSolBundle(
         selectedScenario,
         solParams,

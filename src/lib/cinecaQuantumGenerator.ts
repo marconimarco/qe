@@ -2015,3 +2015,5 @@ export { generateSolBundleQuboPacking } from './quantumSolvers/quboPacking';
 export { generateSolBundleQuboScheduling } from './quantumSolvers/quboScheduling';
 // A5 QUBO Graph Coloring — BLOCCO 7
 export { generateSolBundleQuboColoring } from './quantumSolvers/quboColoring';
+// A7 QUBO Energy — BLOCCO 8
+export { generateSolBundleQuboEnergy } from './quantumSolvers/quboEnergy';
