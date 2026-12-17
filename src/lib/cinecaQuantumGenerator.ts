@@ -2021,3 +2021,5 @@ export { generateSolBundleQuboEnergy } from './quantumSolvers/quboEnergy';
 export { generateSolBundleQuboBusiness } from './quantumSolvers/quboBusiness';
 
 export { generateSolBundleQuboVqe } from './quantumSolvers/quboVqe';
+// C1 QAOA NOX — BLOCCO 11
+export { generateSolBundleQuboQaoa } from './quantumSolvers/quboQaoa';

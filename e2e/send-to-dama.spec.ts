@@ -511,3 +511,156 @@ test.describe('CINECA Quantum — Wizard 4 step, avanzamento automatico e sezion
   expect(codeCut).toMatch(/man-cutting/);
 });
 });
+
+test('Test 17 — Pilota A4 (log-turni / QUBO Scheduling con decode_scheduling_counts)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: /CINECA Quantum/i }).click();
+
+  await page.getByTestId('wizard-step1-categoria').selectOption('logistica');
+  await page.getByTestId('wizard-step1-next').click();
+
+  await page.getByTestId('wizard-step2-scenario').selectOption('log-turni');
+  await page.getByTestId('wizard-step2-next').click();
+
+  await page.getByTestId('wizard-step3-machine-mode').selectOption('quantistico');
+  await page.getByTestId('wizard-step3-next').click();
+
+  const code = await page.getByTestId('wizard-step4-code').innerText();
+  expect(code).toMatch(/A4 QUBO Scheduling/);
+  expect(code).toMatch(/decode_scheduling_counts/);
+  expect(code).toMatch(/JOB_NON_ASSEGNATO/);
+  expect(code).toMatch(/PRECEDENZA_VIOLATA/);
+});
+
+test('Test 18 — Pilota A5 (sec-frequenze / QUBO Graph Coloring con decode_coloring_counts)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: /CINECA Quantum/i }).click();
+
+  await page.getByTestId('wizard-step1-categoria').selectOption('sicurezza');
+  await page.getByTestId('wizard-step1-next').click();
+
+  await page.getByTestId('wizard-step2-scenario').selectOption('sec-frequenze');
+  await page.getByTestId('wizard-step2-next').click();
+
+  await page.getByTestId('wizard-step3-machine-mode').selectOption('quantistico');
+  await page.getByTestId('wizard-step3-next').click();
+
+  const code = await page.getByTestId('wizard-step4-code').innerText();
+  expect(code).toMatch(/A5 QUBO Graph Coloring/);
+  expect(code).toMatch(/decode_coloring_counts/);
+  expect(code).toMatch(/VERTICE_NON_COLORATO/);
+  expect(code).toMatch(/CONFLITTO_COLORI/);
+});
+
+test('Test 19 — Pilota B1 (chem-vqe / VQE Molecolare con decode_vqe_counts)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: /CINECA Quantum/i }).click();
+
+  await page.getByTestId('wizard-step1-categoria').selectOption('chimica');
+  await page.getByTestId('wizard-step1-next').click();
+
+  await page.getByTestId('wizard-step2-scenario').selectOption('chem-vqe');
+  await page.getByTestId('wizard-step2-next').click();
+
+  await page.getByTestId('wizard-step3-machine-mode').selectOption('quantistico');
+  await page.getByTestId('wizard-step3-next').click();
+
+  const code = await page.getByTestId('wizard-step4-code').innerText();
+  expect(code).toMatch(/B1 VQE Molecolare/);
+  expect(code).toMatch(/decode_vqe_counts/);
+  expect(code).toMatch(/OCCUPAZIONE_ERRATA/);
+});
+
+test('Test 20 — Pilota C1 (sec-qaoa / QAOA NOX con decode_qaoa_counts)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: /CINECA Quantum/i }).click();
+
+  await page.getByTestId('wizard-step1-categoria').selectOption('sicurezza');
+  await page.getByTestId('wizard-step1-next').click();
+
+  await page.getByTestId('wizard-step2-scenario').selectOption('sec-qaoa');
+  await page.getByTestId('wizard-step2-next').click();
+
+  await page.getByTestId('wizard-step3-machine-mode').selectOption('quantistico');
+  await page.getByTestId('wizard-step3-next').click();
+
+  const code = await page.getByTestId('wizard-step4-code').innerText();
+  expect(code).toMatch(/C1 QAOA NOX/);
+  expect(code).toMatch(/decode_qaoa_counts/);
+});
+test('Test 17 — Pilota A4 (log-turni / QUBO Scheduling con decode_scheduling_counts)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: /CINECA Quantum/i }).click();
+
+  await page.getByTestId('wizard-step1-categoria').selectOption('logistica');
+  await page.getByTestId('wizard-step1-next').click();
+
+  await page.getByTestId('wizard-step2-scenario').selectOption('log-turni');
+  await page.getByTestId('wizard-step2-next').click();
+
+  await page.getByTestId('wizard-step3-machine-mode').selectOption('quantistico');
+  await page.getByTestId('wizard-step3-next').click();
+
+  const code = await page.getByTestId('wizard-step4-code').innerText();
+  expect(code).toMatch(/A4 QUBO Scheduling/);
+  expect(code).toMatch(/decode_scheduling_counts/);
+  expect(code).toMatch(/JOB_NON_ASSEGNATO/);
+  expect(code).toMatch(/PRECEDENZA_VIOLATA/);
+});
+
+test('Test 18 — Pilota A5 (sec-frequenze / QUBO Graph Coloring con decode_coloring_counts)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: /CINECA Quantum/i }).click();
+
+  await page.getByTestId('wizard-step1-categoria').selectOption('sicurezza');
+  await page.getByTestId('wizard-step1-next').click();
+
+  await page.getByTestId('wizard-step2-scenario').selectOption('sec-frequenze');
+  await page.getByTestId('wizard-step2-next').click();
+
+  await page.getByTestId('wizard-step3-machine-mode').selectOption('quantistico');
+  await page.getByTestId('wizard-step3-next').click();
+
+  const code = await page.getByTestId('wizard-step4-code').innerText();
+  expect(code).toMatch(/A5 QUBO Graph Coloring/);
+  expect(code).toMatch(/decode_coloring_counts/);
+  expect(code).toMatch(/VERTICE_NON_COLORATO/);
+  expect(code).toMatch(/CONFLITTO_COLORI/);
+});
+
+test('Test 19 — Pilota B1 (chem-vqe / VQE Molecolare con decode_vqe_counts)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: /CINECA Quantum/i }).click();
+
+  await page.getByTestId('wizard-step1-categoria').selectOption('chimica');
+  await page.getByTestId('wizard-step1-next').click();
+
+  await page.getByTestId('wizard-step2-scenario').selectOption('chem-vqe');
+  await page.getByTestId('wizard-step2-next').click();
+
+  await page.getByTestId('wizard-step3-machine-mode').selectOption('quantistico');
+  await page.getByTestId('wizard-step3-next').click();
+
+  const code = await page.getByTestId('wizard-step4-code').innerText();
+  expect(code).toMatch(/B1 VQE Molecolare/);
+  expect(code).toMatch(/decode_vqe_counts/);
+  expect(code).toMatch(/OCCUPAZIONE_ERRATA/);
+});
+
+test('Test 20 — Pilota C1 (sec-qaoa / QAOA NOX con decode_qaoa_counts)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: /CINECA Quantum/i }).click();
+
+  await page.getByTestId('wizard-step1-categoria').selectOption('sicurezza');
+  await page.getByTestId('wizard-step1-next').click();
+
+  await page.getByTestId('wizard-step2-scenario').selectOption('sec-qaoa');
+  await page.getByTestId('wizard-step2-next').click();
+
+  await page.getByTestId('wizard-step3-machine-mode').selectOption('quantistico');
+  await page.getByTestId('wizard-step3-next').click();
+
+  const code = await page.getByTestId('wizard-step4-code').innerText();
+  expect(code).toMatch(/C1 QAOA NOX/);
+  expect(code).toMatch(/decode_qaoa_counts/);
+});

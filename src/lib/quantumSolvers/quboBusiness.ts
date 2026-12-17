@@ -283,7 +283,7 @@ export function defaultBusinessInstance(scenarioId: string): BusinessInput {
   const N = 5;
   const edges: Array<[number, number]> = [[0,1],[1,2],[2,3],[3,4],[0,4]];
   const weights = Array.from({ length: N }, () => 1);
-  const cardinality = Math.max(1, Math.ceil(N / 2));
+  const cardinality = businessCardinalityForScenario(scenarioId, N);
   return { numNodes: N, cardinality, edges, weights };
 }
 
@@ -514,8 +514,114 @@ export function businessInputFromGraph(
     const edges = (graphData?.edges ?? []).filter(
       ([u, v]) => u >= 0 && v >= 0 && u < N && v < N && u !== v,
     );
-    const cardinality = Math.max(1, Math.ceil(N / 2));
+    const cardinality = businessCardinalityForScenario(scenarioId, N);
     return { numNodes: N, cardinality, edges, weights };
   }
   return defaultBusinessInstance(scenarioId);
+}
+
+export interface MonteCarloDecodeResult {
+  valid: boolean;
+  reason: string | null;
+  selectedSet: number[];
+  selectedCount: number;
+  VaR_95: number;
+  CVaR_95: number;
+  selectedNodes: Array<{ index: number; nodeId: string }>;
+  topSolutions: Array<{
+    bits: number[];
+    energy: number;
+    frequency: number;
+    selectedSet: number[];
+    selectedCount: number;
+    VaR_95: number;
+    CVaR_95: number;
+    valid: boolean;
+    reason: string | null;
+  }>;
+}
+
+export function decode_montecarlo_counts(
+  counts: Record<string, number>,
+  input: BusinessInput,
+  topK = 5,
+): MonteCarloDecodeResult {
+  const problem = buildBusinessQubo(input);
+  const { N, k } = problem;
+
+  const entries = Object.entries(counts)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, topK);
+
+  const computeVaRCVaR = (selected: number[]) => {
+    if (selected.length === 0) return { VaR_95: 0, CVaR_95: 0 };
+    const losses = selected.map((i) => input.weights[i] ?? 0);
+    const VaR_95 = Math.min(...losses);
+    const CVaR_95 = losses.reduce((s, l) => s + l, 0) / losses.length;
+    return { VaR_95, CVaR_95 };
+  };
+
+  const topSolutions = entries.map(([bitstr, freq]) => {
+    const normalized = /^[01]+$/.test(bitstr)
+      ? bitstr.padStart(N, '0').slice(-N)
+      : BigInt(bitstr).toString(2).padStart(N, '0').slice(-N);
+    const bits = Array.from(normalized).map((ch) => (ch === '1' ? 1 : 0));
+    const v = is_valid_business(bits, input);
+    const { VaR_95, CVaR_95 } = computeVaRCVaR(v.selectedSet);
+    return {
+      bits,
+      energy: quboEnergy(bits, problem.Q),
+      frequency: freq,
+      selectedSet: v.selectedSet,
+      selectedCount: v.selectedCount,
+      VaR_95,
+      CVaR_95,
+      valid: v.valid,
+      reason: v.reason,
+    };
+  });
+
+  const selectedNodes: Array<{ index: number; nodeId: string }> = [];
+  if (entries.length > 0) {
+    const top = /^[01]+$/.test(entries[0][0])
+      ? entries[0][0].padStart(N, '0').slice(-N)
+      : BigInt(entries[0][0]).toString(2).padStart(N, '0').slice(-N);
+    for (let i = 0; i < N; i++) {
+      if (top[i] === '1') selectedNodes.push({ index: i, nodeId: `n${i + 1}` });
+    }
+  }
+
+  const top = topSolutions[0];
+  if (!top) {
+    return {
+      valid: false,
+      reason: 'NO_SOLUTIONS',
+      selectedSet: [],
+      selectedCount: 0,
+      VaR_95: 0,
+      CVaR_95: 0,
+      selectedNodes,
+      topSolutions,
+    };
+  }
+
+  return {
+    valid: top.valid,
+    reason: top.reason,
+    selectedSet: top.selectedSet,
+    selectedCount: top.selectedCount,
+    VaR_95: top.VaR_95,
+    CVaR_95: top.CVaR_95,
+    selectedNodes,
+    topSolutions,
+  };
+}
+
+export function businessCardinalityForScenario(scenarioId: string, N: number): number {
+  // D1 Monte Carlo: k = ceil(N * 0.05) per VaR/CVaR 95%
+  if (scenarioId === 'fin-var-cvar') {
+    return Math.max(1, Math.ceil(N * 0.05));
+  }
+  // Default A8 G1: k = ceil(N/2)
+  return Math.max(1, Math.ceil(N / 2));
 }

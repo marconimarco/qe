@@ -57,6 +57,7 @@ import {
   generateSolBundleQuboMis,
   generateSolBundleQuboPacking,
   generateSolBundleQuboPortfolio,
+  generateSolBundleQuboQaoa,
   generateSolBundleQuboRouting,
   generateSolBundleQuboScheduling,
   generateSolBundleQuboVqe,
@@ -640,6 +641,25 @@ export default function SendToDamaInterface({ onBack }: Props) {
       selectedScenario.route === 'NOX' &&
       schemaValidation.data.schema === 'NOX-QISKIT'
     ) {
+      // === C1 QAOA NOX — BLOCCO 11 ===
+      if (
+        [
+          'fin-pricing-esotici',
+          'fin-stress-mc',
+          'sec-qkd',
+          'sec-ddos-q',
+          'sec-qaoa',
+          'san-grover',
+        ].includes(selectedScenario.id)
+      ) {
+        return generateSolBundleQuboQaoa(
+          selectedScenario,
+          noxParams,
+          schemaValidation.data,
+          effectiveExecutionMode
+        );
+      }
+      // === fine C1 ===
       return generateNoxBundle(
         selectedScenario,
         noxParams,
