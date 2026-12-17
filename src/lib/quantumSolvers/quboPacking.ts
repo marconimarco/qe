@@ -382,6 +382,40 @@ export function quboToIsing(Q: number[][]): { J: number[][]; h: number[]; consta
   return { J, h, constant };
 }
 
+
+
+
+
+export function defaultPackingInstance(scenarioId: string): PackingInput {
+  if (scenarioId === 'man-cutting') {
+    return {
+      items: [
+        { id: 'p1', weight: 45 }, { id: 'p2', weight: 35 }, { id: 'p3', weight: 30 },
+        { id: 'p4', weight: 55 }, { id: 'p5', weight: 25 }, { id: 'p6', weight: 40 },
+      ],
+      bins: [
+        { id: 'b1', capacity: 100 }, { id: 'b2', capacity: 100 }, { id: 'b3', capacity: 100 },
+      ],
+    };
+  }
+  return {
+    items: [
+      { id: 'i1', weight: 4 }, { id: 'i2', weight: 5 }, { id: 'i3', weight: 6 },
+      { id: 'i4', weight: 3 }, { id: 'i5', weight: 2 }, { id: 'i6', weight: 7 },
+    ],
+    bins: [
+      { id: 'c1', capacity: 10 }, { id: 'c2', capacity: 10 }, { id: 'c3', capacity: 10 },
+    ],
+  };
+}
+
+
+
+
+
+
+
+
 // ---------- DEFAULT INSTANCES (per scenario, se params mancanti) ----------
 
 export function packingInputFromGraph(

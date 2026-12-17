@@ -2013,3 +2013,5 @@ export { generateSolBundleQuboMis } from './quantumSolvers/quboMis';
 export { generateSolBundleQuboPacking } from './quantumSolvers/quboPacking';
 // A4 QUBO Scheduling — BLOCCO 6
 export { generateSolBundleQuboScheduling } from './quantumSolvers/quboScheduling';
+// A5 QUBO Graph Coloring — BLOCCO 7
+export { generateSolBundleQuboColoring } from './quantumSolvers/quboColoring';

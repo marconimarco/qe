@@ -51,6 +51,7 @@ import {
   diagnoseCinecaError,
   generateNoxBundle,
   generateSolBundle,
+  generateSolBundleQuboColoring,  
   generateSolBundleQuboMis,
   generateSolBundleQuboPacking,
   generateSolBundleQuboPortfolio,
@@ -628,7 +629,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
     return true;
   }, [selectedScenario, hasInvalidNumericParams, isClassicalSelected, schemaValidation.ok]);
   // Generazione codice tramite generatori esistenti (SOL/NOX) o template classico Leonardo
-  const generatedQuantumBundle: GeneratedCodeBundle | null = useMemo(() => {
+    const generatedQuantumBundle: GeneratedCodeBundle | null = useMemo(() => {
     if (!selectedScenario || isClassicalSelected || !schemaValidation.ok) {
       return null;
     }
@@ -714,6 +715,21 @@ export default function SendToDamaInterface({ onBack }: Props) {
         );
       }
       // === fine A4 ===
+      // === A5 QUBO Graph Coloring — BLOCCO 7 ===
+      if (
+        schemaValidation.data.schema === 'SOL-GRAFO' &&
+        ['sec-frequenze', 'sec-slicing', 'sec-colorazione-grafi'].includes(
+          selectedScenario.id
+        )
+      ) {
+        return generateSolBundleQuboColoring(
+          selectedScenario,
+          solParams,
+          schemaValidation.data,
+          effectiveExecutionMode
+        );
+      }
+      // === fine A5 ===
       return generateSolBundle(
         selectedScenario,
         solParams,
