@@ -2019,3 +2019,5 @@ export { generateSolBundleQuboColoring } from './quantumSolvers/quboColoring';
 export { generateSolBundleQuboEnergy } from './quantumSolvers/quboEnergy';
 // A8 QUBO Generic Business — BLOCCO 9
 export { generateSolBundleQuboBusiness } from './quantumSolvers/quboBusiness';
+
+export { generateSolBundleQuboVqe } from './quantumSolvers/quboVqe';

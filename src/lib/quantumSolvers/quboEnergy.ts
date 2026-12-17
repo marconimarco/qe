@@ -557,7 +557,13 @@ export function energyInputFromGraph(
 }
 
 export function energyScenarioLabel(scenarioId: string): string {
-  const g2 = ['log-scorte', 'san-triage', 'san-scaffold'];
+  const g2 = [
+    'log-scorte',
+    'san-triage',
+    'san-scaffold',
+    'san-folding',
+    'san-biomarcatori',
+  ];
   return g2.includes(scenarioId)
     ? 'A8 QUBO Coverage'
     : 'A7 QUBO Energy';

@@ -59,6 +59,7 @@ import {
   generateSolBundleQuboPortfolio,
   generateSolBundleQuboRouting,
   generateSolBundleQuboScheduling,
+  generateSolBundleQuboVqe,
   validateNoxQiskitInput,
   validateSolGraphInput,
   validateSolMoleculeInput,
@@ -763,7 +764,13 @@ export default function SendToDamaInterface({ onBack }: Props) {
       // === A8 QUBO Generic Business (G2 coverage) — BLOCCO 9 (riusa A7) ===
       if (
         schemaValidation.data.schema === 'SOL-GRAFO' &&
-        ['log-scorte', 'san-triage', 'san-scaffold'].includes(selectedScenario.id)
+        [
+          'log-scorte',
+          'san-triage',
+          'san-scaffold',
+          'san-folding',
+          'san-biomarcatori',
+        ].includes(selectedScenario.id)
       ) {
         return generateSolBundleQuboEnergy(
           selectedScenario,
@@ -773,6 +780,28 @@ export default function SendToDamaInterface({ onBack }: Props) {
         );
       }
       // === fine A8 G2 ===
+      // === B1 VQE Molecolare — BLOCCO 10 ===
+      if (
+        schemaValidation.data.schema === 'SOL-MOLECOLA' &&
+        [
+          'chem-vqe',
+          'chem-azoto',
+          'chem-docking',
+          'chem-superconduttori',
+          'chem-folding',
+          'chem-mof',
+          'chem-idrogeno',
+          'chem-magneti',
+        ].includes(selectedScenario.id)
+      ) {
+        return generateSolBundleQuboVqe(
+          selectedScenario,
+          solParams,
+          schemaValidation.data,
+          effectiveExecutionMode
+        );
+      }
+      // === fine B1 ===
       return generateSolBundle(
         selectedScenario,
         solParams,
