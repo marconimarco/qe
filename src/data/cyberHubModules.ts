@@ -1,0 +1,566 @@
+export type CyberTabId =
+  | 'panoramica'
+  | 'quantum_crypto'
+  | 'grc_legal'
+  | 'soc_antifrode'
+  | 'identity_pay'
+  | 'managed_academy';
+
+export type CyberUrgency = 'Urgente Adesso' | 'Prossimi 2–4 Anni' | 'Medio-Lungo Termine';
+
+export type CyberModuleStatus = 'ATTIVO' | 'SU RICHIESTA' | 'ROADMAP';
+
+export type CyberRegulation =
+  | 'DORA & TIBER'
+  | 'AI Act'
+  | 'PSD3 / FIDA'
+  | 'EUDI Wallet'
+  | 'NIS2 / ISO 27001';
+
+export type CyberInternalTarget =
+  | 'pqc_cbom'
+  | 'pqc_locker'
+  | 'pqc_keygen'
+  | 'pqc_chat'
+  | 'send_to_ibm'
+  | 'send_to_dama'
+  | 'agent_ai';
+
+export interface CyberHubModule {
+  id: number;
+  code: string;
+  title: string;
+  tab: Exclude<CyberTabId, 'panoramica'>;
+  urgency: CyberUrgency;
+  status: CyberModuleStatus;
+  regulations: CyberRegulation[];
+  node: string;
+  description: string;
+  acronyms?: string[];
+  routeKind: 'existing' | 'subpage';
+  targetSectorId?: CyberInternalTarget;
+  technicalScope: string;
+  deliverables: string[];
+}
+
+export const CYBER_HUB_TABS: Array<{ id: CyberTabId; label: string; count?: number }> = [
+  { id: 'panoramica', label: 'Panoramica' },
+  { id: 'quantum_crypto', label: 'Quantum & Crypto', count: 11 },
+  { id: 'grc_legal', label: 'GRC & Legal', count: 7 },
+  { id: 'soc_antifrode', label: 'SOC & Antifrode', count: 5 },
+  { id: 'identity_pay', label: 'Identity & Pay', count: 4 },
+  { id: 'managed_academy', label: 'Managed & Academy', count: 3 },
+];
+
+export const CYBER_REGULATION_OPTIONS: Array<'Tutte le normative' | CyberRegulation> = [
+  'Tutte le normative',
+  'DORA & TIBER',
+  'AI Act',
+  'PSD3 / FIDA',
+  'EUDI Wallet',
+  'NIS2 / ISO 27001',
+];
+
+export const CYBER_HUB_MODULES: CyberHubModule[] = [
+  // TAB: Quantum & Crypto (11 moduli)
+  {
+    id: 1,
+    code: 'QC-01',
+    title: 'SCANNER CBOM & INVENTARIO',
+    tab: 'quantum_crypto',
+    urgency: 'Urgente Adesso',
+    status: 'ATTIVO',
+    regulations: ['DORA & TIBER', 'NIS2 / ISO 27001'],
+    node: 'Crittografia PQC → Scanner CBOM',
+    description:
+      'Analizza package.json, certificati PEM e codice sorgente per mappare gli algoritmi vulnerabili e pianificare la migrazione PQC.',
+    acronyms: ['CBOM', 'CycloneDX', 'RSA', 'ECDSA', 'PQC'],
+    routeKind: 'existing',
+    targetSectorId: 'pqc_cbom',
+    technicalScope: 'Scansione offline Zero-Upload con esportazione CycloneDX 1.6 e stima esposizione Shor/Grover.',
+    deliverables: ['Inventario asset crittografici', 'Export JSON CycloneDX 1.6', 'Matrice priorità di migrazione'],
+  },
+  {
+    id: 2,
+    code: 'QC-02',
+    title: 'ANALISI RISCHIO HNDL (HARVEST NOW, DECRYPT LATER)',
+    tab: 'quantum_crypto',
+    urgency: 'Urgente Adesso',
+    status: 'ATTIVO',
+    regulations: ['DORA & TIBER', 'NIS2 / ISO 27001'],
+    node: 'Calcolatore HNDL / Crittografia PQC',
+    description:
+      'Classifica dati a lunga conservazione (contratti, mutui, dati sanitari e legali) esposti ad attacchi Harvest Now, Decrypt Later.',
+    acronyms: ['HNDL', 'CBOM', 'Shor', 'Data Lake'],
+    routeKind: 'subpage',
+    targetSectorId: 'pqc_cbom',
+    technicalScope: 'Calcolatore interattivo esposizione HNDL su durata segretezza 1–30 anni e algoritmo crittografico corrente.',
+    deliverables: ['Indice di rischio HNDL', 'Tabella priorità ricifratura', 'Accesso diretto a Crittografia PQC'],
+  },
+  {
+    id: 3,
+    code: 'QC-03',
+    title: 'MIGRAZIONE POST-QUANTISTICA (PQC)',
+    tab: 'quantum_crypto',
+    urgency: 'Prossimi 2–4 Anni',
+    status: 'ATTIVO',
+    regulations: ['NIS2 / ISO 27001'],
+    node: 'Crittografia PQC → Chat PQC',
+    description:
+      'Transizione verso standard NIST (ML-KEM-768, ML-DSA) per TLS, VPN, firme digitali e comunicazioni protette a doppio lucchetto.',
+    acronyms: ['PQC', 'ML-KEM-768', 'ML-DSA', 'FIPS 203', 'FIPS 204', 'TLS'],
+    routeKind: 'existing',
+    targetSectorId: 'pqc_chat',
+    technicalScope: 'Protocollo ibrido X25519 + ML-KEM-768 con firma ML-DSA-65 e cifratura simmetrica AES-256-GCM.',
+    deliverables: ['Canali E2EE ibridi attivi', 'Modello migrazione TLS/VPN', 'Validazione interoperabilità NIST'],
+  },
+  {
+    id: 4,
+    code: 'QC-04',
+    title: 'NUOVA PKI & CHIAVI PQC',
+    tab: 'quantum_crypto',
+    urgency: 'Prossimi 2–4 Anni',
+    status: 'ATTIVO',
+    regulations: ['NIS2 / ISO 27001'],
+    node: 'Crittografia PQC → Chiavi PQC',
+    description:
+      'Generazione di coppie di chiavi asimmetriche su reticoli quantistico-resistenti (ML-KEM-768), gestione certificati brevi e HSM.',
+    acronyms: ['PKI', 'PEM', 'ML-KEM-768', 'HSM', 'SPKI'],
+    routeKind: 'existing',
+    targetSectorId: 'pqc_keygen',
+    technicalScope: 'Generazione coppie ibride o pure su reticoli MLWE con esportazione bundle PKI `.pem` e zeroizzazione RAM.',
+    deliverables: ['Coppie chiavi ML-KEM-768', 'Bundle PKI X.509 `.pem`', 'Backup cifrato PBKDF2-SHA512'],
+  },
+  {
+    id: 5,
+    code: 'QC-05',
+    title: 'DSPM & RICIFRATURA DATA LAKE',
+    tab: 'quantum_crypto',
+    urgency: 'Prossimi 2–4 Anni',
+    status: 'ATTIVO',
+    regulations: ['DORA & TIBER', 'NIS2 / ISO 27001'],
+    node: 'Crittografia PQC → Cassaforte PQC',
+    description:
+      'Discovery dei dati critici e cifratura locale Zero-Knowledge (ML-KEM-768 + AES-256-GCM) per archivi storici e backup aziendali.',
+    acronyms: ['DSPM', 'Zero-Knowledge', 'AES-256-GCM', 'Confidential Computing'],
+    routeKind: 'existing',
+    targetSectorId: 'pqc_locker',
+    technicalScope: 'Confidential Computing in RAM locale con ricifratura immediata di archivi storici, data lake e backup.',
+    deliverables: ['Archivi cifrati QFV1', 'Zero persistenza lato server', 'Verifica integrità AEAD'],
+  },
+  {
+    id: 6,
+    code: 'QC-06',
+    title: 'CRYPTO-AGILITY AS A SERVICE',
+    tab: 'quantum_crypto',
+    urgency: 'Prossimi 2–4 Anni',
+    status: 'ROADMAP',
+    regulations: ['DORA & TIBER'],
+    node: 'Architettura Core',
+    description:
+      'Livello di astrazione crittografica per aggiornare algoritmi e protocolli senza riscrivere il codice delle applicazioni bancarie.',
+    acronyms: ['Crypto-Agility', 'KMS', 'SDK', 'JSON', 'YAML'],
+    routeKind: 'subpage',
+    technicalScope: 'Console di astrazione crittografica con generazione in tempo reale di policy JSON/YAML per profili bancari.',
+    deliverables: ['Policy JSON/YAML esportabile', 'Profilo Bancario / Alta Sicurezza / Ibrido', 'Matrice adapter KMS'],
+  },
+  {
+    id: 7,
+    code: 'QC-07',
+    title: 'SISTEMI LEGACY & PAGAMENTI',
+    tab: 'quantum_crypto',
+    urgency: 'Prossimi 2–4 Anni',
+    status: 'SU RICHIESTA',
+    regulations: ['DORA & TIBER', 'PSD3 / FIDA'],
+    node: 'Consulenza Specialistica',
+    description:
+      'Assessment e adeguamento crittografico per mainframe, reti interbancarie, sportelli ATM e terminali POS.',
+    acronyms: ['ATM', 'POS', 'Mainframe', 'z/OS', 'SWIFT', 'SEPA', 'HSM'],
+    routeKind: 'subpage',
+    technicalScope: 'Assessment interattivo compatibilità HSM e piano di aggiornamento hardware/firmware per mainframe e reti pagamenti.',
+    deliverables: ['Checklist compatibilità HSM', 'Piano upgrade ATM/POS', 'Roadmap z/OS & SWIFT/SEPA'],
+  },
+  {
+    id: 8,
+    code: 'QC-08',
+    title: 'FIRMA CODICE & FIRMWARE',
+    tab: 'quantum_crypto',
+    urgency: 'Prossimi 2–4 Anni',
+    status: 'ROADMAP',
+    regulations: ['NIS2 / ISO 27001'],
+    node: 'DevSecOps',
+    description:
+      "Firme digitali post-quantistiche per garantire l'integrità degli aggiornamenti software su dispositivi, IoT e terminali di pagamento.",
+    acronyms: ['ML-DSA-65', 'SLH-DSA', 'CI/CD', 'IoT', 'Firmware'],
+    routeKind: 'subpage',
+    technicalScope: 'Simulatore di firma digitale post-quantistica ML-DSA-65 per artefatti software e firmware con verifica integrità.',
+    deliverables: ['Firma simulata ML-DSA-65', 'Timestamp crittografico', 'Verifica integrità pacchetto'],
+  },
+  {
+    id: 9,
+    code: 'QC-09',
+    title: 'QKD & RETI QUANTISTICHE',
+    tab: 'quantum_crypto',
+    urgency: 'Medio-Lungo Termine',
+    status: 'SU RICHIESTA',
+    regulations: ['NIS2 / ISO 27001'],
+    node: 'Infrastruttura Ottica',
+    description:
+      'Progettazione di collegamenti punto-punto a distribuzione quantistica di chiavi tra data center, sedi critiche e banche centrali.',
+    acronyms: ['QKD', 'BB84', 'ETSI GS QKD'],
+    routeKind: 'subpage',
+    technicalScope: 'Configuratore tratte ottiche QKD per distanza in km e topologia punto-punto o nodo fidato.',
+    deliverables: ['Analisi link budget in km', 'Stima key rate & attenuazione', 'Requisiti hardware QKD'],
+  },
+  {
+    id: 10,
+    code: 'QC-10',
+    title: 'GENERATORI QUANTISTICI (QRNG)',
+    tab: 'quantum_crypto',
+    urgency: 'Medio-Lungo Termine',
+    status: 'ATTIVO',
+    regulations: ['NIS2 / ISO 27001'],
+    node: 'Chiavi PQC (IBM / CINECA QPU)',
+    description:
+      'Generazione di entropia e numeri casuali certificati tramite circuiti quantistici reali (IBM QPU / CINECA NOx & Soul) per chiavi critiche.',
+    acronyms: ['QRNG', 'IBM', 'CINECA', 'NOx', 'Soul', 'QPU'],
+    routeKind: 'existing',
+    targetSectorId: 'pqc_keygen',
+    technicalScope: 'Estrazione da conteggi QPU Hadamard con debiasing Von Neumann e condizionamento HKDF-SHA512.',
+    deliverables: ['Circuiti QRNG OpenQASM/Qiskit', 'Seed estratti da QPU reali', 'Report min-entropy SP 800-90B'],
+  },
+  {
+    id: 11,
+    code: 'QC-11',
+    title: 'DUE DILIGENCE CRITTOGRAFICA (M&A)',
+    tab: 'quantum_crypto',
+    urgency: 'Medio-Lungo Termine',
+    status: 'ATTIVO',
+    regulations: ['DORA & TIBER'],
+    node: 'Crittografia PQC → Scanner CBOM',
+    description:
+      'Audit tecnico pre-acquisizione per stimare il debito crittografico e i costi di adeguamento PQC degli asset target.',
+    acronyms: ['M&A', 'CBOM', 'Due Diligence', 'HNDL'],
+    routeKind: 'existing',
+    targetSectorId: 'pqc_cbom',
+    technicalScope: 'Preset dedicato M&A sullo Scanner CBOM per valutare dipendenze legacy, certificati e debito tecnico.',
+    deliverables: ['Report esposizione target M&A', 'Stima costi remediation PQC', 'Export CycloneDX per VDR'],
+  },
+
+  // TAB: GRC & Legal (7 moduli)
+  {
+    id: 12,
+    code: 'GRC-01',
+    title: 'CONFORMITÀ DORA, NIS2 & TLPT',
+    tab: 'grc_legal',
+    urgency: 'Urgente Adesso',
+    status: 'ATTIVO',
+    regulations: ['DORA & TIBER', 'NIS2 / ISO 27001'],
+    node: 'Compliance DORA / TIBER-EU',
+    description:
+      'Crittografia ibrida conforme NIS2, raccolta evidenze per audit ISO 27001, registro ICT e supporto ai test avanzati TLPT / TIBER.',
+    acronyms: ['DORA', 'NIS2', 'TLPT', 'TIBER', 'ISO 27001'],
+    routeKind: 'subpage',
+    technicalScope: 'Workspace interattivo con checklist DORA/NIS2, registro fornitori ICT critici, tabella TLPT ed export evidenze.',
+    deliverables: ['Percentuale avanzamento DORA/NIS2', 'Registro fornitori ICT critici', 'Pacchetto evidenze audit'],
+  },
+  {
+    id: 13,
+    code: 'GRC-02',
+    title: 'ADEGUAMENTO FORNITORI (TPRM)',
+    tab: 'grc_legal',
+    urgency: 'Prossimi 2–4 Anni',
+    status: 'ATTIVO',
+    regulations: ['DORA & TIBER', 'NIS2 / ISO 27001'],
+    node: 'Crittografia PQC → Scanner CBOM',
+    description:
+      'Verifica tecnica della prontezza quantistica dei vendor software tramite scansione dei pacchetti e certificazione delle dipendenze.',
+    acronyms: ['TPRM', 'SBOM', 'CBOM', 'Vendor'],
+    routeKind: 'existing',
+    targetSectorId: 'pqc_cbom',
+    technicalScope: 'Analisi automatica di manifesti e certificati consegnati da fornitori ICT terze parti critiche.',
+    deliverables: ['Scheda compliance vendor', 'Verifica librerie RSA/ECC', 'Clausole PQC contrattuali'],
+  },
+  {
+    id: 14,
+    code: 'GRC-03',
+    title: 'GOVERNANCE AI (AI ACT)',
+    tab: 'grc_legal',
+    urgency: 'Prossimi 2–4 Anni',
+    status: 'SU RICHIESTA',
+    regulations: ['AI Act'],
+    node: 'AI Governance',
+    description:
+      'Censimento dei modelli di intelligenza artificiale in banca, validazione algoritmica, spiegabilità e monitoraggio continuo dei rischi.',
+    acronyms: ['AI Act', 'Risk Tier', 'Explainability'],
+    routeKind: 'subpage',
+    technicalScope: 'Registro interattivo modelli AI della banca con censimento, classe di rischio AI Act e checklist spiegabilità.',
+    deliverables: ['Registro modelli AI censiti', 'Classificazione Alto/Limitato Rischio', 'Checklist spiegabilità'],
+  },
+  {
+    id: 15,
+    code: 'GRC-04',
+    title: 'REPORTING REGOLAMENTARE',
+    tab: 'grc_legal',
+    urgency: 'Prossimi 2–4 Anni',
+    status: 'ROADMAP',
+    regulations: ['DORA & TIBER', 'AI Act'],
+    node: 'Compliance Engine',
+    description:
+      'Generazione automatizzata e continua di report tecnici ed evidenze di conformità per autorità di vigilanza e comitati rischi.',
+    acronyms: ['Banca d’Italia', 'BCE', 'CDA', 'DORA'],
+    routeKind: 'subpage',
+    technicalScope: 'Generatore report di sintesi per Banca d’Italia, BCE e CDA con anteprima formattata scaricabile.',
+    deliverables: ['Report sintesi Banca d’Italia/BCE', 'Indicatori prontezza PQC/DORA/AI', 'Export formattato scaricabile'],
+  },
+  {
+    id: 16,
+    code: 'GRC-05',
+    title: 'CYBER INSURANCE SPECIALIZZATA',
+    tab: 'grc_legal',
+    urgency: 'Medio-Lungo Termine',
+    status: 'SU RICHIESTA',
+    regulations: ['DORA & TIBER'],
+    node: 'Risk Advisory',
+    description:
+      'Valutazione quantitativa del rischio AI e Quantum per la sottoscrizione di polizze cyber ad alta copertura.',
+    acronyms: ['Cyber Insurance', 'Underwriting', 'HNDL'],
+    routeKind: 'subpage',
+    technicalScope: 'Simulatore underwriting assicurativo con calcolo score di assicurabilità e scontistica premio cyber.',
+    deliverables: ['Score assicurabilità', 'Stima sconto premio cyber', 'Matrice requisiti underwriter'],
+  },
+  {
+    id: 17,
+    code: 'GRC-06',
+    title: 'RESPONSABILITÀ LEGALE & DATI',
+    tab: 'grc_legal',
+    urgency: 'Medio-Lungo Termine',
+    status: 'SU RICHIESTA',
+    regulations: ['NIS2 / ISO 27001'],
+    node: 'Legal Tech',
+    description:
+      'Analisi legale e contrattuale sulla tutela dei dati cifrati oggi contro il rischio di decifratura futura.',
+    acronyms: ['GDPR', 'HNDL', 'Clausole PQC', 'Outsourcing'],
+    routeKind: 'subpage',
+    technicalScope: 'Generatore clausole contrattuali PQC su misura per Fornitore Software, Cloud Provider e Outsourcing Bancario.',
+    deliverables: ['Clausole obbligo migrazione PQC', 'Tutela responsabilità HNDL', 'Testo pronto per contratti'],
+  },
+  {
+    id: 18,
+    code: 'GRC-07',
+    title: 'RESILIENZA & CONTINUITÀ OPERATIVA',
+    tab: 'grc_legal',
+    urgency: 'Medio-Lungo Termine',
+    status: 'ATTIVO',
+    regulations: ['DORA & TIBER'],
+    node: 'Crittografia PQC → Cassaforte PQC',
+    description:
+      "Operatività garantita anche in assenza di rete grazie all'architettura Zero-Server e piani di risposta a crisi quantistiche o AI.",
+    acronyms: ['Zero-Server', 'BCP', 'DRP', 'Offline'],
+    routeKind: 'existing',
+    targetSectorId: 'pqc_locker',
+    technicalScope: 'Esecuzione locale browser/PWA in assenza di connettività per cifratura, decifratura e verifica chiavi di emergenza.',
+    deliverables: ['Playbook continuità offline', 'Cassaforte PQC Zero-Server', 'Test ripristino chiavi'],
+  },
+
+  // TAB: SOC & Antifrode (5 moduli)
+  {
+    id: 19,
+    code: 'SOC-01',
+    title: 'DIFESA DA FRODI AI & DEEPFAKE',
+    tab: 'soc_antifrode',
+    urgency: 'Urgente Adesso',
+    status: 'ROADMAP',
+    regulations: ['AI Act', 'PSD3 / FIDA'],
+    node: 'AI Security',
+    description:
+      'Rilevamento in tempo reale di clonazione vocale, deepfake video e identità sintetiche nei canali di contatto con i clienti.',
+    acronyms: ['Deepfake', 'Voice Cloning', 'Liveness', 'Anti-Fraud'],
+    routeKind: 'subpage',
+    technicalScope: 'Control room antifrode AI con soglie di rilevamento per Deepfake Vocali, Liveness Video e Identità Sintetiche.',
+    deliverables: ['Configuratore soglie AI', 'Simulatore alert bloccati', 'Telemetria canali voce/video'],
+  },
+  {
+    id: 20,
+    code: 'SOC-02',
+    title: 'MONITORAGGIO SOC CON AI',
+    tab: 'soc_antifrode',
+    urgency: 'Urgente Adesso',
+    status: 'ATTIVO',
+    regulations: ['DORA & TIBER', 'NIS2 / ISO 27001'],
+    node: 'Agent AI / CINECA DAMA',
+    description:
+      'Analisi predittiva delle anomalie sui log e rilevamento minacce complesse tramite modelli classici, AI e quantistici (CINECA / IBM).',
+    acronyms: ['SOC', 'SIEM', 'IBM', 'CINECA', 'NOx', 'Soul'],
+    routeKind: 'existing',
+    targetSectorId: 'send_to_dama',
+    technicalScope: 'Correlazione ad alta dimensionalità e pipeline di ottimizzazione su QPU IBM e supercalcolatore CINECA DAMA.',
+    deliverables: ['Modelli rilevamento anomalie', 'Job QPU / HPC CINECA', 'Triage prioritario alert SOC'],
+  },
+  {
+    id: 21,
+    code: 'SOC-03',
+    title: 'SICUREZZA API & OPEN BANKING',
+    tab: 'soc_antifrode',
+    urgency: 'Urgente Adesso',
+    status: 'ROADMAP',
+    regulations: ['PSD3 / FIDA'],
+    node: 'API Gateway',
+    description:
+      'Protezione avanzata delle interfacce API e dei flussi dati verso terze parti in conformità alle direttive PSD2/PSD3 e FIDA.',
+    acronyms: ['API', 'Open Banking', 'PSD2', 'PSD3', 'FIDA', 'mTLS', 'FAPI'],
+    routeKind: 'subpage',
+    technicalScope: 'Checklist tecnica conformità API (mTLS, OAuth 2.1 / FAPI, Token Binding, Rate Limiting, TPP monitoring).',
+    deliverables: ['Score conformità PSD3/FIDA', 'Verifica controlli FAPI/mTLS', 'Audit endpoint TPP'],
+  },
+  {
+    id: 22,
+    code: 'SOC-04',
+    title: 'SICUREZZA MOBILE AVANZATA',
+    tab: 'soc_antifrode',
+    urgency: 'Prossimi 2–4 Anni',
+    status: 'SU RICHIESTA',
+    regulations: ['DORA & TIBER', 'PSD3 / FIDA'],
+    node: 'Mobile App Shielding',
+    description:
+      'Protezione attiva delle app di Mobile Banking con anti-tampering, rilevamento root/jailbreak, blocco overlay e storage cifrato.',
+    acronyms: ['RASP', 'App Shielding', 'iOS', 'Android', 'Trojan'],
+    routeKind: 'subpage',
+    technicalScope: 'Configuratore App Shielding per Mobile Banking con matrice controlli dedicati iOS e Android.',
+    deliverables: ['Matrice shielding iOS/Android', 'Policy anti-tampering & root', 'Protezione overlay/storage'],
+  },
+  {
+    id: 23,
+    code: 'SOC-05',
+    title: 'ANTIRICICLAGGIO (AML) CON AI',
+    tab: 'soc_antifrode',
+    urgency: 'Medio-Lungo Termine',
+    status: 'ATTIVO',
+    regulations: ['PSD3 / FIDA', 'AI Act'],
+    node: 'Agent AI (IBM QPU / CINECA DAMA)',
+    description:
+      'Analisi di reti transazionali complesse e rilevamento schemi sospetti AML tramite scenari dati avanzati su IBM QPU e CINECA DAMA.',
+    acronyms: ['AML', 'QML', 'IBM', 'CINECA', 'Anti-Money Laundering'],
+    routeKind: 'existing',
+    targetSectorId: 'agent_ai',
+    technicalScope: 'Esecuzione scenari di analisi finanziaria, anomaly detection e clustering su Agent AI / IBM QPU / CINECA DAMA.',
+    deliverables: ['Analisi grafi AML', 'Scenari dati quantistici', 'Riduzione falsi positivi'],
+  },
+
+  // TAB: Identity & Pay (4 moduli)
+  {
+    id: 24,
+    code: 'ID-01',
+    title: 'IDENTITÀ FORTE & ANTI-PHISHING',
+    tab: 'identity_pay',
+    urgency: 'Urgente Adesso',
+    status: 'ROADMAP',
+    regulations: ['PSD3 / FIDA', 'NIS2 / ISO 27001'],
+    node: 'Passkey / FIDO2 Auth',
+    description:
+      'Dismissione progressiva di SMS/OTP vulnerabili e migrazione a Passkey / FIDO2 resistenti al phishing e alle frodi sui canali.',
+    acronyms: ['FIDO2', 'Passkey', 'SMS OTP', 'ROI', 'Anti-Phishing'],
+    routeKind: 'subpage',
+    technicalScope: 'Calcolatore ROI migrazione SMS/OTP -> Passkey/FIDO2 con risparmio costi telco e calo stimato frodi phishing.',
+    deliverables: ['Stima risparmio annuo OTP', 'Abbattimento rischio phishing', 'Business case migrazione FIDO2'],
+  },
+  {
+    id: 25,
+    code: 'ID-02',
+    title: 'IDENTITÀ DIGITALE (EUDI WALLET)',
+    tab: 'identity_pay',
+    urgency: 'Urgente Adesso',
+    status: 'ROADMAP',
+    regulations: ['EUDI Wallet', 'PSD3 / FIDA'],
+    node: 'EUDI Wallet Sandbox',
+    description:
+      "Integrazione dell'identità digitale europea EUDI Wallet per onboarding KYC istantaneo tramite Credenziali Verificabili (PID, IBAN).",
+    acronyms: ['EUDI Wallet', 'PID', 'IBAN', 'KYC', 'eIDAS 2.0'],
+    routeKind: 'subpage',
+    technicalScope: 'Sandbox interattiva di onboarding cliente tramite EUDI Wallet con log di verifica crittografica step-by-step.',
+    deliverables: ['Simulazione presentazione PID/IBAN', 'Log verifica firma crittografica', 'Flusso KYC end-to-end'],
+  },
+  {
+    id: 26,
+    code: 'ID-03',
+    title: 'EURO DIGITALE & NUOVI PAGAMENTI',
+    tab: 'identity_pay',
+    urgency: 'Prossimi 2–4 Anni',
+    status: 'SU RICHIESTA',
+    regulations: ['PSD3 / FIDA', 'DORA & TIBER'],
+    node: 'CBDC / Euro Digitale Core',
+    description:
+      "Architettura e preparazione operativa per l'Euro Digitale (CBDC) con privacy by design, pagamenti offline e antifrode real-time.",
+    acronyms: ['CBDC', 'Euro Digitale', 'Offline Pay', 'Privacy by Design'],
+    routeKind: 'subpage',
+    technicalScope: 'Blueprint interattivo infrastruttura Euro Digitale con moduli Privacy, Pagamenti Offline, Wallet e Antifrode.',
+    deliverables: ['Blueprint moduli CBDC', 'Requisiti pagamenti offline', 'Architettura antifrode real-time'],
+  },
+  {
+    id: 27,
+    code: 'ID-04',
+    title: 'CONFIDENTIAL COMPUTING',
+    tab: 'identity_pay',
+    urgency: 'Prossimi 2–4 Anni',
+    status: 'ATTIVO',
+    regulations: ['DORA & TIBER', 'NIS2 / ISO 27001'],
+    node: 'Crittografia PQC → Cassaforte PQC',
+    description:
+      'Elaborazione e cifratura sicura in memoria RAM locale Zero-Knowledge con zeroizzazione automatica e protezione dati sensibili.',
+    acronyms: ['Confidential Computing', 'RAM Zero-Trace', 'Zero-Knowledge', 'ML-KEM-768'],
+    routeKind: 'existing',
+    targetSectorId: 'pqc_locker',
+    technicalScope: 'Elaborazione locale cifrata in RAM browser con standard NIST ML-KEM-768 + AES-256-GCM senza persistenza.',
+    deliverables: ['Cassaforte Zero-Knowledge', 'Scrubbing memoria RAM', 'Protezione payload sensibili'],
+  },
+
+  // TAB: Managed & Academy (3 moduli)
+  {
+    id: 28,
+    code: 'MA-01',
+    title: 'MANAGED PQC SERVICE',
+    tab: 'managed_academy',
+    urgency: 'Prossimi 2–4 Anni',
+    status: 'SU RICHIESTA',
+    regulations: ['DORA & TIBER', 'NIS2 / ISO 27001'],
+    node: 'Managed Security / PKI',
+    description:
+      'Servizio gestito chiavi in mano per banche medie, BCC e fintech: inventario CBOM continuo, gestione PKI/chiavi e SLA dedicati.',
+    acronyms: ['Managed PQC', 'BCC', 'Fintech', 'PKI', 'SLA'],
+    routeKind: 'subpage',
+    technicalScope: 'Configuratore servizio gestito PQC su dimensione banca, numero applicativi e gestione PKI esternalizzata.',
+    deliverables: ['Profilo SLA chiavi in mano', 'Dimensionamento PKI esternalizzata', 'Piano onboarding BCC/Fintech'],
+  },
+  {
+    id: 29,
+    code: 'MA-02',
+    title: 'RED TEAM QUANTISTICO & AI',
+    tab: 'managed_academy',
+    urgency: 'Medio-Lungo Termine',
+    status: 'SU RICHIESTA',
+    regulations: ['DORA & TIBER', 'AI Act'],
+    node: 'Offensive Security / CINECA / IBM',
+    description:
+      'Campagne offensive mirate su modelli AI bancari, simulazioni deepfake, scenari di esfiltrazione HNDL e test di vulnerabilità NISQ.',
+    acronyms: ['Red Team', 'Prompt Injection', 'Deepfake', 'HNDL', 'NISQ'],
+    routeKind: 'subpage',
+    technicalScope: 'Configuratore campagne offensive con selezione scenari AI/Quantum e generazione piano d’ingaggio.',
+    deliverables: ['Piano d’ingaggio Red Team', 'Matrice scenari AI & HNDL', 'Deliverable remediation TIBER'],
+  },
+  {
+    id: 30,
+    code: 'MA-03',
+    title: 'ACADEMY & RECRUITING SPECIALISTICO',
+    tab: 'managed_academy',
+    urgency: 'Medio-Lungo Termine',
+    status: 'ATTIVO',
+    regulations: ['AI Act', 'DORA & TIBER'],
+    node: 'Academy / CINECA NOx & Soul',
+    description:
+      'Portale formazione avanzata e selezione talenti specialistici: PQC Engineer, QPU Analyst (IBM & CINECA NOx/Soul) e Auditor DORA/AI Act.',
+    acronyms: ['Academy', 'Recruiting', 'IBM QPU', 'CINECA', 'NOx', 'Soul'],
+    routeKind: 'subpage',
+    technicalScope: 'Catalogo percorsi formativi e scheda competenze interattiva per valutazione e selezione profili quantistici/cyber.',
+    deliverables: ['Catalogo corsi PQC/QPU/DORA', 'Matrice competenze profili', 'Richiesta sessioni & recruiting'],
+  },
+];

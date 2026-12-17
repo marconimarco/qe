@@ -141,6 +141,13 @@ export const ALL_APP_ICONS: AppIconPermission[] = [
     description: 'Suite di sicurezza NIST: Crypto-Locker, Key-Gen e Quantum-Safe Chat.'
   },
   {
+    id: 'cyber_hub',
+    name: 'CYBER QUANTUM HUB',
+    category: 'security',
+    icon: 'Radar',
+    description: 'Control room integrata per resilienza operativa, difesa AI e transizione post-quantistica.'
+  },
+  {
     id: 'realq',
     name: 'Specifiche e Guida RealQ',
     category: 'system',

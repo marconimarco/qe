@@ -13,6 +13,7 @@ import AccessDeniedModal from './components/AccessDeniedModal';
 import TrialDisclaimerModal from './components/TrialDisclaimerModal';
 import TestPage from './components/TestPage';
 import AppLockScreen from './components/AppLockScreen';
+import CyberQuantumHub from './components/CyberQuantumHub';
 import { SectorId, SECTORS, LanguageCode } from './types';
 import { TranslationProvider, useTranslation } from './lib/TranslationContext';
 import { Layers, ShieldCheck, User, LogOut, Users, Crown, AlertTriangle, WifiOff } from 'lucide-react';
@@ -214,6 +215,7 @@ function AppContent({
   const [isSubMenuVisible, setIsSubMenuVisible] = useState(false);
   const [isIbmInterfaceOpen, setIsIbmInterfaceOpen] = useState(false);
   const [isDamaInterfaceOpen, setIsDamaInterfaceOpen] = useState(false);
+  const [isCyberHubOpen, setIsCyberHubOpen] = useState(false);
   const [isTestPageOpen, setIsTestPageOpen] = useState(false);
   const [returnToSubMenu, setReturnToSubMenu] = useState<SectorId | null>(null);
   const [sharedQasm, setSharedQasm] = useState<string>('');
@@ -269,11 +271,15 @@ function AppContent({
       setIsDamaInterfaceOpen(false);
       handleAccessDenied('send_to_dama', t('s_send_to_dama_name'));
     }
+    if (isCyberHubOpen && !isIconAllowedForUser(currentUser, 'cyber_hub')) {
+      setIsCyberHubOpen(false);
+      handleAccessDenied('cyber_hub', t('s_cyber_hub_name'));
+    }
     if (isTestPageOpen && !isIconAllowedForUser(currentUser, 'agent_ai')) {
       setIsTestPageOpen(false);
       handleAccessDenied('agent_ai', t('s_agent_ai_name'));
     }
-  }, [currentUser, selectedSectorId, isIbmInterfaceOpen, isDamaInterfaceOpen, isTestPageOpen]);
+  }, [currentUser, selectedSectorId, isIbmInterfaceOpen, isDamaInterfaceOpen, isCyberHubOpen, isTestPageOpen]);
 
   const selectedSector = SECTORS.find(s => s.id === selectedSectorId);
 
@@ -309,6 +315,19 @@ function AppContent({
         allowedCategoriesSnapshot: currentUser.allowedAgentAiCategories
       });
       setIsDamaInterfaceOpen(true);
+    } else if (id === 'cyber_hub') {
+      logUserAccess({
+        userId: currentUser.id,
+        username: currentUser.username,
+        userRole: currentUser.role,
+        type: 'view_page',
+        actionName: 'Apertura CYBER IN QUANTUM HUB',
+        viewDetail: 'Control room integrata per resilienza operativa, difesa AI e transizione PQC',
+        targetId: 'cyber_hub',
+        allowedIconsSnapshot: currentUser.allowedIcons,
+        allowedCategoriesSnapshot: currentUser.allowedAgentAiCategories
+      });
+      setIsCyberHubOpen(true);
     } else if (id === 'realq') {
       logUserAccess({
         userId: currentUser.id,
@@ -364,7 +383,7 @@ function AppContent({
     setSelectedSectorId(null);
   };
 
-  const isHomePage = !selectedSector && !isIbmInterfaceOpen && !isDamaInterfaceOpen && !isTestPageOpen;
+  const isHomePage = !selectedSector && !isIbmInterfaceOpen && !isDamaInterfaceOpen && !isCyberHubOpen && !isTestPageOpen;
   const isViewportLockedDashboardPage =
     selectedSector?.id === 'mitigation' || selectedSector?.id === 'pqc_chat';
   const isViewportLockedPage =
@@ -421,6 +440,7 @@ function AppContent({
             setSelectedSectorId(null);
             setIsIbmInterfaceOpen(false);
             setIsDamaInterfaceOpen(false);
+            setIsCyberHubOpen(false);
             setIsTestPageOpen(false);
             setReturnToSubMenu('pqc_group');
             return;
@@ -636,6 +656,35 @@ function AppContent({
                 allowedCategoriesSnapshot: currentUser.allowedAgentAiCategories
               });
               setIsDamaInterfaceOpen(false);
+            }}
+          />
+        ) : isCyberHubOpen ? (
+          <CyberQuantumHub
+            onBack={() => {
+              logUserAccess({
+                userId: currentUser.id,
+                username: currentUser.username,
+                userRole: currentUser.role,
+                type: 'view_page',
+                actionName: 'Chiusura CYBER IN QUANTUM HUB',
+                viewDetail: 'Ritorno alla Schermata Principale da CYBER IN QUANTUM HUB',
+                targetId: 'home',
+                allowedIconsSnapshot: currentUser.allowedIcons,
+                allowedCategoriesSnapshot: currentUser.allowedAgentAiCategories
+              });
+              setIsCyberHubOpen(false);
+            }}
+            onNavigateToTool={(target) => {
+              setIsCyberHubOpen(false);
+              if (target === 'agent_ai') {
+                if (!isIconAllowedForUser(currentUser, 'agent_ai')) {
+                  handleAccessDenied('agent_ai', t('s_agent_ai_name'));
+                  return;
+                }
+                setIsTestPageOpen(true);
+                return;
+              }
+              handleSelectSector(target as SectorId);
             }}
           />
         ) : selectedSector ? (

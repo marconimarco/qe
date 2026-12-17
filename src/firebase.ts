@@ -4,26 +4,11 @@ import {
   doc,
   getDocFromServer,
   getFirestore,
-  initializeFirestore,
-  type Firestore,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
-
-function createFirestoreInstance(): Firestore {
-  try {
-    return initializeFirestore(
-      app,
-      { experimentalForceLongPolling: true },
-      firebaseConfig.firestoreDatabaseId
-    );
-  } catch {
-    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
-  }
-}
-
-export const db = createFirestoreInstance();
+export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
@@ -87,21 +72,18 @@ export async function testConnection(): Promise<void> {
     return;
   }
 
-  for (let attempt = 0; attempt < 2; attempt++) {
+  if (typeof (auth as any).authStateReady === 'function') {
     try {
-      await getDocFromServer(doc(db, 'test', 'connection'));
-      return;
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      const isOfflineError =
-        msg.includes('the client is offline') || msg.includes('unavailable');
-      if (!isOfflineError) {
-        return;
-      }
-      if (attempt === 0) {
-        await new Promise((resolve) => setTimeout(resolve, 1500));
-        continue;
-      }
+      await (auth as any).authStateReady();
+    } catch {
+      // ignore auth state readiness failure
+    }
+  }
+
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
       console.error('Please check your Firebase configuration.');
     }
   }

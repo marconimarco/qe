@@ -43,6 +43,7 @@ const ALL_ICONS_FALLBACK = [
   'send_to_dama',
   'mitigation',
   'pqc_group',
+  'cyber_hub',
   'realq',
   'api_key',
 ];
