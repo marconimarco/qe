@@ -2017,3 +2017,5 @@ export { generateSolBundleQuboScheduling } from './quantumSolvers/quboScheduling
 export { generateSolBundleQuboColoring } from './quantumSolvers/quboColoring';
 // A7 QUBO Energy — BLOCCO 8
 export { generateSolBundleQuboEnergy } from './quantumSolvers/quboEnergy';
+// A8 QUBO Generic Business — BLOCCO 9
+export { generateSolBundleQuboBusiness } from './quantumSolvers/quboBusiness';

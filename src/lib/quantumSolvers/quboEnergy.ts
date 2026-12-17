@@ -325,7 +325,7 @@ function pyMatrix(Q: number[][]): string {
 function buildQpuScript(problem: EnergyProblem, scenarioId: string): string {
   const { N, Q, weights, edges, P1, P2, P3 } = problem;
   return `#!/usr/bin/env python3
-# QPU script — A7 QUBO Energy — scenario: ${scenarioId}
+# QPU script — ${energyScenarioLabel(scenarioId)} — scenario: ${scenarioId}
 # Generato da quboEnergy.ts (BLOCCO 8)
 import os, json
 import numpy as np
@@ -394,7 +394,7 @@ if os.path.exists(RESULTS_FILE):
 function buildEmulatorScript(problem: EnergyProblem, scenarioId: string): string {
   const { N, Q, weights, edges } = problem;
   return `#!/usr/bin/env python3
-# Emulator script — A7 QUBO Energy — scenario: ${scenarioId}
+# Emulator script — ${energyScenarioLabel(scenarioId)} — scenario: ${scenarioId}
 # Generato da quboEnergy.ts (BLOCCO 8)
 import json
 import numpy as np
@@ -511,9 +511,10 @@ export function generateSolBundleQuboEnergy(
   const slurmScript = buildSlurmScript(scenarioId, mode);
 
   const machine = 'SOL';
+  const label = energyScenarioLabel(scenarioId);
   const machineBanner = isQpu
-    ? `CODICE PER QPU SOL — A7 QUBO Energy (${scenarioId})`
-    : `CODICE PER EMULATORE HPC — A7 QUBO Energy (${scenarioId})`;
+    ? `CODICE PER QPU SOL — ${label} (${scenarioId})`
+    : `CODICE PER EMULATORE HPC — ${label} (${scenarioId})`;
 
   const pythonFilename = `sol_sequence_${scenarioId.replace(/[^a-z0-9]/gi, '_')}.py`;
   const slurmFilename = `job_sol_${scenarioId.replace(/[^a-z0-9]/gi, '_')}.sh`;
@@ -553,4 +554,11 @@ export function energyInputFromGraph(
     return { numNodes: N, edges, weights };
   }
   return defaultEnergyInstance(scenarioId);
+}
+
+export function energyScenarioLabel(scenarioId: string): string {
+  const g2 = ['log-scorte', 'san-triage', 'san-scaffold'];
+  return g2.includes(scenarioId)
+    ? 'A8 QUBO Coverage'
+    : 'A7 QUBO Energy';
 }

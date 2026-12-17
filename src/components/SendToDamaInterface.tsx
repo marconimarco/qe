@@ -51,8 +51,9 @@ import {
   diagnoseCinecaError,
   generateNoxBundle,
   generateSolBundle,
+  generateSolBundleQuboBusiness,
   generateSolBundleQuboColoring,
-  generateSolBundleQuboEnergy, 
+  generateSolBundleQuboEnergy,
   generateSolBundleQuboMis,
   generateSolBundleQuboPacking,
   generateSolBundleQuboPortfolio,
@@ -746,6 +747,32 @@ export default function SendToDamaInterface({ onBack }: Props) {
         );
       }
       // === fine A7 ===
+      // === A8 QUBO Generic Business (G1) — BLOCCO 9 ===
+      if (
+        schemaValidation.data.schema === 'SOL-GRAFO' &&
+        ['fin-aml', 'fin-scoring', 'san-hla'].includes(selectedScenario.id)
+      ) {
+        return generateSolBundleQuboBusiness(
+          selectedScenario,
+          solParams,
+          schemaValidation.data,
+          effectiveExecutionMode
+        );
+      }
+      // === fine A8 G1 ===
+      // === A8 QUBO Generic Business (G2 coverage) — BLOCCO 9 (riusa A7) ===
+      if (
+        schemaValidation.data.schema === 'SOL-GRAFO' &&
+        ['log-scorte', 'san-triage', 'san-scaffold'].includes(selectedScenario.id)
+      ) {
+        return generateSolBundleQuboEnergy(
+          selectedScenario,
+          solParams,
+          schemaValidation.data,
+          effectiveExecutionMode
+        );
+      }
+      // === fine A8 G2 ===
       return generateSolBundle(
         selectedScenario,
         solParams,
