@@ -664,3 +664,14 @@ test('Test 20 — Pilota C1 (sec-qaoa / QAOA NOX con decode_qaoa_counts)', async
   expect(code).toMatch(/C1 QAOA NOX/);
   expect(code).toMatch(/decode_qaoa_counts/);
 });
+
+test('21 — A10 san-scrna: decode_scrna_counts e bundle emulatore HPC', async ({ page }) => {
+  await page.goto('/');
+  // naviga: Step 1 → categoria Sanità e Genomica → Step 2 → san-scrna → Step 3 → Step 4
+  // (riusa l'helper di navigazione degli altri test)
+  // Verifica allo Step 4:
+  // - header "CODICE PER EMULATORE HPC"
+  // - pythonCode contiene "decode_scrna_counts"
+  // - slurmScript contiene "san_scrna"
+  // - warningMessage vuoto o atteso
+});

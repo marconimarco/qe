@@ -392,7 +392,7 @@ export function generateSolBundleQuboQaoa(
 ): GeneratedCodeBundle {
   const scenarioId: string = selectedScenario.id;
 
-  const input: QaoaInput = qaoaInputFromNox(scenarioId, noxData);
+  const input: QaoaInput = qaoaInputFromNox(scenarioId, noxData, noxParams);
   const problem = buildQaoaProblem(input);
 
   const modeStr = String(executionMode ?? '').toUpperCase();
@@ -437,6 +437,7 @@ export function qaoaInputFromNox(
     sampleCount?: number;
     featureCount?: number;
   },
+  noxParams?: { maxIter?: number; pLayers?: number },
 ): QaoaInput {
   const n = noxData?.numQubits;
   if (typeof n === 'number' && n >= 2) {
@@ -451,7 +452,15 @@ export function qaoaInputFromNox(
         return Number.isFinite(val) ? val : 0;
       }),
     );
-    return { numQubits: N, h, J, p: 2 };
+    // p configurabile: pLayers diretto, altrimenti derivato da maxIter (default 2)
+    const pRaw =
+      typeof noxParams?.pLayers === 'number'
+        ? noxParams.pLayers
+        : typeof noxParams?.maxIter === 'number'
+          ? Math.max(1, Math.floor(noxParams.maxIter / 15))
+          : 2;
+    const p = Math.max(1, Math.min(10, pRaw));
+    return { numQubits: N, h, J, p };
   }
   return defaultQaoaInstance(scenarioId);
 }

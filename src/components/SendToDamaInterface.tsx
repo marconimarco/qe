@@ -61,6 +61,7 @@ import {
   generateSolBundleQuboRouting,
   generateSolBundleQuboScheduling,
   generateSolBundleQuboVqe,
+  generateSolBundleNoxVqe,
   validateNoxQiskitInput,
   validateSolGraphInput,
   validateSolMoleculeInput,
@@ -641,6 +642,18 @@ export default function SendToDamaInterface({ onBack }: Props) {
       selectedScenario.route === 'NOX' &&
       schemaValidation.data.schema === 'NOX-QISKIT'
     ) {
+
+
+      // === BLOCCO 14 — VQE NOX reale ===
+      if (selectedScenario.id === 'chem-vqe-iqm') {
+        return generateSolBundleNoxVqe(
+          selectedScenario,
+          noxParams,
+          schemaValidation.data,
+          effectiveExecutionMode
+        );
+      }
+      // === fine BLOCCO 14 ===
       // === C1 QAOA NOX — BLOCCO 11 ===
       if (
         [
@@ -800,6 +813,21 @@ export default function SendToDamaInterface({ onBack }: Props) {
         );
       }
       // === fine A8 G2 ===
+
+            // === A10 QUBO Clustering — BLOCCO 15 ===
+      if (
+        schemaValidation.data.schema === 'SOL-GRAFO' &&
+        ['san-scrna'].includes(selectedScenario.id)
+      ) {
+        return generateSolBundleQuboClustering(
+          selectedScenario,
+          solParams,
+          schemaValidation.data,
+          effectiveExecutionMode
+        );
+      }
+      // === fine A10 ===
+
       // === B1 VQE Molecolare — BLOCCO 10 ===
       if (
         schemaValidation.data.schema === 'SOL-MOLECOLA' &&

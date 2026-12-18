@@ -126,6 +126,7 @@ export interface NoxWizardParams {
   optimizationLevel: 0 | 1 | 2 | 3;
   backendName: string;
   maxIter: number;
+  pLayers?: number;
 }
 
 export interface GeneratedCodeBundle {
@@ -2023,3 +2024,7 @@ export { generateSolBundleQuboBusiness } from './quantumSolvers/quboBusiness';
 export { generateSolBundleQuboVqe } from './quantumSolvers/quboVqe';
 // C1 QAOA NOX — BLOCCO 11
 export { generateSolBundleQuboQaoa } from './quantumSolvers/quboQaoa';
+
+export { generateSolBundleNoxVqe } from './quantumSolvers/noxVqe';
+// A10 QUBO Clustering — BLOCCO 15
+export { generateSolBundleQuboClustering } from './quantumSolvers/quboClustering';
