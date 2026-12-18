@@ -66,8 +66,19 @@ test.describe('CYBER QUANTUM HUB — Check completo 30 moduli e controlli hub', 
     await expect(page.locator('[data-testid^="cyber-module-card-"]')).toHaveCount(5);
     await page.locator('#cyber-hub-tab-identity_pay').click();
     await expect(page.locator('[data-testid^="cyber-module-card-"]')).toHaveCount(4);
+    await expect(page.getByRole('button', { name: /Tutti \(4\)/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Urgente Adesso \(2\)/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Prossimi 2–4 Anni \(2\)/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Medio-Lungo Termine \(0\)/i })).toBeVisible();
     await page.locator('#cyber-hub-tab-managed_academy').click();
     await expect(page.locator('[data-testid^="cyber-module-card-"]')).toHaveCount(3);
+    await page.locator('#cyber-hub-tab-panoramica').click();
+
+    // Switching from an incompatible filter (e.g. Medio-Lungo Termine) to Identity & Pay auto-clears conflicting filters
+    await page.getByRole('button', { name: /Medio-Lungo Termine \(9\)/i }).click();
+    await expect(page.locator('[data-testid^="cyber-module-card-"]')).toHaveCount(9);
+    await page.locator('#cyber-hub-tab-identity_pay').click();
+    await expect(page.locator('[data-testid^="cyber-module-card-"]')).toHaveCount(4);
     await page.locator('#cyber-hub-tab-panoramica').click();
 
     // Urgency filter pills (8, 13, 9)

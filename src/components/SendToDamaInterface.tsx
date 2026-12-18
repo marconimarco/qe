@@ -1228,12 +1228,80 @@ export default function SendToDamaInterface({ onBack }: Props) {
 
       {/* HEADER */}
       <header ref={wizardTopRef} className="mb-6">
-        <h1 className="text-2xl sm:text-4xl font-display font-bold tracking-tight text-white mb-2.5 max-w-3xl">
-          CINECA Quantum — Cosa vuoi calcolare?
-        </h1>
-        <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-3xl">
-          Percorso guidato in 4 step: scegli la categoria e lo scenario, configura i parametri con la guida integrata (scegliendo dove disponibile tra QPU reale — calcolo quantistico su hardware — ed emulatore HPC — emulazione su CPU di Leonardo, senza QPU) e genera gli script Python e Slurm pronti per il tuo ambiente CINECA.
-        </p>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className={wizardStep === 1 || forceShowOpportunities ? 'lg:col-span-6' : 'lg:col-span-12'}>
+            <h1 className="text-2xl sm:text-4xl font-display font-bold tracking-tight text-white mb-2.5 max-w-3xl">
+              CINECA Quantum — Cosa vuoi calcolare?
+            </h1>
+            <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-3xl">
+              Percorso guidato in 4 step: scegli la categoria e lo scenario, configura i parametri con la guida integrata (scegliendo dove disponibile tra QPU reale — calcolo quantistico su hardware — ed emulatore HPC — emulazione su CPU di Leonardo, senza QPU) e genera gli script Python e Slurm pronti per il tuo ambiente CINECA. La generazione del codice avviene nel browser. I dati inseriti popolano gli script Python (Pulser per SOL, Qiskit per NOX o template classico per nodi HPC di Leonardo). Il codice è etichettato in modo esplicito e pronto per essere eseguito nel tuo ambiente CINECA.
+            </p>
+          </div>
+
+          {/* Opportunità di accesso alle risorse CINECA: a fianco del titolo (Step 1) o su richiesta dal modal accesso */}
+          {(wizardStep === 1 || forceShowOpportunities) && (
+            <div
+              id="cineca-access-opportunities"
+              ref={footerOpportunitiesRef}
+              className="lg:col-span-6 rounded-xl border border-slate-800 bg-[#0B0F17] p-4 sm:p-5 space-y-3"
+            >
+              <h3 className="text-sm sm:text-base font-display font-semibold text-white">
+                Opportunità di accesso alle risorse CINECA
+              </h3>
+
+              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs sm:text-sm">
+                <li>
+                  <a
+                    href={CINECA_HPC_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
+                  >
+                    <span>Bandi ISCRA-C per accesso accademico a NOX e SOL</span>
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href={CINECA_COMMERCIAL_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
+                  >
+                    <span>Accesso commerciale per aziende</span>
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href={ICSC_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
+                  >
+                    <span>Centro Nazionale ICSC</span>
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href={CINECA_HPC_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
+                  >
+                    <span>Documentazione Quantum Computing CINECA</span>
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                  </a>
+                </li>
+              </ul>
+
+              <p className="text-xs text-slate-300 leading-relaxed pt-1 border-t border-slate-800/80">
+                Questa pagina genera codice di partenza. Per ottenere l&apos;accesso effettivo alle QPU reali (calcolo quantistico su hardware) e alle partizioni HPC (calcolo ad alte prestazioni su CPU/GPU di Leonardo), è necessario presentare domanda tramite i bandi CINECA o contattare il supporto commerciale.
+              </p>
+            </div>
+          )}
+        </div>
       </header>
 
       {/* WIZARD A 4 STEP */}
@@ -1385,7 +1453,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs text-slate-200 leading-relaxed">
                 <div>
-                  <span className="font-mono font-semibold text-slate-100">🟦 CLASSICO</span> — Metodo numerico/classico tradizionale su CPU/GPU (nessuna QPU).
+                  <span className="font-mono font-semibold text-slate-100">🟦 CLASSICO</span> — Metodo numerico/classico tradizionale su CPU/GPU (nessuna QPU). Eseguito su CPU/GPU di Leonardo usando un algoritmo matematico tradizionale (non quantistico).
                 </div>
                 <div>
                   <span className="font-mono font-semibold text-amber-300">⚛️ QUANTISTICO (SOL)</span> — QPU reale SOL (Pasqal a 140 atomi neutri — calcolo quantistico su hardware con Pulser).
@@ -1397,7 +1465,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                   <span className="font-mono font-semibold text-emerald-300">
                     🧪 SIMULABILE HPC
                   </span>{' '}
-                  — Emulazione su CPU di Leonardo, senza QPU. Non è una terza macchina: è la modalità di test/debug dello stesso codice.
+                  — Emulazione su CPU di Leonardo, senza QPU. Non è una terza macchina: è la modalità di test/debug dello stesso codice quantistico (Pulser o Qiskit), che esegue il calcolo quantistico su Leonardo tramite un emulatore su CPU.
                 </div>
               </div>
             </div>
@@ -3003,11 +3071,8 @@ export default function SendToDamaInterface({ onBack }: Props) {
         </div>
       </section>
 
-      {/* SEZIONI CONTESTUALI: Opportunità in pagina principale (Step 1), Errori comuni & Diagnostica a fine generazione (Step 4) o da navbar */}
-      {(wizardStep === 1 ||
-        forceShowOpportunities ||
-        (wizardStep === 4 && isCodeGenerated) ||
-        isDiagnosticsOpenFromNav) && (
+      {/* SEZIONI CONTESTUALI: Errori comuni & Diagnostica a fine generazione (Step 4) o da navbar */}
+      {((wizardStep === 4 && isCodeGenerated) || isDiagnosticsOpenFromNav) && (
         <footer className="mt-auto pt-6 border-t border-slate-800/80 space-y-6">
           {/* Errori comuni e come risolverli: mostrato alla fine della preparazione del codice (Step 4 generato) */}
           {wizardStep === 4 && isCodeGenerated && (
@@ -3224,74 +3289,6 @@ export default function SendToDamaInterface({ onBack }: Props) {
               )}
             </section>
           )}
-
-          {/* Opportunità di accesso alle risorse CINECA: nella pagina principale (Step 1) o su richiesta dal modal accesso */}
-          {(wizardStep === 1 || forceShowOpportunities) && (
-            <div
-              id="cineca-access-opportunities"
-              ref={footerOpportunitiesRef}
-              className="rounded-xl border border-slate-800 bg-[#0B0F17] p-4 sm:p-5 space-y-3"
-            >
-              <h3 className="text-sm sm:text-base font-display font-semibold text-white">
-                Opportunità di accesso alle risorse CINECA
-              </h3>
-
-              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs sm:text-sm">
-                <li>
-                  <a
-                    href={CINECA_HPC_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
-                  >
-                    <span>Bandi ISCRA-C per accesso accademico a NOX e SOL</span>
-                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href={CINECA_COMMERCIAL_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
-                  >
-                    <span>Accesso commerciale per aziende</span>
-                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href={ICSC_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
-                  >
-                    <span>Centro Nazionale ICSC</span>
-                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href={CINECA_HPC_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
-                  >
-                    <span>Documentazione Quantum Computing CINECA</span>
-                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                  </a>
-                </li>
-              </ul>
-
-              <p className="text-xs text-slate-300 leading-relaxed pt-1 border-t border-slate-800/80">
-                Questa pagina genera codice di partenza. Per ottenere l&apos;accesso effettivo alle QPU reali (calcolo quantistico su hardware) e alle partizioni HPC (calcolo ad alte prestazioni su CPU/GPU di Leonardo), è necessario presentare domanda tramite i bandi CINECA o contattare il supporto commerciale.
-              </p>
-            </div>
-          )}
-
-          <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-            La generazione del codice avviene nel browser. I dati inseriti popolano gli script Python (Pulser per SOL, Qiskit per NOX o template classico per nodi HPC di Leonardo). Il codice è etichettato in modo esplicito e pronto per essere eseguito nel tuo ambiente CINECA.
-          </p>
         </footer>
       )}
 
@@ -3352,7 +3349,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                 onClick={handleScrollToOpportunities}
                 className="px-4 py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
               >
-                Vai ai link nel footer
+                Vai alle opportunità di accesso
               </button>
             </div>
           </div>

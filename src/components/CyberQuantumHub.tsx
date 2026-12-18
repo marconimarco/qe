@@ -69,42 +69,69 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
   const [activeSubPageId, setActiveSubPageId] = useState<number | null>(null);
   const [pdfConfirmToast, setPdfConfirmToast] = useState<string | null>(null);
 
+  const tabModules = useMemo(() => {
+    return activeTab === 'panoramica'
+      ? CYBER_HUB_MODULES
+      : CYBER_HUB_MODULES.filter((m) => m.tab === activeTab);
+  }, [activeTab]);
+
   const urgencyCounts = useMemo(() => {
     return {
-      all: CYBER_HUB_MODULES.length,
-      urgent: CYBER_HUB_MODULES.filter((m) => m.urgency === 'Urgente Adesso').length,
-      medium: CYBER_HUB_MODULES.filter((m) => m.urgency === 'Prossimi 2–4 Anni').length,
-      long: CYBER_HUB_MODULES.filter((m) => m.urgency === 'Medio-Lungo Termine').length,
+      all: tabModules.length,
+      urgent: tabModules.filter((m) => m.urgency === 'Urgente Adesso').length,
+      medium: tabModules.filter((m) => m.urgency === 'Prossimi 2–4 Anni').length,
+      long: tabModules.filter((m) => m.urgency === 'Medio-Lungo Termine').length,
     };
-  }, []);
+  }, [tabModules]);
+
+  const matchesNonTabFilters = (
+    mod: CyberHubModule,
+    uFilter: UrgencyFilter,
+    rFilter: 'Tutte le normative' | CyberRegulation,
+    query: string
+  ) => {
+    if (uFilter !== 'all' && mod.urgency !== uFilter) return false;
+    if (rFilter !== 'Tutte le normative' && !mod.regulations.includes(rFilter)) {
+      return false;
+    }
+    const q = query.trim().toLowerCase();
+    if (q) {
+      const haystack = [
+        mod.code,
+        mod.title,
+        mod.description,
+        mod.node,
+        mod.regulations.join(' '),
+        ...(mod.acronyms ?? []),
+      ]
+        .join(' ')
+        .toLowerCase();
+      if (!haystack.includes(q)) return false;
+    }
+    return true;
+  };
 
   const filteredModules = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return CYBER_HUB_MODULES.filter((mod) => {
-      if (activeTab !== 'panoramica' && mod.tab !== activeTab) return false;
-      if (urgencyFilter !== 'all' && mod.urgency !== urgencyFilter) return false;
-      if (
-        regulationFilter !== 'Tutte le normative' &&
-        !mod.regulations.includes(regulationFilter)
-      ) {
-        return false;
-      }
-      if (q) {
-        const haystack = [
-          mod.code,
-          mod.title,
-          mod.description,
-          mod.node,
-          mod.regulations.join(' '),
-          ...(mod.acronyms ?? []),
-        ]
-          .join(' ')
-          .toLowerCase();
-        if (!haystack.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [activeTab, urgencyFilter, regulationFilter, searchQuery]);
+    return tabModules.filter((mod) =>
+      matchesNonTabFilters(mod, urgencyFilter, regulationFilter, searchQuery)
+    );
+  }, [tabModules, urgencyFilter, regulationFilter, searchQuery]);
+
+  const handleSelectTab = (nextTab: CyberTabId) => {
+    setActiveTab(nextTab);
+    const nextTabModules =
+      nextTab === 'panoramica'
+        ? CYBER_HUB_MODULES
+        : CYBER_HUB_MODULES.filter((m) => m.tab === nextTab);
+    const hasMatchWithCurrentFilters = nextTabModules.some((mod) =>
+      matchesNonTabFilters(mod, urgencyFilter, regulationFilter, searchQuery)
+    );
+    if (!hasMatchWithCurrentFilters) {
+      setUrgencyFilter('all');
+      setRegulationFilter('Tutte le normative');
+      setSearchQuery('');
+    }
+  };
 
   const handleOpenModule = (mod: CyberHubModule) => {
     if (mod.routeKind === 'existing' && mod.targetSectorId) {
@@ -394,7 +421,7 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
                 key={tab.id}
                 id={`cyber-hub-tab-${tab.id}`}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => handleSelectTab(tab.id)}
                 className={`px-3.5 py-2.5 rounded-t-lg text-xs font-mono font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums border-b-2 ${
                   isActive
                     ? 'bg-[#0E1621] border-[#06B6D4] text-[#06B6D4]'
