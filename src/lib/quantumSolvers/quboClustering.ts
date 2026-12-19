@@ -23,7 +23,7 @@ import type { GeneratedCodeBundle } from '../cinecaQuantumGenerator';
  *   P2 = 10 · N · max_w
  *   P3 = 10 · max_w
  *
- *   k = ceil(N/2) (default)
+ *   k = ceil(N·0.2) per san-scrna (cluster tipici)
  *
  * Register Pulser: N atomi (grid 2D).
  * Decode: top-K counts → validazione → selectedSet + selectedCount + clusterScore.
@@ -512,7 +512,7 @@ export function scrnaInputFromGraph(
 }
 
 export function scrnaCardinalityForScenario(scenarioId: string, N: number): number {
-  // san-scrna: clustering ad alta dimensionalità → k = ceil(N * 0.2) (cluster tipici)
+  // san-scrna: clustering ad alta dimensionalità → k = ceil(N * 0.2)
   if (scenarioId === 'san-scrna') {
     return Math.max(1, Math.ceil(N * 0.2));
   }

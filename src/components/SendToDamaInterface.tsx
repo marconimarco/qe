@@ -52,6 +52,7 @@ import {
   generateNoxBundle,
   generateSolBundle,
   generateSolBundleQuboBusiness,
+  generateSolBundleQuboClustering,
   generateSolBundleQuboColoring,
   generateSolBundleQuboEnergy,
   generateSolBundleQuboMis,
@@ -813,6 +814,20 @@ export default function SendToDamaInterface({ onBack }: Props) {
         );
       }
       // === fine A8 G2 ===
+
+            // === D1 Monte Carlo — BLOCCO 16 ===
+      if (
+        schemaValidation.data.schema === 'SOL-GRAFO' &&
+        ['fin-var-cvar'].includes(selectedScenario.id)
+      ) {
+        return generateSolBundleQuboBusiness(
+          selectedScenario,
+          solParams,
+          schemaValidation.data,
+          effectiveExecutionMode
+        );
+      }
+      // === fine D1 ===
 
             // === A10 QUBO Clustering — BLOCCO 15 ===
       if (

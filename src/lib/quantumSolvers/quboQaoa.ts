@@ -1,6 +1,5 @@
 // src/lib/quantumSolvers/quboQaoa.ts
-import type { GeneratedCodeBundle } from '../cinecaQuantumGenerator';
-
+import type { GeneratedCodeBundle, ValidatedNoxQiskitData } from '../cinecaQuantumGenerator';
 /**
  * C1 QAOA NOX — Pilota archetipo C1
  *
@@ -387,7 +386,7 @@ python3 nox_qaoa_${tag}.py
 export function generateSolBundleQuboQaoa(
   selectedScenario: any,
   noxParams: any,
-  noxData: any,
+  noxData: ValidatedNoxQiskitData,
   executionMode?: any,
 ): GeneratedCodeBundle {
   const scenarioId: string = selectedScenario.id;

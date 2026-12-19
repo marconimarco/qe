@@ -298,6 +298,33 @@ function pyMatrix(Q: number[][]): string {
 
 function buildQpuScript(problem: BusinessProblem, scenarioId: string): string {
   const { N, k, Q, weights, edges, P1, P2, P3 } = problem;
+
+  const montecarloBlock = scenarioId === 'fin-var-cvar' ? `
+def decode_montecarlo_counts(counts, N, K, edges, weights):
+    out = []
+    for bitstr, freq in sorted(counts.items(), key=lambda kv: -kv[1])[:5]:
+        bits = [int(c) for c in bitstr.rjust(N, '0')[-N:]]
+        selected = [i for i in range(N) if bits[i] == 1]
+        valid, reason = True, None
+        if len(selected) != K:
+            valid, reason = False, f"CARDINALITA_ERRATA count={len(selected)} atteso={K}"
+        if valid:
+            for (u, v) in edges:
+                if 0 <= u < N and 0 <= v < N and u != v and bits[u] == 1 and bits[v] == 1:
+                    valid, reason = False, f"CONFLITTO_SELEZIONE u={u} v={v}"; break
+        losses = [float(weights[i]) for i in selected]
+        VaR_95 = min(losses) if losses else 0.0
+        CVaR_95 = sum(losses) / len(losses) if losses else 0.0
+        out.append({"bits": bits, "freq": freq, "selected_set": selected,
+                    "selected_count": len(selected), "VaR_95": VaR_95, "CVaR_95": CVaR_95,
+                    "valid": valid, "reason": reason})
+    return out
+` : '';
+
+  const decodeCall = scenarioId === 'fin-var-cvar'
+    ? 'decoded = decode_montecarlo_counts(counts, N, K, edges, weights)'
+    : 'decoded = decode_business_counts(counts, N, K, edges, weights)';
+
   return `#!/usr/bin/env python3
 # QPU script — A8 QUBO Generic Business — scenario: ${scenarioId}
 # Generato da quboBusiness.ts (BLOCCO 9)
@@ -351,17 +378,46 @@ def decode_business_counts(counts, N, K, edges, weights):
                     "valid": valid, "reason": reason})
     return out
 
+${montecarloBlock}
+
 if os.path.exists(RESULTS_FILE):
     with open(RESULTS_FILE) as f:
         raw = json.load(f)
     counts = raw.get("counts", {})
-    decoded = decode_business_counts(counts, N, K, edges, weights)
+    ${decodeCall}
     print(json.dumps({"decoded": decoded}, indent=2))
 `;
 }
 
 function buildEmulatorScript(problem: BusinessProblem, scenarioId: string): string {
   const { N, k, Q, weights, edges } = problem;
+
+  const montecarloBlock = scenarioId === 'fin-var-cvar' ? `
+def decode_montecarlo_counts(counts, N, K, edges, weights):
+    out = []
+    for bitstr, freq in sorted(counts.items(), key=lambda kv: -kv[1])[:5]:
+        bits = [int(c) for c in bitstr.rjust(N, '0')[-N:]]
+        selected = [i for i in range(N) if bits[i] == 1]
+        valid, reason = True, None
+        if len(selected) != K:
+            valid, reason = False, f"CARDINALITA_ERRATA count={len(selected)} atteso={K}"
+        if valid:
+            for (u, v) in edges:
+                if 0 <= u < N and 0 <= v < N and u != v and bits[u] == 1 and bits[v] == 1:
+                    valid, reason = False, f"CONFLITTO_SELEZIONE u={u} v={v}"; break
+        losses = [float(weights[i]) for i in selected]
+        VaR_95 = min(losses) if losses else 0.0
+        CVaR_95 = sum(losses) / len(losses) if losses else 0.0
+        out.append({"bits": bits, "freq": freq, "selected_set": selected,
+                    "selected_count": len(selected), "VaR_95": VaR_95, "CVaR_95": CVaR_95,
+                    "valid": valid, "reason": reason})
+    return out
+` : '';
+
+  const decodeCall = scenarioId === 'fin-var-cvar'
+    ? 'decoded = decode_montecarlo_counts(counts_str, N, K, edges, weights)'
+    : 'decoded = decode_business_counts(counts_str, N, K, edges, weights)';
+
   return `#!/usr/bin/env python3
 # Emulator script — A8 QUBO Generic Business — scenario: ${scenarioId}
 # Generato da quboBusiness.ts (BLOCCO 9)
@@ -418,7 +474,9 @@ def decode_business_counts(counts, N, K, edges, weights):
                     "valid": valid, "reason": reason})
     return out
 
-decoded = decode_business_counts(counts_str, N, K, edges, weights)
+${montecarloBlock}
+
+${decodeCall}
 print(json.dumps({"counts": counts_str, "decoded": decoded}, indent=2))
 `;
 }

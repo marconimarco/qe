@@ -890,11 +890,11 @@ export const QUANTUM_SCENARIOS: QuantumScenario[] = [
     description: 'Personalizzazione del dosaggio farmacologico in base al profilo genetico.',
     route: 'classical',
   },
-  {
+    {
     id: 'san-grover',
     category: 'Sanità e Genomica',
-    title: 'Grover Drug Screening',
-    description: 'Ricerca mirata su database molecolari per amplificare legami ad alta affinità.',
+    title: 'Drug Screening (QAOA Grover-inspired)',
+    description: 'Ricerca mirata su database molecolari con QAOA Grover-inspired per amplificare legami ad alta affinità.',
     route: 'NOX',
     inputSchema: 'NOX-QISKIT',
     wizardType: 'nox_circuit',

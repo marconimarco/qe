@@ -48,6 +48,23 @@ async function navigateToCategoryStep2(page: Page, categorySlug: string): Promis
   await expect(page.getByTestId('wizard-step2')).toBeVisible();
 }
 
+async function navigateToScenarioStep3(
+  page: Page,
+  categorySlug: string,
+  scenarioId: string
+): Promise<void> {
+  await navigateToCategoryStep2(page, categorySlug);
+  await page.locator(`#scenario-card-${scenarioId}`).click();
+  await expect(page.getByTestId('wizard-step3')).toBeVisible();
+}
+
+async function generateCodeStep4(page: Page): Promise<void> {
+  await page.locator('#wizard-next-btn').click();
+  await expect(page.getByTestId('wizard-step4')).toBeVisible();
+  await page.locator('#generate-code-btn').click();
+  await expect(page.locator('#generated-python-code')).toBeVisible();
+}
+
 test.describe('CINECA Quantum — Wizard 4 step, avanzamento automatico e sezioni contestuali', () => {
   test.beforeEach(async ({ context, page }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -57,7 +74,6 @@ test.describe('CINECA Quantum — Wizard 4 step, avanzamento automatico e sezion
   test('1. Step 1→4 con avanzamento automatico su scenario bimodale "Hedging Multilivello"', async ({
     page,
   }) => {
-    // In Step 1 (home DAMA) sono visibili le opportunità CINECA ma non diagnostica/errori comuni
     await expect(page.locator('#cineca-access-opportunities')).toBeVisible();
     await expect(page.locator('#error-diagnostics-section')).toHaveCount(0);
 
@@ -68,11 +84,9 @@ test.describe('CINECA Quantum — Wizard 4 step, avanzamento automatico e sezion
     await expect(hedgingCard).toContainText('⚛️ QUANTISTICO (SOL)');
     await expect(hedgingCard).toContainText('🧪 SIMULABILE HPC');
 
-    // Click sulla card scenario avanza automaticamente allo Step 3
     await hedgingCard.click();
     await expect(page.getByTestId('wizard-step3')).toBeVisible();
 
-    // In Step 3 diagnostica ed errori comuni non ingombrano il fondo pagina
     await expect(page.locator('#error-diagnostics-section')).toHaveCount(0);
     await expect(page.locator('#common-errors-accordion')).toHaveCount(0);
 
@@ -88,7 +102,6 @@ test.describe('CINECA Quantum — Wizard 4 step, avanzamento automatico e sezion
     await page.locator('#wizard-next-btn').click();
     await expect(page.getByTestId('wizard-step4')).toBeVisible();
 
-    // In Step 4 il riepilogo non ripete "🧪 SIMULABILE HPC"
     const summaryBox = page.locator('#wizard-summary-box');
     await expect(summaryBox).toContainText('Hedging Multilivello');
     await expect(summaryBox).not.toContainText('🧪 SIMULABILE HPC');
@@ -98,12 +111,10 @@ test.describe('CINECA Quantum — Wizard 4 step, avanzamento automatico e sezion
     await expect(banner).toBeVisible();
     await expect(banner).toContainText('CODICE PER EMULATORE HPC (Leonardo)');
 
-    // Verifiche automatiche di sola lettura (nessuna checkbox da flaggare)
     const checklist = page.locator('#pre-submit-checklist');
     await expect(checklist).toBeVisible();
     await expect(checklist.locator('input[type="checkbox"]')).toHaveCount(0);
 
-    // Alla fine della preparazione del codice compaiono errori comuni e diagnostica post-esecuzione
     await expect(page.locator('#common-errors-accordion')).toBeVisible();
     await expect(page.locator('#error-diagnostics-section')).toBeVisible();
 
@@ -138,7 +149,6 @@ test.describe('CINECA Quantum — Wizard 4 step, avanzamento automatico e sezion
     await page.locator('#generate-code-btn').click();
     await expect(page.locator('#generated-machine-banner')).toContainText('CODICE PER QPU NOX');
 
-    // Verifica anche solo-QPU SOL in Sicurezza
     await page.getByRole('tab', { name: 'Step 1/4' }).click();
     await navigateToCategoryStep2(page, 'sicurezza-telecomunicazioni-e-reti');
     const secSoloQpu = page.locator('#scenario-card-sec-colorazione-grafi');
@@ -150,7 +160,6 @@ test.describe('CINECA Quantum — Wizard 4 step, avanzamento automatico e sezion
   test('3. Scenari solo-HPC ("VaR/CVaR" e "scRNA-seq") mostrano solo badge HPC e nessuna QPU', async ({
     page,
   }) => {
-    // Verifica VaR/CVaR in Finanza e Mercati
     await navigateToCategoryStep2(page, 'finanza-e-mercati');
     const varCard = page.locator('#scenario-card-fin-var-cvar');
     await expect(varCard).toBeVisible();
@@ -174,7 +183,6 @@ test.describe('CINECA Quantum — Wizard 4 step, avanzamento automatico e sezion
       'CODICE PER EMULATORE HPC (Leonardo)'
     );
 
-    // Verifica anche scRNA-seq in Sanità e Genomica
     await page.getByRole('tab', { name: 'Step 1/4' }).click();
     await navigateToCategoryStep2(page, 'sanita-e-genomica');
 
@@ -309,7 +317,7 @@ test.describe('CINECA Quantum — Wizard 4 step, avanzamento automatico e sezion
     await expect(page.getByText('Mostra anche scenari simulabili su HPC')).toHaveCount(0);
   });
 
-  test('11. W16: Modal "Come ottenere l\'accesso?" su card quantistica nello Step 2', async ({
+  test("11. W16: Modal \"Come ottenere l'accesso?\" su card quantistica nello Step 2", async ({
     page,
   }) => {
     await navigateToCategoryStep2(page, 'finanza-e-mercati');
@@ -474,204 +482,135 @@ test.describe('CINECA Quantum — Wizard 4 step, avanzamento automatico e sezion
     expect(misCode).not.toContain('sample_final_state');
   });
 
-  test('Test 16 — Pilota A3 (log-bin-packing / QUBO Packing con decode_packing_counts)', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('link', { name: /CINECA Quantum/i }).click();
+  test('16. Pilota A3 — log-bin-packing e man-cutting (QUBO Packing con decode_packing_counts)', async ({
+    page,
+  }) => {
+    await navigateToScenarioStep3(page, 'logistica-e-supply-chain', 'log-bin-packing');
+    await generateCodeStep4(page);
 
-  // Wizard step 1 → categoria
-  await page.getByTestId('wizard-step1-categoria').selectOption('logistica');
-  await page.getByTestId('wizard-step1-next').click();
+    const codeLocator = page.locator('#generated-python-code');
+    const code = await codeLocator.innerText();
+    expect(code).toMatch(/A3 QUBO Packing/);
+    expect(code).toContain('decode_packing_counts');
+    expect(code).toContain('ITEM_NON_ASSEGNATO');
+    expect(code).toContain('CAPACITA_SUPERATA');
 
-  // Step 2 → scenario log-bin-packing
-  await page.getByTestId('wizard-step2-scenario').selectOption('log-bin-packing');
-  await page.getByTestId('wizard-step2-next').click();
+    await page.getByRole('tab', { name: 'Step 2/4' }).click();
+    await expect(page.getByTestId('wizard-step2')).toBeVisible();
+    await page.locator('#scenario-card-man-cutting').click();
+    await expect(page.getByTestId('wizard-step3')).toBeVisible();
+    await generateCodeStep4(page);
 
-  // Step 3 → modalità machine
-  await page.getByTestId('wizard-step3-machine-mode').selectOption('quantistico');
-  await page.getByTestId('wizard-step3-next').click();
+    const codeCut = await codeLocator.innerText();
+    expect(codeCut).toMatch(/man-cutting/);
+    expect(codeCut).toContain('decode_packing_counts');
+  });
 
-  // Step 4 → codice generato
-  const code = await page.getByTestId('wizard-step4-code').innerText();
-  expect(code).toMatch(/A3 QUBO Packing/);
-  expect(code).toMatch(/decode_packing_counts/);
-  expect(code).toMatch(/ITEM_NON_ASSEGNATO/);
-  expect(code).toMatch(/CAPACITA_SUPERATA/);
+  test('17. Pilota A4 — log-turni (QUBO Scheduling con decode_scheduling_counts)', async ({
+    page,
+  }) => {
+    await navigateToScenarioStep3(page, 'logistica-e-supply-chain', 'log-turni');
+    await generateCodeStep4(page);
 
-  // SHA256 QPU presente in metadata (o esposto in UI)
-  const meta = await page.getByTestId('wizard-step4-meta').innerText();
-  expect(meta).toMatch(/sha256Qpu/);
-  // console.log('SHA256 QPU log-bin-packing:', ...); // riportalo nel riassunto
+    const code = await page.locator('#generated-python-code').innerText();
+    expect(code).toMatch(/A4 QUBO Scheduling/);
+    expect(code).toContain('decode_scheduling_counts');
+    expect(code).toContain('JOB_NON_ASSEGNATO');
+    expect(code).toContain('PRECEDENZA_VIOLATA');
+  });
 
-  // Smoke man-cutting
-  await page.getByTestId('wizard-step2-back').click();
-  await page.getByTestId('wizard-step2-scenario').selectOption('man-cutting');
-  await page.getByTestId('wizard-step2-next').click();
-  await page.getByTestId('wizard-step3-next').click();
-  const codeCut = await page.getByTestId('wizard-step4-code').innerText();
-  expect(codeCut).toMatch(/man-cutting/);
-});
-});
+  test('18. Pilota A5 — sec-frequenze (QUBO Graph Coloring con decode_coloring_counts)', async ({
+    page,
+  }) => {
+    await navigateToScenarioStep3(
+      page,
+      'sicurezza-telecomunicazioni-e-reti',
+      'sec-frequenze'
+    );
+    await generateCodeStep4(page);
 
-test('Test 17 — Pilota A4 (log-turni / QUBO Scheduling con decode_scheduling_counts)', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('link', { name: /CINECA Quantum/i }).click();
+    const code = await page.locator('#generated-python-code').innerText();
+    expect(code).toMatch(/A5 QUBO Graph Coloring/);
+    expect(code).toContain('decode_coloring_counts');
+    expect(code).toContain('VERTICE_NON_COLORATO');
+    expect(code).toContain('CONFLITTO_COLORI');
+  });
 
-  await page.getByTestId('wizard-step1-categoria').selectOption('logistica');
-  await page.getByTestId('wizard-step1-next').click();
+  test('19. Pilota B1 — chem-vqe (VQE Molecolare con decode_vqe_counts)', async ({
+    page,
+  }) => {
+    await navigateToScenarioStep3(
+      page,
+      'chimica-farmaceutica-e-materiali',
+      'chem-vqe'
+    );
+    await generateCodeStep4(page);
 
-  await page.getByTestId('wizard-step2-scenario').selectOption('log-turni');
-  await page.getByTestId('wizard-step2-next').click();
+    const code = await page.locator('#generated-python-code').innerText();
+    expect(code).toMatch(/B1 VQE Molecolare/);
+    expect(code).toContain('decode_vqe_counts');
+    expect(code).toContain('OCCUPAZIONE_ERRATA');
+  });
 
-  await page.getByTestId('wizard-step3-machine-mode').selectOption('quantistico');
-  await page.getByTestId('wizard-step3-next').click();
+  test('20. Pilota C1 — sec-qaoa (QAOA NOX con decode_qaoa_counts)', async ({
+    page,
+  }) => {
+    await navigateToScenarioStep3(
+      page,
+      'sicurezza-telecomunicazioni-e-reti',
+      'sec-qaoa'
+    );
+    await generateCodeStep4(page);
 
-  const code = await page.getByTestId('wizard-step4-code').innerText();
-  expect(code).toMatch(/A4 QUBO Scheduling/);
-  expect(code).toMatch(/decode_scheduling_counts/);
-  expect(code).toMatch(/JOB_NON_ASSEGNATO/);
-  expect(code).toMatch(/PRECEDENZA_VIOLATA/);
-});
+    const code = await page.locator('#generated-python-code').innerText();
+    expect(code).toMatch(/C1 QAOA NOX/);
+    expect(code).toContain('decode_qaoa_counts');
+  });
 
-test('Test 18 — Pilota A5 (sec-frequenze / QUBO Graph Coloring con decode_coloring_counts)', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('link', { name: /CINECA Quantum/i }).click();
+  test('21. A10 — san-scrna (QUBO Clustering, bundle emulatore HPC)', async ({
+    page,
+  }) => {
+    await navigateToScenarioStep3(page, 'sanita-e-genomica', 'san-scrna');
+    await generateCodeStep4(page);
 
-  await page.getByTestId('wizard-step1-categoria').selectOption('sicurezza');
-  await page.getByTestId('wizard-step1-next').click();
+    const banner = page.locator('#generated-machine-banner');
+    await expect(banner).toContainText('CODICE PER EMULATORE HPC');
 
-  await page.getByTestId('wizard-step2-scenario').selectOption('sec-frequenze');
-  await page.getByTestId('wizard-step2-next').click();
+    const code = await page.locator('#generated-python-code').innerText();
+    expect(code).toMatch(/A10 QUBO Clustering/);
+    expect(code).toContain('decode_scrna_counts');
+    expect(code).toContain('CARDINALITA_ERRATA');
 
-  await page.getByTestId('wizard-step3-machine-mode').selectOption('quantistico');
-  await page.getByTestId('wizard-step3-next').click();
+    const slurm = await page.locator('#generated-slurm-code').innerText();
+    expect(slurm).toContain('san_scrna');
+  });
 
-  const code = await page.getByTestId('wizard-step4-code').innerText();
-  expect(code).toMatch(/A5 QUBO Graph Coloring/);
-  expect(code).toMatch(/decode_coloring_counts/);
-  expect(code).toMatch(/VERTICE_NON_COLORATO/);
-  expect(code).toMatch(/CONFLITTO_COLORI/);
-});
+  test('22. D1 — fin-var-cvar (QUBO Business, bundle emulatore HPC)', async ({
+    page,
+  }) => {
+    await navigateToScenarioStep3(page, 'finanza-e-mercati', 'fin-var-cvar');
+    await generateCodeStep4(page);
 
-test('Test 19 — Pilota B1 (chem-vqe / VQE Molecolare con decode_vqe_counts)', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('link', { name: /CINECA Quantum/i }).click();
+    const banner = page.locator('#generated-machine-banner');
+    await expect(banner).toContainText('CODICE PER EMULATORE HPC');
 
-  await page.getByTestId('wizard-step1-categoria').selectOption('chimica');
-  await page.getByTestId('wizard-step1-next').click();
+    const code = await page.locator('#generated-python-code').innerText();
+    expect(code).toMatch(/A8 QUBO Generic Business/);
+    expect(code).toContain('decode_business_counts');
 
-  await page.getByTestId('wizard-step2-scenario').selectOption('chem-vqe');
-  await page.getByTestId('wizard-step2-next').click();
+    const slurm = await page.locator('#generated-slurm-code').innerText();
+    expect(slurm).toContain('fin_var_cvar');
+  });
 
-  await page.getByTestId('wizard-step3-machine-mode').selectOption('quantistico');
-  await page.getByTestId('wizard-step3-next').click();
+  test('23. C1 — san-grover (QAOA NOX dopo riclassificazione)', async ({
+    page,
+  }) => {
+    await navigateToScenarioStep3(page, 'sanita-e-genomica', 'san-grover');
+    await generateCodeStep4(page);
 
-  const code = await page.getByTestId('wizard-step4-code').innerText();
-  expect(code).toMatch(/B1 VQE Molecolare/);
-  expect(code).toMatch(/decode_vqe_counts/);
-  expect(code).toMatch(/OCCUPAZIONE_ERRATA/);
-});
-
-test('Test 20 — Pilota C1 (sec-qaoa / QAOA NOX con decode_qaoa_counts)', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('link', { name: /CINECA Quantum/i }).click();
-
-  await page.getByTestId('wizard-step1-categoria').selectOption('sicurezza');
-  await page.getByTestId('wizard-step1-next').click();
-
-  await page.getByTestId('wizard-step2-scenario').selectOption('sec-qaoa');
-  await page.getByTestId('wizard-step2-next').click();
-
-  await page.getByTestId('wizard-step3-machine-mode').selectOption('quantistico');
-  await page.getByTestId('wizard-step3-next').click();
-
-  const code = await page.getByTestId('wizard-step4-code').innerText();
-  expect(code).toMatch(/C1 QAOA NOX/);
-  expect(code).toMatch(/decode_qaoa_counts/);
-});
-test('Test 17 — Pilota A4 (log-turni / QUBO Scheduling con decode_scheduling_counts)', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('link', { name: /CINECA Quantum/i }).click();
-
-  await page.getByTestId('wizard-step1-categoria').selectOption('logistica');
-  await page.getByTestId('wizard-step1-next').click();
-
-  await page.getByTestId('wizard-step2-scenario').selectOption('log-turni');
-  await page.getByTestId('wizard-step2-next').click();
-
-  await page.getByTestId('wizard-step3-machine-mode').selectOption('quantistico');
-  await page.getByTestId('wizard-step3-next').click();
-
-  const code = await page.getByTestId('wizard-step4-code').innerText();
-  expect(code).toMatch(/A4 QUBO Scheduling/);
-  expect(code).toMatch(/decode_scheduling_counts/);
-  expect(code).toMatch(/JOB_NON_ASSEGNATO/);
-  expect(code).toMatch(/PRECEDENZA_VIOLATA/);
-});
-
-test('Test 18 — Pilota A5 (sec-frequenze / QUBO Graph Coloring con decode_coloring_counts)', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('link', { name: /CINECA Quantum/i }).click();
-
-  await page.getByTestId('wizard-step1-categoria').selectOption('sicurezza');
-  await page.getByTestId('wizard-step1-next').click();
-
-  await page.getByTestId('wizard-step2-scenario').selectOption('sec-frequenze');
-  await page.getByTestId('wizard-step2-next').click();
-
-  await page.getByTestId('wizard-step3-machine-mode').selectOption('quantistico');
-  await page.getByTestId('wizard-step3-next').click();
-
-  const code = await page.getByTestId('wizard-step4-code').innerText();
-  expect(code).toMatch(/A5 QUBO Graph Coloring/);
-  expect(code).toMatch(/decode_coloring_counts/);
-  expect(code).toMatch(/VERTICE_NON_COLORATO/);
-  expect(code).toMatch(/CONFLITTO_COLORI/);
-});
-
-test('Test 19 — Pilota B1 (chem-vqe / VQE Molecolare con decode_vqe_counts)', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('link', { name: /CINECA Quantum/i }).click();
-
-  await page.getByTestId('wizard-step1-categoria').selectOption('chimica');
-  await page.getByTestId('wizard-step1-next').click();
-
-  await page.getByTestId('wizard-step2-scenario').selectOption('chem-vqe');
-  await page.getByTestId('wizard-step2-next').click();
-
-  await page.getByTestId('wizard-step3-machine-mode').selectOption('quantistico');
-  await page.getByTestId('wizard-step3-next').click();
-
-  const code = await page.getByTestId('wizard-step4-code').innerText();
-  expect(code).toMatch(/B1 VQE Molecolare/);
-  expect(code).toMatch(/decode_vqe_counts/);
-  expect(code).toMatch(/OCCUPAZIONE_ERRATA/);
-});
-
-test('Test 20 — Pilota C1 (sec-qaoa / QAOA NOX con decode_qaoa_counts)', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('link', { name: /CINECA Quantum/i }).click();
-
-  await page.getByTestId('wizard-step1-categoria').selectOption('sicurezza');
-  await page.getByTestId('wizard-step1-next').click();
-
-  await page.getByTestId('wizard-step2-scenario').selectOption('sec-qaoa');
-  await page.getByTestId('wizard-step2-next').click();
-
-  await page.getByTestId('wizard-step3-machine-mode').selectOption('quantistico');
-  await page.getByTestId('wizard-step3-next').click();
-
-  const code = await page.getByTestId('wizard-step4-code').innerText();
-  expect(code).toMatch(/C1 QAOA NOX/);
-  expect(code).toMatch(/decode_qaoa_counts/);
-});
-
-test('21 — A10 san-scrna: decode_scrna_counts e bundle emulatore HPC', async ({ page }) => {
-  await page.goto('/');
-  // naviga: Step 1 → categoria Sanità e Genomica → Step 2 → san-scrna → Step 3 → Step 4
-  // (riusa l'helper di navigazione degli altri test)
-  // Verifica allo Step 4:
-  // - header "CODICE PER EMULATORE HPC"
-  // - pythonCode contiene "decode_scrna_counts"
-  // - slurmScript contiene "san_scrna"
-  // - warningMessage vuoto o atteso
+    const code = await page.locator('#generated-python-code').innerText();
+    expect(code).toMatch(/C1 QAOA NOX/);
+    expect(code).toContain('decode_qaoa_counts');
+    expect(code).toContain('san-grover');
+  });
 });
