@@ -2028,3 +2028,8 @@ export { generateSolBundleQuboQaoa } from './quantumSolvers/quboQaoa';
 export { generateSolBundleNoxVqe } from './quantumSolvers/noxVqe';
 // A10 QUBO Clustering — BLOCCO 15
 export { generateSolBundleQuboClustering } from './quantumSolvers/quboClustering';
+
+// A8 QUBO Coverage — BLOCCO 20
+export { generateSolBundleQuboCoverage } from './quantumSolvers/quboCoverage';
+// D1 QUBO Monte Carlo — BLOCCO 21
+export { generateSolBundleQuboMontecarlo } from './quantumSolvers/quboMontecarlo';

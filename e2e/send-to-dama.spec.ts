@@ -614,3 +614,38 @@ test.describe('CINECA Quantum — Wizard 4 step, avanzamento automatico e sezion
     expect(code).toContain('san-grover');
   });
 });
+
+  test('24. A8 G2 — log-scorte (QUBO Coverage dedicato)', async ({ page }) => {
+    await navigateToScenarioStep3(
+      page,
+      'logistica-e-supply-chain',
+      'log-scorte'
+    );
+    await generateCodeStep4(page);
+
+    const code = await page.locator('#generated-python-code').innerText();
+    expect(code).toMatch(/A8 QUBO Coverage/);
+    expect(code).toContain('decode_coverage_counts');
+    expect(code).toContain('ARCO_CONFLITTO');
+    expect(code).toContain('NODO_SCOPERTO');
+
+    const slurm = await page.locator('#generated-slurm-code').innerText();
+    expect(slurm).toContain('log_scorte');
+  });
+
+  test('25. D1 — fin-var-cvar (QUBO Monte Carlo dedicato con VaR/CVaR)', async ({ page }) => {
+    await navigateToScenarioStep3(page, 'finanza-e-mercati', 'fin-var-cvar');
+    await generateCodeStep4(page);
+
+    const banner = page.locator('#generated-machine-banner');
+    await expect(banner).toContainText('CODICE PER EMULATORE HPC');
+
+    const code = await page.locator('#generated-python-code').innerText();
+    expect(code).toMatch(/D1 QUBO Monte Carlo/);
+    expect(code).toContain('decode_montecarlo_counts');
+    expect(code).toContain('VaR_95');
+    expect(code).toContain('CVaR_95');
+
+    const slurm = await page.locator('#generated-slurm-code').innerText();
+    expect(slurm).toContain('fin_var_cvar');
+  });

@@ -54,8 +54,10 @@ import {
   generateSolBundleQuboBusiness,
   generateSolBundleQuboClustering,
   generateSolBundleQuboColoring,
+  generateSolBundleQuboCoverage,
   generateSolBundleQuboEnergy,
   generateSolBundleQuboMis,
+  generateSolBundleQuboMontecarlo,
   generateSolBundleQuboPacking,
   generateSolBundleQuboPortfolio,
   generateSolBundleQuboQaoa,
@@ -795,7 +797,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
         );
       }
       // === fine A8 G1 ===
-      // === A8 QUBO Generic Business (G2 coverage) — BLOCCO 9 (riusa A7) ===
+      // === A8 QUBO Coverage — BLOCCO 20 ===
       if (
         schemaValidation.data.schema === 'SOL-GRAFO' &&
         [
@@ -806,21 +808,21 @@ export default function SendToDamaInterface({ onBack }: Props) {
           'san-biomarcatori',
         ].includes(selectedScenario.id)
       ) {
-        return generateSolBundleQuboEnergy(
+        return generateSolBundleQuboCoverage(
           selectedScenario,
           solParams,
           schemaValidation.data,
           effectiveExecutionMode
         );
       }
-      // === fine A8 G2 ===
+      // === fine A8 Coverage ===
 
-            // === D1 Monte Carlo — BLOCCO 16 ===
+            // === D1 QUBO Monte Carlo — BLOCCO 21 ===
       if (
         schemaValidation.data.schema === 'SOL-GRAFO' &&
         ['fin-var-cvar'].includes(selectedScenario.id)
       ) {
-        return generateSolBundleQuboBusiness(
+        return generateSolBundleQuboMontecarlo(
           selectedScenario,
           solParams,
           schemaValidation.data,
