@@ -533,7 +533,7 @@ export function LegalDataLiabilitySubPage() {
     }[contractType];
 
     return `CLAUSOLA CONTRATTUALE TIPO — OBBLIGO MIGRAZIONE PQC & RESPONSABILITÀ HNDL (${specifics.scope})\n\n` +
-      `Art. X.1 (Inventario CBOM e Trasparenza): Il Fornitore si impegna a consegnare e mantenere aggiornato il Cryptographic Bill of Materials (formato CycloneDX 1.6) attestante gli algoritmi utilizzati nei servizi oggetto del presente contratto.\n\n` +
+      `Art. X.1 (Inventario CBOM e Trasparenza): Il Fornitore si impegna a consegnare e mantenere aggiornato il Cryptographic Bill of Materials (formato CycloneDX 1.7; export 1.6 disponibile per compatibilità) attestante gli algoritmi utilizzati nei servizi oggetto del presente contratto.\n\n` +
       `Art. X.2 (Piano di Transizione Post-Quantistica): ${specifics.art2}\n\n` +
       `Art. X.3 (Responsabilità da Decifratura Differita / HNDL): ${specifics.art3}`;
   }, [contractType]);

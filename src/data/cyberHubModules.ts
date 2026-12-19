@@ -77,8 +77,8 @@ export const CYBER_HUB_MODULES: CyberHubModule[] = [
     acronyms: ['CBOM', 'CycloneDX', 'RSA', 'ECDSA', 'PQC'],
     routeKind: 'existing',
     targetSectorId: 'pqc_cbom',
-    technicalScope: 'Scansione offline Zero-Upload con esportazione CycloneDX 1.6 e stima esposizione Shor/Grover.',
-    deliverables: ['Inventario asset crittografici', 'Export JSON CycloneDX 1.6', 'Matrice priorità di migrazione'],
+    technicalScope: 'Scansione offline Zero-Upload con esportazione CycloneDX 1.7 (export 1.6 disponibile per compatibilità) e stima esposizione Shor/Grover.',
+    deliverables: ['Inventario asset crittografici', 'Export JSON CycloneDX 1.7 (1.6 per compatibilità)', 'Matrice priorità di migrazione'],
   },
   {
     id: 2,
@@ -244,7 +244,7 @@ export const CYBER_HUB_MODULES: CyberHubModule[] = [
     routeKind: 'existing',
     targetSectorId: 'pqc_cbom',
     technicalScope: 'Preset dedicato M&A sullo Scanner CBOM per valutare dipendenze legacy, certificati e debito tecnico.',
-    deliverables: ['Report esposizione target M&A', 'Stima costi remediation PQC', 'Export CycloneDX per VDR'],
+    deliverables: ['Report esposizione target M&A', 'Stima costi remediation PQC', 'Export CycloneDX 1.7 per VDR (1.6 disponibile per compatibilità)'],
   },
 
   // TAB: GRC & Legal (7 moduli)

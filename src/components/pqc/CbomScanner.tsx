@@ -20,7 +20,10 @@ import {
   CBOM_SAMPLE_PRESETS,
   CbomRiskLevel,
   CbomScanReport,
+  CycloneDxSpecVersion,
 } from '../../lib/pqc/cbomAnalyzer';
+import { useTranslation } from '../../lib/TranslationContext';
+import { getCbomUi } from '../../lib/pqc/cbomTranslations';
 
 interface LoadedSourceFile {
   name: string;
@@ -35,12 +38,16 @@ const RISK_ORDER: Record<CbomRiskLevel, number> = {
 };
 
 export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?: boolean) => void }) {
+  const { language } = useTranslation();
+  const ui = getCbomUi(language);
+
   const [loadedFiles, setLoadedFiles] = useState<LoadedSourceFile[]>([]);
   const [pasteFileName, setPasteFileName] = useState('package.json');
   const [pasteContent, setPasteContent] = useState('');
   const [riskFilter, setRiskFilter] = useState<'all' | 'critical' | 'high_med' | 'safe'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [inputMode, setInputMode] = useState<'upload' | 'paste'>('upload');
+  const [exportFormat, setExportFormat] = useState<CycloneDxSpecVersion>('1.7');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -76,7 +83,7 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
     const nextBatch: LoadedSourceFile[] = [];
     for (const file of Array.from(files)) {
       if (file.size > 5 * 1024 * 1024) {
-        setErrorMsg(`Il file "${file.name}" supera il limite locale di 5 MB.`);
+        setErrorMsg(ui.fileTooLargeErr(file.name));
         continue;
       }
       const text = await file.text();
@@ -114,12 +121,12 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
 
   const handleExportCycloneDx = () => {
     if (!report) return;
-    const json = toCycloneDxCbomJson(report);
+    const json = toCycloneDxCbomJson(report, exportFormat);
     const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `cbom_inventory_${new Date().toISOString().slice(0, 10)}.cdx.json`;
+    a.download = `cbom_inventory_cdx${exportFormat}_${new Date().toISOString().slice(0, 10)}.cdx.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -137,48 +144,115 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
   return (
     <div className="max-w-6xl mx-auto space-y-6 py-2 sm:py-4">
       {/* Top Workspace Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-white/10">
-        <div className="flex items-center gap-3.5">
-          <div className="w-12 h-12 rounded-xl bg-quantum-primary/10 border border-quantum-primary/30 flex items-center justify-center shrink-0">
-            <FileSearch className="w-6 h-6 text-quantum-primary" />
-          </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-xl sm:text-2xl font-display font-black text-white uppercase tracking-tight">
-                Scanner &amp; Inventario <span className="text-quantum-primary">CBOM</span>
-              </h2>
-              <span className="px-2 py-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 text-[10px] font-mono font-bold text-emerald-300">
-                CycloneDX 1.6 · Offline Browser
-              </span>
+      <div className="flex flex-col gap-4 pb-4 border-b border-white/10">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-xl bg-quantum-primary/10 border border-quantum-primary/30 flex items-center justify-center shrink-0">
+              <FileSearch className="w-6 h-6 text-quantum-primary" />
             </div>
-            <p className="text-xs text-gray-400 font-sans mt-1">
-              Analizza in locale <span className="font-mono text-gray-300">package.json</span>, certificati PEM/X.509 o pacchetti fornitori / M&amp;A per stimare il rischio HNDL e pianificare la migrazione NIST PQC.
-            </p>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-xl sm:text-2xl font-display font-black text-white uppercase tracking-tight">
+                  {ui.titleMain} <span className="text-quantum-primary">CBOM</span>
+                </h2>
+                <span className="px-2 py-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 text-[10px] font-mono font-bold text-emerald-300">
+                  {ui.headerBadge(exportFormat)}
+                </span>
+              </div>
+              <p className="text-xs text-gray-400 font-sans mt-1">
+                {ui.subtitle}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              id="cbom-export-json-btn"
+              type="button"
+              disabled={!report}
+              onClick={handleExportCycloneDx}
+              className="px-4 py-2.5 rounded-xl bg-quantum-primary hover:bg-cyan-300 disabled:opacity-35 text-black text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap"
+            >
+              <Download className="w-4 h-4" />
+              <span>{ui.exportBtn(exportFormat)}</span>
+            </button>
+            {loadedFiles.length > 0 && (
+              <button
+                id="cbom-clear-btn"
+                type="button"
+                onClick={handleClear}
+                className="px-3.5 py-2.5 rounded-xl bg-white/5 hover:bg-red-500/15 border border-white/10 hover:border-red-500/35 text-gray-300 hover:text-red-300 text-xs font-mono font-bold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{ui.clearBtn}</span>
+              </button>
+            )}
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
-          <button
-            id="cbom-export-json-btn"
-            type="button"
-            disabled={!report}
-            onClick={handleExportCycloneDx}
-            className="px-4 py-2.5 rounded-xl bg-quantum-primary hover:bg-cyan-300 disabled:opacity-35 text-black text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap"
-          >
-            <Download className="w-4 h-4" />
-            <span>Esporta CBOM JSON</span>
-          </button>
-          {loadedFiles.length > 0 && (
-            <button
-              id="cbom-clear-btn"
-              type="button"
-              onClick={handleClear}
-              className="px-3.5 py-2.5 rounded-xl bg-white/5 hover:bg-red-500/15 border border-white/10 hover:border-red-500/35 text-gray-300 hover:text-red-300 text-xs font-mono font-bold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+        {/* CycloneDX Export Format Selector (1.7 default recommended / 1.6 compatibility) */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 rounded-xl bg-black/50 border border-white/10 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
+              {ui.exportFormatLabel}:
+            </span>
+            <div
+              role="radiogroup"
+              aria-label={ui.exportFormatLabel}
+              className="inline-flex p-1 rounded-xl bg-white/5 border border-white/10 gap-1"
             >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Azzera</span>
-            </button>
-          )}
+              <button
+                id="cbom-format-17-btn"
+                type="button"
+                role="radio"
+                aria-checked={exportFormat === '1.7'}
+                onClick={() => setExportFormat('1.7')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                  exportFormat === '1.7'
+                    ? 'bg-quantum-primary text-black'
+                    : 'text-gray-300 hover:text-white hover:bg-white/5'
+                }`}
+              >
+                <span>{ui.exportFormat17Label}</span>
+                <span
+                  className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${
+                    exportFormat === '1.7'
+                      ? 'bg-black/20 text-black'
+                      : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                  }`}
+                >
+                  {ui.exportFormat17Badge}
+                </span>
+              </button>
+              <button
+                id="cbom-format-16-btn"
+                type="button"
+                role="radio"
+                aria-checked={exportFormat === '1.6'}
+                onClick={() => setExportFormat('1.6')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                  exportFormat === '1.6'
+                    ? 'bg-quantum-primary text-black'
+                    : 'text-gray-300 hover:text-white hover:bg-white/5'
+                }`}
+              >
+                <span>{ui.exportFormat16Label}</span>
+                <span
+                  className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${
+                    exportFormat === '1.6'
+                      ? 'bg-black/20 text-black'
+                      : 'bg-white/10 text-gray-300'
+                  }`}
+                >
+                  {ui.exportFormat16Badge}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <p className="text-[11px] font-sans text-gray-300 leading-snug lg:text-right max-w-xl">
+            {exportFormat === '1.7' ? ui.exportFormatNote17 : ui.exportFormatNote16}
+          </p>
         </div>
       </div>
 
@@ -195,7 +269,7 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
                 }`}
               >
                 <Upload className="w-3.5 h-3.5" />
-                <span>Carica File Progetto</span>
+                <span>{ui.tabUpload}</span>
               </button>
               <button
                 type="button"
@@ -205,12 +279,12 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
                 }`}
               >
                 <FileCode2 className="w-3.5 h-3.5" />
-                <span>Incolla Codice / PEM</span>
+                <span>{ui.tabPaste}</span>
               </button>
             </div>
             <span className="text-[11px] font-mono text-emerald-300 flex items-center gap-1.5">
               <Lock className="w-3.5 h-3.5" />
-              Scansione 100% locale in RAM
+              {ui.localRamBadge}
             </span>
           </div>
 
@@ -237,10 +311,10 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
                 <Upload className="w-6 h-6 text-quantum-primary" />
               </div>
               <p className="text-sm font-sans font-bold text-white">
-                Trascina qui o seleziona uno o più file del progetto
+                {ui.dropTitle}
               </p>
               <p className="text-xs font-mono text-gray-400">
-                Supporta: package.json · .pem / .crt / .csr · .ts / .js / .py / .java / .go · .conf / .yaml
+                {ui.dropSubtitle}
               </p>
             </div>
           ) : (
@@ -248,13 +322,13 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                 <div className="sm:col-span-4">
                   <label className="text-[10px] font-mono uppercase text-gray-400 block mb-1">
-                    Nome File Virtuale
+                    {ui.virtualFileNameLabel}
                   </label>
                   <input
                     type="text"
                     value={pasteFileName}
                     onChange={(e) => setPasteFileName(e.target.value)}
-                    placeholder="es. package.json o cert.pem"
+                    placeholder={ui.virtualFileNamePlaceholder}
                     className="w-full bg-black/70 border border-white/15 rounded-xl px-3 py-2 text-xs font-mono text-white outline-none focus:border-quantum-primary"
                   />
                 </div>
@@ -267,7 +341,7 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
                     className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-quantum-primary hover:bg-cyan-300 disabled:opacity-35 text-black text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2"
                   >
                     <FileSearch className="w-4 h-4" />
-                    <span>Avvia Scansione CBOM</span>
+                    <span>{ui.startScanBtn}</span>
                   </button>
                 </div>
               </div>
@@ -275,7 +349,7 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
                 id="cbom-paste-textarea"
                 value={pasteContent}
                 onChange={(e) => setPasteContent(e.target.value)}
-                placeholder='Incolla qui il contenuto di package.json, un certificato PEM (-----BEGIN CERTIFICATE-----), oppure un file sorgente con chiamate RSA/ECDSA/AES...'
+                placeholder={ui.pastePlaceholder}
                 className="w-full h-36 bg-black/70 border border-white/15 rounded-xl p-3 text-xs font-mono text-gray-200 placeholder:text-gray-600 outline-none focus:border-quantum-primary resize-none"
               />
             </div>
@@ -291,7 +365,7 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
           {loadedFiles.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <span className="text-[10px] font-mono uppercase text-gray-400">
-                File analizzati ({loadedFiles.length}):
+                {ui.analyzedFilesLabel(loadedFiles.length)}
               </span>
               {loadedFiles.map((f) => (
                 <span
@@ -311,7 +385,7 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
           <div className="flex items-center gap-2 pb-2 border-b border-white/10">
             <Sparkles className="w-4 h-4 text-quantum-primary" />
             <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-white">
-              Progetti di Prova Rapidi
+              {ui.presetsTitle}
             </h3>
           </div>
           <div className="space-y-2.5">
@@ -338,10 +412,10 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
           </div>
           <div className="max-w-lg mx-auto space-y-1.5">
             <h3 className="text-base font-display font-bold text-white uppercase">
-              Nessun inventario CBOM generato
+              {ui.emptyTitle}
             </h3>
             <p className="text-xs sm:text-sm font-sans text-gray-400 leading-relaxed">
-              Carica un file di progetto o usa uno dei progetti di prova rapidi per identificare algoritmi vulnerabili ai computer quantistici e generare il piano di migrazione NIST PQC.
+              {ui.emptyDesc}
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
@@ -350,14 +424,14 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
               onClick={() => fileInputRef.current?.click()}
               className="px-4 py-2.5 rounded-xl bg-quantum-primary text-black text-xs font-black uppercase tracking-wider hover:bg-cyan-300 transition-all cursor-pointer"
             >
-              Carica File Progetto
+              {ui.emptyLoadBtn}
             </button>
             <button
               type="button"
               onClick={() => handleLoadPreset('legacy_node')}
               className="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-white text-xs font-mono font-bold transition-all cursor-pointer"
             >
-              Prova Esempio Legacy
+              {ui.emptyPresetBtn}
             </button>
           </div>
         </div>
@@ -367,49 +441,49 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="p-4 rounded-2xl bg-black/60 border border-white/10 space-y-1">
               <span className="text-[11px] font-mono uppercase text-gray-400 block">
-                Asset Rilevati
+                {ui.kpiAssetsLabel}
               </span>
               <span className="text-2xl font-mono font-black text-white tabular-nums">
                 {report.summary.totalAssets}
               </span>
               <span className="text-[11px] font-mono text-gray-500 block">
-                su {report.summary.totalFilesScanned} file
+                {ui.kpiAssetsSub(report.summary.totalFilesScanned)}
               </span>
             </div>
 
             <div className="p-4 rounded-2xl bg-black/60 border border-red-500/30 space-y-1">
               <span className="text-[11px] font-mono uppercase text-red-300 block">
-                Critici (RSA / MD5 / SHA-1)
+                {ui.kpiCriticalLabel}
               </span>
               <span className="text-2xl font-mono font-black text-red-400 tabular-nums">
                 {report.summary.criticalCount}
               </span>
               <span className="text-[11px] font-mono text-red-300/70 block tabular-nums">
-                Sostituzione immediata · {report.summary.hndlExposedCount} esposti HNDL
+                {ui.kpiCriticalSub(report.summary.hndlExposedCount)}
               </span>
             </div>
 
             <div className="p-4 rounded-2xl bg-black/60 border border-amber-500/30 space-y-1">
               <span className="text-[11px] font-mono uppercase text-amber-300 block">
-                Da Migrare (Alto / Medio)
+                {ui.kpiMigrateLabel}
               </span>
               <span className="text-2xl font-mono font-black text-amber-400 tabular-nums">
                 {report.summary.highCount + report.summary.mediumCount}
               </span>
               <span className="text-[11px] font-mono text-amber-300/70 block">
-                Transizione PQC ibrida
+                {ui.kpiMigrateSub}
               </span>
             </div>
 
             <div className="p-4 rounded-2xl bg-black/60 border border-emerald-500/30 space-y-1">
               <span className="text-[11px] font-mono uppercase text-emerald-300 block">
-                Quantum-Safe Verificati
+                {ui.kpiSafeLabel}
               </span>
               <span className="text-2xl font-mono font-black text-emerald-400 tabular-nums">
                 {report.summary.safeCount}
               </span>
               <span className="text-[11px] font-mono text-emerald-300/70 block tabular-nums">
-                Readiness asset: {report.summary.pqcReadinessPercent}%
+                {ui.kpiSafeSub(report.summary.pqcReadinessPercent)}
               </span>
             </div>
           </div>
@@ -418,13 +492,13 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-black/60 border border-white/10 rounded-2xl p-3.5">
             <div className="flex flex-wrap items-center gap-1.5">
               {[
-                { id: 'all', label: `Tutti (${report.summary.totalAssets})` },
-                { id: 'critical', label: `Critici (${report.summary.criticalCount})` },
+                { id: 'all', label: ui.filterAll(report.summary.totalAssets) },
+                { id: 'critical', label: ui.filterCritical(report.summary.criticalCount) },
                 {
                   id: 'high_med',
-                  label: `Alto/Medio (${report.summary.highCount + report.summary.mediumCount})`,
+                  label: ui.filterHighMed(report.summary.highCount + report.summary.mediumCount),
                 },
-                { id: 'safe', label: `Quantum-Safe (${report.summary.safeCount})` },
+                { id: 'safe', label: ui.filterSafe(report.summary.safeCount) },
               ].map((tab) => (
                 <button
                   key={tab.id}
@@ -447,7 +521,7 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Filtra per algoritmo o file..."
+                placeholder={ui.searchPlaceholder}
                 className="w-full bg-black/70 border border-white/15 rounded-xl pl-9 pr-3 py-2 text-xs font-mono text-white placeholder:text-gray-600 outline-none focus:border-quantum-primary"
               />
             </div>
@@ -459,9 +533,7 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
               <div className="p-8 text-center space-y-2">
                 <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
                 <p className="text-sm font-sans font-bold text-white">
-                  {report.findings.length === 0
-                    ? 'Nessuna primitiva crittografica legacy rilevata nei file caricati.'
-                    : 'Nessun risultato corrisponde ai filtri attuali.'}
+                  {report.findings.length === 0 ? ui.noFindingsEmpty : ui.noFindingsFiltered}
                 </p>
               </div>
             ) : (
@@ -469,10 +541,10 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-white/10 bg-white/[0.03] text-[10px] font-mono uppercase tracking-wider text-gray-400">
-                      <th className="py-3 px-4">Rischio</th>
-                      <th className="py-3 px-4">File / Riga</th>
-                      <th className="py-3 px-4">Algoritmo Rilevato</th>
-                      <th className="py-3 px-4">Azione Post-Quantum Raccomandata</th>
+                      <th className="py-3 px-4">{ui.thRisk}</th>
+                      <th className="py-3 px-4">{ui.thFileLine}</th>
+                      <th className="py-3 px-4">{ui.thAlgorithm}</th>
+                      <th className="py-3 px-4">{ui.thAction}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/10 text-xs">
@@ -488,12 +560,12 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
 
                       const riskLabel =
                         f.riskLevel === 'critical'
-                          ? 'CRITICO'
+                          ? ui.riskCritical
                           : f.riskLevel === 'high'
-                          ? 'ALTO'
+                          ? ui.riskHigh
                           : f.riskLevel === 'medium'
-                          ? 'MEDIO'
-                          : 'SICURO';
+                          ? ui.riskMedium
+                          : ui.riskSafe;
 
                       return (
                         <tr key={f.id} className="hover:bg-white/[0.02] align-top">
@@ -513,7 +585,7 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
                           <td className="py-3.5 px-4 font-mono text-gray-300 whitespace-nowrap">
                             <div className="font-bold text-white">{f.fileName}</div>
                             <div className="text-[11px] text-gray-500 tabular-nums">
-                              {f.lineNumber ? `Riga ${f.lineNumber}` : f.category}
+                              {f.lineNumber ? ui.linePrefix(f.lineNumber) : f.category}
                             </div>
                           </td>
                           <td className="py-3.5 px-4 space-y-1 max-w-xs">

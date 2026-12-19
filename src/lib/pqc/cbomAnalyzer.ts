@@ -553,7 +553,629 @@ export function scanCbomFiles(files: Array<{ name: string; content: string }>): 
   };
 }
 
-export function toCycloneDxCbomJson(report: CbomScanReport): string {
+export type CycloneDxSpecVersion = '1.6' | '1.7';
+
+interface Cdx17RelatedAsset {
+  type: string;
+  ref: string;
+}
+
+interface Cdx17AlgorithmProperties {
+  primitive:
+    | 'drbg'
+    | 'mac'
+    | 'block-cipher'
+    | 'stream-cipher'
+    | 'signature'
+    | 'hash'
+    | 'pke'
+    | 'xof'
+    | 'kdf'
+    | 'key-agree'
+    | 'kem'
+    | 'ae'
+    | 'combiner'
+    | 'key-wrap'
+    | 'other'
+    | 'unknown';
+  algorithmFamily?: string;
+  parameterSetIdentifier?: string;
+  ellipticCurve?: string;
+  executionEnvironment?:
+    | 'software-plain-ram'
+    | 'software-encrypted-ram'
+    | 'software-tee'
+    | 'hardware'
+    | 'other'
+    | 'unknown';
+  mode?: 'cbc' | 'ecb' | 'ccm' | 'gcm' | 'cfb' | 'ofb' | 'ctr' | 'other' | 'unknown';
+  padding?: 'pkcs5' | 'pkcs7' | 'pkcs1v15' | 'oaep' | 'raw' | 'other' | 'unknown';
+  cryptoFunctions?: Array<
+    | 'generate'
+    | 'keygen'
+    | 'encrypt'
+    | 'decrypt'
+    | 'digest'
+    | 'tag'
+    | 'keyderive'
+    | 'sign'
+    | 'verify'
+    | 'encapsulate'
+    | 'decapsulate'
+    | 'other'
+    | 'unknown'
+  >;
+  classicalSecurityLevel?: number;
+  nistQuantumSecurityLevel?: number;
+}
+
+interface ResolvedCdx17CryptoAsset {
+  name: string;
+  assetType: 'algorithm' | 'certificate' | 'protocol' | 'related-crypto-material';
+  oid?: string;
+  algorithmProperties?: Cdx17AlgorithmProperties;
+  certificateProperties?: {
+    certificateFormat: string;
+    certificateExtension?: string;
+    relatedCryptographicAssets?: Cdx17RelatedAsset[];
+  };
+  protocolProperties?: {
+    type: 'tls' | 'ssh' | 'ipsec' | 'ike' | 'dtls' | 'quic' | 'other' | 'unknown';
+    version?: string;
+    relatedCryptographicAssets?: Cdx17RelatedAsset[];
+  };
+  relatedCryptoMaterialProperties?: {
+    type: 'private-key' | 'public-key' | 'secret-key' | 'key' | 'other' | 'unknown';
+    algorithmRef?: string;
+    size?: number;
+    format?: string;
+    relatedCryptographicAssets?: Cdx17RelatedAsset[];
+  };
+}
+
+function generateBomUuid(): string {
+  const g = globalThis as { crypto?: { randomUUID?: () => string; getRandomValues?: (a: Uint8Array) => Uint8Array } };
+  if (g.crypto?.randomUUID) {
+    return `urn:uuid:${g.crypto.randomUUID()}`;
+  }
+  const bytes = new Uint8Array(16);
+  if (g.crypto?.getRandomValues) {
+    g.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 16; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `urn:uuid:${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+function rsaClassicalSecurityLevel(bits?: string): number | undefined {
+  switch (bits) {
+    case '1024':
+      return 80;
+    case '2048':
+      return 112;
+    case '3072':
+      return 128;
+    case '4096':
+      return 152;
+    default:
+      return undefined;
+  }
+}
+
+function detectEllipticCurveRegistry(text: string): {
+  ellipticCurve: string;
+  shortLabel: string;
+  classicalSecurityLevel: number;
+} | null {
+  if (/\b(P-256|secp256r1|prime256v1|ES256)\b/i.test(text)) {
+    return { ellipticCurve: 'nist/P-256', shortLabel: 'P-256', classicalSecurityLevel: 128 };
+  }
+  if (/\b(P-384|secp384r1|ES384)\b/i.test(text)) {
+    return { ellipticCurve: 'nist/P-384', shortLabel: 'P-384', classicalSecurityLevel: 192 };
+  }
+  if (/\b(P-521|secp521r1|ES512)\b/i.test(text)) {
+    return { ellipticCurve: 'nist/P-521', shortLabel: 'P-521', classicalSecurityLevel: 256 };
+  }
+  if (/\bsecp256k1\b/i.test(text)) {
+    return { ellipticCurve: 'secg/secp256k1', shortLabel: 'secp256k1', classicalSecurityLevel: 128 };
+  }
+  if (/\bEd25519\b/i.test(text)) {
+    return { ellipticCurve: 'other/Ed25519', shortLabel: 'Ed25519', classicalSecurityLevel: 128 };
+  }
+  if (/\bEd448\b/i.test(text)) {
+    return { ellipticCurve: 'other/Ed448', shortLabel: 'Ed448', classicalSecurityLevel: 224 };
+  }
+  if (/\bX25519\b/i.test(text)) {
+    return { ellipticCurve: 'other/Curve25519', shortLabel: 'Curve25519', classicalSecurityLevel: 128 };
+  }
+  if (/\bX448\b/i.test(text)) {
+    return { ellipticCurve: 'other/Curve448', shortLabel: 'Curve448', classicalSecurityLevel: 224 };
+  }
+  return null;
+}
+
+function resolveCycloneDx17Asset(finding: CbomFinding): ResolvedCdx17CryptoAsset {
+  const combined = `${finding.detectedAlgorithm} ${finding.snippet}`;
+  const algLower = finding.detectedAlgorithm.toLowerCase();
+
+  // 1. Protocol assets (TLS / SSL)
+  if (finding.category === 'protocol') {
+    const versionMatch = combined.match(/TLSv?(\d\.\d)/i) || combined.match(/SSLv(\d(?:\.\d)?)/i);
+    const isSsl = /SSLv/i.test(combined) && !/TLS/i.test(combined);
+    const version = versionMatch ? versionMatch[1] : undefined;
+    return {
+      name: isSsl ? `SSL${version ? ` ${version}` : ''}` : `TLS${version ? ` ${version}` : ''}`,
+      assetType: 'protocol',
+      protocolProperties: {
+        type: isSsl ? 'other' : 'tls',
+        ...(version ? { version } : {}),
+      },
+    };
+  }
+
+  // 2. Certificate / PEM key material assets
+  if (finding.category === 'certificate') {
+    const isPrivateKey = /PEM .*PRIVATE/i.test(finding.detectedAlgorithm);
+    const isPublicKeyPem = /PEM .*PUBLIC KEY/i.test(finding.detectedAlgorithm);
+    const isEcc = /ECC|EC PRIVATE|ECDSA|Ed25519|X25519/i.test(finding.detectedAlgorithm);
+    const isRsa = /RSA/i.test(finding.detectedAlgorithm);
+
+    let oid: string | undefined;
+    const oidMatch = finding.detectedAlgorithm.match(/OID\s+([\d.]+)/i);
+    if (oidMatch) oid = oidMatch[1];
+
+    if (isPrivateKey || isPublicKeyPem) {
+      return {
+        name: finding.detectedAlgorithm,
+        assetType: 'related-crypto-material',
+        ...(oid ? { oid } : {}),
+        relatedCryptoMaterialProperties: {
+          type: isPrivateKey ? 'private-key' : 'public-key',
+          format: 'PEM',
+          ...(isRsa ? { size: 2048 } : isEcc ? { size: 256 } : {}),
+        },
+      };
+    }
+
+    const extMatch = finding.fileName.match(/\.([a-z0-9]+)$/i);
+    return {
+      name: finding.detectedAlgorithm,
+      assetType: 'certificate',
+      ...(oid ? { oid } : {}),
+      certificateProperties: {
+        certificateFormat: 'X.509',
+        ...(extMatch ? { certificateExtension: extMatch[1].toLowerCase() } : { certificateExtension: 'pem' }),
+      },
+    };
+  }
+
+  // 3. Hybrid X25519 + ML-KEM-768
+  if (algLower.includes('ibrido x25519') || /\b(X25519\s*\+\s*ML-KEM|ml_kem768_x25519|X25519MLKEM768)\b/i.test(combined)) {
+    return {
+      name: 'X25519+ML-KEM-768',
+      assetType: 'algorithm',
+      algorithmProperties: {
+        primitive: 'combiner',
+        algorithmFamily: 'ML-KEM',
+        parameterSetIdentifier: '768',
+        ellipticCurve: 'other/Curve25519',
+        cryptoFunctions: ['encapsulate', 'decapsulate'],
+        classicalSecurityLevel: 128,
+        nistQuantumSecurityLevel: 3,
+      },
+    };
+  }
+
+  // 4. ML-KEM (FIPS 203)
+  if (algLower.includes('ml-kem') || /\bml_kem(?:512|768|1024)\b/i.test(combined)) {
+    const paramMatch = combined.match(/ML-KEM-?(512|768|1024)|ml_kem(512|768|1024)/i);
+    const param = paramMatch?.[1] || paramMatch?.[2] || '768';
+    const secMap: Record<string, { classical: number; nist: number; oid: string }> = {
+      '512': { classical: 128, nist: 1, oid: '2.16.840.1.101.3.4.4.1' },
+      '768': { classical: 192, nist: 3, oid: '2.16.840.1.101.3.4.4.2' },
+      '1024': { classical: 256, nist: 5, oid: '2.16.840.1.101.3.4.4.3' },
+    };
+    const sec = secMap[param] || secMap['768'];
+    return {
+      name: `ML-KEM-${param}`,
+      assetType: 'algorithm',
+      oid: sec.oid,
+      algorithmProperties: {
+        primitive: 'kem',
+        algorithmFamily: 'ML-KEM',
+        parameterSetIdentifier: param,
+        cryptoFunctions: ['keygen', 'encapsulate', 'decapsulate'],
+        classicalSecurityLevel: sec.classical,
+        nistQuantumSecurityLevel: sec.nist,
+      },
+    };
+  }
+
+  // 5. ML-DSA / SLH-DSA (FIPS 204 / FIPS 205)
+  if (algLower.includes('ml-dsa') || algLower.includes('slh-dsa') || /\bml_dsa(?:44|65|87)\b/i.test(combined)) {
+    if (/\bSLH-DSA\b/i.test(combined) && !/ML-DSA|ml_dsa/i.test(combined)) {
+      return {
+        name: 'SLH-DSA',
+        assetType: 'algorithm',
+        algorithmProperties: {
+          primitive: 'signature',
+          algorithmFamily: 'SLH-DSA',
+          cryptoFunctions: ['keygen', 'sign', 'verify'],
+        },
+      };
+    }
+    const paramMatch = combined.match(/ML-DSA-?(44|65|87)|ml_dsa(44|65|87)/i);
+    const param = paramMatch?.[1] || paramMatch?.[2] || '65';
+    const secMap: Record<string, { classical: number; nist: number; oid: string }> = {
+      '44': { classical: 128, nist: 2, oid: '2.16.840.1.101.3.4.3.17' },
+      '65': { classical: 192, nist: 3, oid: '2.16.840.1.101.3.4.3.18' },
+      '87': { classical: 256, nist: 5, oid: '2.16.840.1.101.3.4.3.19' },
+    };
+    const sec = secMap[param] || secMap['65'];
+    return {
+      name: `ML-DSA-${param}`,
+      assetType: 'algorithm',
+      oid: sec.oid,
+      algorithmProperties: {
+        primitive: 'signature',
+        algorithmFamily: 'ML-DSA',
+        parameterSetIdentifier: param,
+        cryptoFunctions: ['keygen', 'sign', 'verify'],
+        classicalSecurityLevel: sec.classical,
+        nistQuantumSecurityLevel: sec.nist,
+      },
+    };
+  }
+
+  // 6. AES-256-GCM / PBKDF2-SHA512
+  if (algLower.includes('aes-256-gcm') || algLower.includes('pbkdf2')) {
+    if (/\bPBKDF2/i.test(finding.snippet) && !/AES-256-GCM/i.test(finding.snippet)) {
+      return {
+        name: 'PBKDF2-HMAC-SHA512',
+        assetType: 'algorithm',
+        oid: '1.2.840.113549.1.5.12',
+        algorithmProperties: {
+          primitive: 'kdf',
+          algorithmFamily: 'PBKDF2',
+          parameterSetIdentifier: '512',
+          cryptoFunctions: ['keyderive'],
+        },
+      };
+    }
+    return {
+      name: 'AES-256-GCM',
+      assetType: 'algorithm',
+      oid: '2.16.840.1.101.3.4.1.46',
+      algorithmProperties: {
+        primitive: 'ae',
+        algorithmFamily: 'AES',
+        parameterSetIdentifier: '256',
+        mode: 'gcm',
+        cryptoFunctions: ['encrypt', 'decrypt', 'tag'],
+        classicalSecurityLevel: 256,
+        nistQuantumSecurityLevel: 5,
+      },
+    };
+  }
+
+  // 7. AES-128 (Grover key halving)
+  if (algLower.includes('aes-128')) {
+    const modeMatch = finding.snippet.match(/AES[-_ ]?128[-_ ](GCM|CBC|CTR|CCM|ECB)/i);
+    const modeRaw = modeMatch?.[1]?.toLowerCase();
+    const isAe = modeRaw === 'gcm' || modeRaw === 'ccm';
+    const validMode =
+      modeRaw === 'gcm' || modeRaw === 'cbc' || modeRaw === 'ctr' || modeRaw === 'ccm' || modeRaw === 'ecb'
+        ? modeRaw
+        : undefined;
+    return {
+      name: validMode ? `AES-128-${validMode.toUpperCase()}` : 'AES-128',
+      assetType: 'algorithm',
+      ...(validMode === 'gcm' ? { oid: '2.16.840.1.101.3.4.1.6' } : {}),
+      algorithmProperties: {
+        primitive: isAe ? 'ae' : 'block-cipher',
+        algorithmFamily: 'AES',
+        parameterSetIdentifier: '128',
+        ...(validMode ? { mode: validMode } : {}),
+        cryptoFunctions: isAe ? ['encrypt', 'decrypt', 'tag'] : ['encrypt', 'decrypt'],
+        classicalSecurityLevel: 128,
+        nistQuantumSecurityLevel: 1,
+      },
+    };
+  }
+
+  // 8. Legacy symmetric (3DES / RC4 / Blowfish / AES-ECB)
+  if (algLower.includes('3des') || algLower.includes('ecb')) {
+    if (/\bAES[-_ /]?(128|192|256)?[-_ /]?ECB\b/i.test(finding.snippet)) {
+      const bitsMatch = finding.snippet.match(/AES[-_ /]?(128|192|256)/i);
+      const bits = bitsMatch?.[1];
+      return {
+        name: bits ? `AES-${bits}-ECB` : 'AES-ECB',
+        assetType: 'algorithm',
+        algorithmProperties: {
+          primitive: 'block-cipher',
+          algorithmFamily: 'AES',
+          ...(bits ? { parameterSetIdentifier: bits, classicalSecurityLevel: Number(bits) } : {}),
+          mode: 'ecb',
+          cryptoFunctions: ['encrypt', 'decrypt'],
+          nistQuantumSecurityLevel: 0,
+        },
+      };
+    }
+    if (/\b(RC4|ARC4)\b/i.test(finding.snippet)) {
+      return {
+        name: 'RC4',
+        assetType: 'algorithm',
+        algorithmProperties: {
+          primitive: 'stream-cipher',
+          algorithmFamily: 'RC4',
+          cryptoFunctions: ['encrypt', 'decrypt'],
+          classicalSecurityLevel: 0,
+          nistQuantumSecurityLevel: 0,
+        },
+      };
+    }
+    if (/\bBlowfish\b/i.test(finding.snippet)) {
+      return {
+        name: 'Blowfish',
+        assetType: 'algorithm',
+        algorithmProperties: {
+          primitive: 'block-cipher',
+          algorithmFamily: 'Blowfish',
+          cryptoFunctions: ['encrypt', 'decrypt'],
+          nistQuantumSecurityLevel: 0,
+        },
+      };
+    }
+    return {
+      name: '3DES',
+      assetType: 'algorithm',
+      algorithmProperties: {
+        primitive: 'block-cipher',
+        algorithmFamily: '3DES',
+        cryptoFunctions: ['encrypt', 'decrypt'],
+        classicalSecurityLevel: 112,
+        nistQuantumSecurityLevel: 0,
+      },
+    };
+  }
+
+  // 9. SHA-1
+  if (algLower.includes('sha-1')) {
+    return {
+      name: 'SHA-1',
+      assetType: 'algorithm',
+      oid: '1.3.14.3.2.26',
+      algorithmProperties: {
+        primitive: 'hash',
+        algorithmFamily: 'SHA-1',
+        parameterSetIdentifier: '160',
+        cryptoFunctions: ['digest'],
+        classicalSecurityLevel: 0,
+        nistQuantumSecurityLevel: 0,
+      },
+    };
+  }
+
+  // 10. MD5
+  if (algLower.includes('md5')) {
+    return {
+      name: 'MD5',
+      assetType: 'algorithm',
+      oid: '1.2.840.113549.2.5',
+      algorithmProperties: {
+        primitive: 'hash',
+        algorithmFamily: 'MD5',
+        parameterSetIdentifier: '128',
+        cryptoFunctions: ['digest'],
+        classicalSecurityLevel: 0,
+        nistQuantumSecurityLevel: 0,
+      },
+    };
+  }
+
+  // 11. ECDSA / EdDSA
+  if (algLower.includes('ecdsa') || algLower.includes('eddsa')) {
+    const curveInfo = detectEllipticCurveRegistry(finding.snippet);
+    const isEd = /\b(Ed25519|Ed448|EdDSA)\b/i.test(finding.snippet);
+    const family = isEd ? 'EdDSA' : 'ECDSA';
+    const name = isEd
+      ? curveInfo?.shortLabel || 'EdDSA'
+      : curveInfo
+      ? `ECDSA ${curveInfo.shortLabel}`
+      : 'ECDSA';
+    return {
+      name,
+      assetType: 'algorithm',
+      algorithmProperties: {
+        primitive: 'signature',
+        algorithmFamily: family,
+        ...(curveInfo
+          ? {
+              ellipticCurve: curveInfo.ellipticCurve,
+              classicalSecurityLevel: curveInfo.classicalSecurityLevel,
+            }
+          : {}),
+        cryptoFunctions: ['sign', 'verify'],
+        nistQuantumSecurityLevel: 0,
+      },
+    };
+  }
+
+  // 12. ECDH / X25519 / X448 / Diffie-Hellman
+  if (algLower.includes('ecdh') || algLower.includes('diffie-hellman')) {
+    if (/\bDiffie[-_ ]?Hellman\b/i.test(finding.snippet) && !/ECDH/i.test(finding.snippet)) {
+      return {
+        name: 'Diffie-Hellman',
+        assetType: 'algorithm',
+        algorithmProperties: {
+          primitive: 'key-agree',
+          algorithmFamily: 'FFDH',
+          nistQuantumSecurityLevel: 0,
+        },
+      };
+    }
+    const curveInfo = detectEllipticCurveRegistry(finding.snippet);
+    const isX = /\b(X25519|X448)\b/i.test(finding.snippet);
+    const name = isX
+      ? /\bX448\b/i.test(finding.snippet)
+        ? 'X448'
+        : 'X25519'
+      : curveInfo
+      ? `ECDH ${curveInfo.shortLabel}`
+      : 'ECDH';
+    return {
+      name,
+      assetType: 'algorithm',
+      algorithmProperties: {
+        primitive: 'key-agree',
+        algorithmFamily: 'ECDH',
+        ...(curveInfo
+          ? {
+              ellipticCurve: curveInfo.ellipticCurve,
+              classicalSecurityLevel: curveInfo.classicalSecurityLevel,
+            }
+          : {}),
+        cryptoFunctions: ['keygen'],
+        nistQuantumSecurityLevel: 0,
+      },
+    };
+  }
+
+  // 13. DSA
+  if (/\bDSA\b/i.test(finding.detectedAlgorithm) && !algLower.includes('ecdsa') && !algLower.includes('ml-dsa') && !algLower.includes('eddsa') && !algLower.includes('slh-dsa')) {
+    const bitsMatch = finding.snippet.match(/DSA[-_ ]?(1024|2048|3072)/i);
+    const bits = bitsMatch?.[1];
+    const classical = rsaClassicalSecurityLevel(bits);
+    return {
+      name: bits ? `DSA-${bits}` : 'DSA',
+      assetType: 'algorithm',
+      algorithmProperties: {
+        primitive: 'signature',
+        algorithmFamily: 'DSA',
+        ...(bits ? { parameterSetIdentifier: bits } : {}),
+        ...(classical !== undefined ? { classicalSecurityLevel: classical } : {}),
+        cryptoFunctions: ['sign', 'verify'],
+        nistQuantumSecurityLevel: 0,
+      },
+    };
+  }
+
+  // 14. RSA (PKCS#1 / OAEP / PSS / RS256 / generic RSA-2048)
+  if (algLower.includes('rsa')) {
+    const bitsMatch = finding.snippet.match(/RSA[-_ ]?(1024|2048|3072|4096)/i);
+    const bits = bitsMatch?.[1];
+    const classical = rsaClassicalSecurityLevel(bits);
+    const isOaep = /RSA[-_ ]?OAEP/i.test(finding.snippet);
+    const isPss = /RSA[-_ ]?PSS|\bPS(256|384|512)\b/i.test(finding.snippet);
+    const isSig = /\b(RS256|RS384|RS512|sha256WithRSAEncryption)\b/i.test(finding.snippet);
+
+    if (isOaep) {
+      return {
+        name: bits ? `RSA-OAEP-${bits}` : 'RSA-OAEP',
+        assetType: 'algorithm',
+        oid: '1.2.840.113549.1.1.7',
+        algorithmProperties: {
+          primitive: 'pke',
+          algorithmFamily: 'RSAES-OAEP',
+          ...(bits ? { parameterSetIdentifier: bits } : {}),
+          padding: 'oaep',
+          cryptoFunctions: ['encrypt', 'decrypt'],
+          ...(classical !== undefined ? { classicalSecurityLevel: classical } : {}),
+          nistQuantumSecurityLevel: 0,
+        },
+      };
+    }
+    if (isPss) {
+      return {
+        name: bits ? `RSASSA-PSS-${bits}` : 'RSASSA-PSS',
+        assetType: 'algorithm',
+        oid: '1.2.840.113549.1.1.10',
+        algorithmProperties: {
+          primitive: 'signature',
+          algorithmFamily: 'RSASSA-PSS',
+          ...(bits ? { parameterSetIdentifier: bits } : {}),
+          cryptoFunctions: ['sign', 'verify'],
+          ...(classical !== undefined ? { classicalSecurityLevel: classical } : {}),
+          nistQuantumSecurityLevel: 0,
+        },
+      };
+    }
+    if (isSig) {
+      const algMatch = finding.snippet.match(/\b(RS256|RS384|RS512)\b/i);
+      const label = algMatch ? algMatch[1].toUpperCase() : bits ? `RSASSA-PKCS1-${bits}` : 'RSASSA-PKCS1-v1_5';
+      return {
+        name: label,
+        assetType: 'algorithm',
+        oid: '1.2.840.113549.1.1.11',
+        algorithmProperties: {
+          primitive: 'signature',
+          algorithmFamily: 'RSASSA-PKCS1',
+          ...(bits ? { parameterSetIdentifier: bits } : {}),
+          padding: 'pkcs1v15',
+          cryptoFunctions: ['sign', 'verify'],
+          ...(classical !== undefined ? { classicalSecurityLevel: classical } : {}),
+          nistQuantumSecurityLevel: 0,
+        },
+      };
+    }
+    return {
+      name: bits ? `RSA-${bits}` : finding.category === 'dependency' ? finding.detectedAlgorithm : 'RSA',
+      assetType: 'algorithm',
+      oid: '1.2.840.113549.1.1.1',
+      algorithmProperties: {
+        primitive: 'pke',
+        algorithmFamily: 'RSAES-PKCS1',
+        ...(bits ? { parameterSetIdentifier: bits } : {}),
+        padding: 'pkcs1v15',
+        cryptoFunctions: ['encrypt', 'decrypt'],
+        ...(classical !== undefined ? { classicalSecurityLevel: classical } : {}),
+        nistQuantumSecurityLevel: 0,
+      },
+    };
+  }
+
+  // 15. Dependency fallback (e.g., @noble/post-quantum, jsonwebtoken, jose, crystals-kyber)
+  if (algLower.includes('kyber')) {
+    return {
+      name: finding.detectedAlgorithm,
+      assetType: 'algorithm',
+      algorithmProperties: {
+        primitive: 'kem',
+        cryptoFunctions: ['keygen', 'encapsulate', 'decapsulate'],
+      },
+    };
+  }
+  if (algLower.includes('suite crittografica post-quantum')) {
+    return {
+      name: finding.detectedAlgorithm,
+      assetType: 'algorithm',
+      algorithmProperties: {
+        primitive: 'kem',
+        algorithmFamily: 'ML-KEM',
+        parameterSetIdentifier: '768',
+        cryptoFunctions: ['keygen', 'encapsulate', 'decapsulate'],
+        classicalSecurityLevel: 192,
+        nistQuantumSecurityLevel: 3,
+      },
+    };
+  }
+
+  return {
+    name: finding.detectedAlgorithm,
+    assetType: 'algorithm',
+    algorithmProperties: {
+      primitive: 'unknown',
+      ...(finding.riskLevel === 'critical' || finding.riskLevel === 'high'
+        ? { nistQuantumSecurityLevel: 0 }
+        : {}),
+    },
+  };
+}
+
+export function toCycloneDx16CbomJson(report: CbomScanReport): string {
   const cycloneDx = {
     bomFormat: 'CycloneDX',
     specVersion: '1.6',
@@ -599,6 +1221,173 @@ export function toCycloneDxCbomJson(report: CbomScanReport): string {
     })),
   };
   return JSON.stringify(cycloneDx, null, 2);
+}
+
+export function toCycloneDx17CbomJson(report: CbomScanReport): string {
+  const resolvedList = report.findings.map((finding) => ({
+    finding,
+    resolved: resolveCycloneDx17Asset(finding),
+  }));
+
+  // Index assets by file to build valid relatedCryptographicAssets & dependency links
+  const algRefsByFile = new Map<string, string[]>();
+  const allRefs: string[] = [];
+  for (const item of resolvedList) {
+    allRefs.push(item.finding.id);
+    if (item.resolved.assetType === 'algorithm') {
+      const list = algRefsByFile.get(item.finding.fileName) ?? [];
+      list.push(item.finding.id);
+      algRefsByFile.set(item.finding.fileName, list);
+    }
+  }
+
+  const allAlgRefs = resolvedList
+    .filter((i) => i.resolved.assetType === 'algorithm')
+    .map((i) => i.finding.id);
+
+  const dependencies: Array<{ ref: string; dependsOn?: string[] }> = [
+    {
+      ref: 'root-app',
+      ...(allRefs.length > 0 ? { dependsOn: allRefs } : {}),
+    },
+  ];
+
+  const components = resolvedList.map(({ finding, resolved }) => {
+    const fileAlgRefs = (algRefsByFile.get(finding.fileName) ?? []).filter((r) => r !== finding.id);
+    const linkedAlgRefs = fileAlgRefs.length > 0 ? fileAlgRefs : allAlgRefs.filter((r) => r !== finding.id);
+
+    const cryptoProperties: Record<string, unknown> = {
+      assetType: resolved.assetType,
+      ...(resolved.oid ? { oid: resolved.oid } : {}),
+    };
+
+    if (resolved.assetType === 'algorithm' && resolved.algorithmProperties) {
+      cryptoProperties.algorithmProperties = resolved.algorithmProperties;
+    } else if (resolved.assetType === 'certificate' && resolved.certificateProperties) {
+      const related: Cdx17RelatedAsset[] = linkedAlgRefs.map((ref) => ({
+        type: 'algorithm',
+        ref,
+      }));
+      cryptoProperties.certificateProperties = {
+        ...resolved.certificateProperties,
+        ...(related.length > 0 ? { relatedCryptographicAssets: related } : {}),
+      };
+      if (related.length > 0) {
+        dependencies.push({ ref: finding.id, dependsOn: linkedAlgRefs });
+      }
+    } else if (resolved.assetType === 'protocol' && resolved.protocolProperties) {
+      const related: Cdx17RelatedAsset[] = linkedAlgRefs.map((ref) => ({
+        type: 'algorithm',
+        ref,
+      }));
+      cryptoProperties.protocolProperties = {
+        ...resolved.protocolProperties,
+        ...(related.length > 0 ? { relatedCryptographicAssets: related } : {}),
+      };
+      if (related.length > 0) {
+        dependencies.push({ ref: finding.id, dependsOn: linkedAlgRefs });
+      }
+    } else if (
+      resolved.assetType === 'related-crypto-material' &&
+      resolved.relatedCryptoMaterialProperties
+    ) {
+      const related: Cdx17RelatedAsset[] = linkedAlgRefs.map((ref) => ({
+        type: 'algorithm',
+        ref,
+      }));
+      cryptoProperties.relatedCryptoMaterialProperties = {
+        ...resolved.relatedCryptoMaterialProperties,
+        ...(linkedAlgRefs[0] ? { algorithmRef: linkedAlgRefs[0] } : {}),
+        ...(related.length > 0 ? { relatedCryptographicAssets: related } : {}),
+      };
+      if (related.length > 0) {
+        dependencies.push({ ref: finding.id, dependsOn: linkedAlgRefs });
+      }
+    }
+
+    const properties = [
+      { name: 'pqc:riskLevel', value: finding.riskLevel },
+      { name: 'pqc:quantumThreat', value: finding.quantumThreat },
+      { name: 'pqc:hndlRiskLevel', value: finding.hndlRiskLevel },
+      { name: 'pqc:hndlRiskLabel', value: finding.hndlRiskLabel },
+      { name: 'pqc:recommendedReplacement', value: finding.recommendedPqc },
+      { name: 'pqc:sourceCategory', value: finding.category },
+    ];
+
+    if (finding.quantumThreat === 'Shor (Asymmetric Break)') {
+      properties.push({ name: 'pqc:shorVulnerable', value: 'true' });
+    }
+    if (finding.quantumThreat === 'Grover (Key Halving)') {
+      properties.push({ name: 'pqc:groverImpacted', value: 'true' });
+    }
+
+    return {
+      type: 'cryptographic-asset',
+      'bom-ref': finding.id,
+      name: resolved.name,
+      description: finding.rationale,
+      cryptoProperties,
+      evidence: {
+        occurrences: [
+          {
+            location: finding.fileName,
+            ...(finding.lineNumber !== undefined ? { line: finding.lineNumber } : {}),
+            additionalContext: finding.snippet,
+          },
+        ],
+      },
+      properties,
+    };
+  });
+
+  const cycloneDx = {
+    $schema: 'http://cyclonedx.org/schema/bom-1.7.schema.json',
+    bomFormat: 'CycloneDX',
+    specVersion: '1.7',
+    serialNumber: generateBomUuid(),
+    version: 1,
+    metadata: {
+      timestamp: report.scannedAt,
+      tools: {
+        components: [
+          {
+            type: 'application',
+            name: 'Quantum Engine CBOM Scanner',
+            description: 'Zero-Upload offline browser CBOM analyzer',
+          },
+        ],
+      },
+      component: {
+        type: 'application',
+        'bom-ref': 'root-app',
+        name: 'Scanned Project Workspace',
+      },
+      properties: [
+        { name: 'cbom:specRelease', value: '2025-10' },
+        { name: 'cbom:analysisMode', value: 'offline-zero-upload' },
+        { name: 'cbom:totalAssets', value: String(report.summary.totalAssets) },
+        { name: 'cbom:criticalCount', value: String(report.summary.criticalCount) },
+        { name: 'cbom:highCount', value: String(report.summary.highCount) },
+        { name: 'cbom:mediumCount', value: String(report.summary.mediumCount) },
+        { name: 'cbom:safeCount', value: String(report.summary.safeCount) },
+        { name: 'cbom:hndlExposedCount', value: String(report.summary.hndlExposedCount) },
+        { name: 'cbom:pqcReadinessPercent', value: String(report.summary.pqcReadinessPercent) },
+      ],
+    },
+    components,
+    dependencies,
+  };
+
+  return JSON.stringify(cycloneDx, null, 2);
+}
+
+export function toCycloneDxCbomJson(
+  report: CbomScanReport,
+  specVersion: CycloneDxSpecVersion = '1.7'
+): string {
+  return specVersion === '1.6'
+    ? toCycloneDx16CbomJson(report)
+    : toCycloneDx17CbomJson(report);
 }
 
 export const CBOM_SAMPLE_PRESETS: Array<{

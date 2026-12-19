@@ -34,6 +34,8 @@ test('CBOM Scanner flags HNDL exposure on legacy/TLS/vendor_ma presets and Cyclo
   assert.ok(vendorReport.summary.hndlExposedCount >= 2);
 
   const cyclone = JSON.parse(toCycloneDxCbomJson(vendorReport));
+  assert.equal(cyclone.bomFormat, 'CycloneDX');
+  assert.equal(cyclone.specVersion, '1.7');
   const props = cyclone.metadata?.properties ?? [];
   assert.ok(
     props.some((p: { name: string }) => p.name === 'cbom:hndlExposedCount'),
@@ -45,6 +47,82 @@ test('CBOM Scanner flags HNDL exposure on legacy/TLS/vendor_ma presets and Cyclo
     ),
     'CycloneDX components must include pqc:hndlRiskLevel'
   );
+
+  // Verify 1.6 compatibility export remains intact
+  const cyclone16 = JSON.parse(toCycloneDxCbomJson(vendorReport, '1.6'));
+  assert.equal(cyclone16.bomFormat, 'CycloneDX');
+  assert.equal(cyclone16.specVersion, '1.6');
+});
+
+test('CycloneDX 1.7 export emits canonical algorithmProperties without deprecated curve', () => {
+  const sampleReport = scanCbomFiles([
+    {
+      name: 'audit_sample.ts',
+      content: [
+        'export const legacyAsym = "RSA-2048";',
+        'export const legacySig = "ECDSA P-256";',
+        'export const pqcKem = "ML-KEM-768";',
+        'export const pqcSig = "ML-DSA-65";',
+        'export const symSafe = "AES-256-GCM";',
+        'export const symWeak = "AES-128";',
+        'export const hashWeak = "SHA-1";',
+      ].join('\n'),
+    },
+  ]);
+
+  const cdx17 = JSON.parse(toCycloneDxCbomJson(sampleReport, '1.7'));
+  assert.equal(cdx17.bomFormat, 'CycloneDX');
+  assert.equal(cdx17.specVersion, '1.7');
+
+  const byName = new Map<string, any>(cdx17.components.map((c: any) => [c.name, c]));
+
+  // Never emit deprecated `curve` field in 1.7
+  for (const comp of cdx17.components) {
+    assert.equal(comp.type, 'cryptographic-asset');
+    assert.equal(comp.cryptoProperties?.algorithmProperties?.curve, undefined);
+  }
+
+  const mlKem = byName.get('ML-KEM-768');
+  assert.equal(mlKem.cryptoProperties.algorithmProperties.algorithmFamily, 'ML-KEM');
+  assert.equal(mlKem.cryptoProperties.algorithmProperties.primitive, 'kem');
+  assert.equal(mlKem.cryptoProperties.algorithmProperties.parameterSetIdentifier, '768');
+  assert.equal(mlKem.cryptoProperties.algorithmProperties.nistQuantumSecurityLevel, 3);
+
+  const mlDsa = byName.get('ML-DSA-65');
+  assert.equal(mlDsa.cryptoProperties.algorithmProperties.algorithmFamily, 'ML-DSA');
+  assert.equal(mlDsa.cryptoProperties.algorithmProperties.primitive, 'signature');
+  assert.equal(mlDsa.cryptoProperties.algorithmProperties.parameterSetIdentifier, '65');
+  assert.equal(mlDsa.cryptoProperties.algorithmProperties.nistQuantumSecurityLevel, 3);
+
+  const ecdsa = byName.get('ECDSA P-256');
+  assert.equal(ecdsa.cryptoProperties.algorithmProperties.algorithmFamily, 'ECDSA');
+  assert.equal(ecdsa.cryptoProperties.algorithmProperties.primitive, 'signature');
+  assert.equal(ecdsa.cryptoProperties.algorithmProperties.ellipticCurve, 'nist/P-256');
+  assert.equal(ecdsa.cryptoProperties.algorithmProperties.nistQuantumSecurityLevel, 0);
+
+  const rsa = byName.get('RSA-2048');
+  assert.equal(rsa.cryptoProperties.algorithmProperties.nistQuantumSecurityLevel, 0);
+  assert.equal(rsa.cryptoProperties.algorithmProperties.classicalSecurityLevel, 112);
+  assert.ok(
+    rsa.properties.some((p: { name: string; value: string }) => p.name === 'pqc:shorVulnerable' && p.value === 'true')
+  );
+
+  const aes256 = byName.get('AES-256-GCM');
+  assert.equal(aes256.cryptoProperties.algorithmProperties.algorithmFamily, 'AES');
+  assert.equal(aes256.cryptoProperties.algorithmProperties.primitive, 'ae');
+  assert.equal(aes256.cryptoProperties.algorithmProperties.mode, 'gcm');
+  assert.equal(aes256.cryptoProperties.algorithmProperties.parameterSetIdentifier, '256');
+
+  const aes128 = byName.get('AES-128');
+  assert.equal(aes128.cryptoProperties.algorithmProperties.algorithmFamily, 'AES');
+  assert.equal(aes128.cryptoProperties.algorithmProperties.parameterSetIdentifier, '128');
+  assert.ok(
+    aes128.properties.some((p: { name: string; value: string }) => p.name === 'pqc:groverImpacted' && p.value === 'true')
+  );
+
+  const sha1 = byName.get('SHA-1');
+  assert.equal(sha1.cryptoProperties.algorithmProperties.algorithmFamily, 'SHA-1');
+  assert.equal(sha1.cryptoProperties.algorithmProperties.primitive, 'hash');
 });
 
 test('QPU entropy seed extraction & PKI PEM bundle export work end-to-end', async () => {
