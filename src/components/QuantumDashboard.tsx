@@ -24,43 +24,43 @@ export default function QuantumDashboard({ sector, onBack, onSectorChange, onOpe
     <div
       className={
         isViewportLocked
-          ? 'flex flex-col flex-1 min-h-0 w-full max-w-screen-2xl mx-auto px-3 sm:px-6 pt-2 sm:pt-3 pb-14 sm:pb-16 overflow-hidden'
-          : 'min-h-screen p-3 sm:p-6 max-w-screen-2xl mx-auto pb-32'
+          ? 'flex flex-col flex-1 min-h-0 w-full max-w-screen-2xl mx-auto px-3 sm:px-6 pt-2 sm:pt-3 pb-20 sm:pb-16 overflow-hidden'
+          : 'min-h-screen p-3 sm:p-6 max-w-screen-2xl mx-auto pb-28 sm:pb-32'
       }
     >
       <nav
         className={
           isViewportLocked
-            ? 'shrink-0 flex items-center justify-between mb-2 gap-2'
+            ? 'shrink-0 flex items-center justify-between mb-2 gap-2 flex-wrap'
             : 'flex flex-col sm:flex-row items-stretch sm:items-center justify-between mb-4 sm:mb-8 gap-3 sm:gap-0'
         }
       >
-        <div className="flex items-center gap-3 sm:gap-4 flex-wrap">
+        <div className="flex items-center gap-2.5 sm:gap-4 flex-wrap">
           <button
             onClick={() => onBack(true)}
-            className="flex items-center gap-2 text-gray-400 hover:text-quantum-primary transition-colors py-1 cursor-pointer"
+            className="flex items-center gap-2 text-gray-400 hover:text-quantum-primary transition-colors py-1.5 min-h-[40px] cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4 sm:w-5 h-5" />
-            <span className="font-mono text-[10px] sm:text-sm tracking-widest uppercase">{t('dash_back_home')}</span>
+            <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5" />
+            <span className="font-mono text-[11px] sm:text-sm tracking-widest uppercase">{t('dash_back_home')}</span>
           </button>
           {['pqc_locker', 'pqc_keygen', 'pqc_chat', 'pqc_cbom'].includes(sector.id) && (
             <button
               onClick={() => onBack(false)}
-              className="flex items-center gap-2 text-emerald-400 hover:text-emerald-300 transition-colors py-1 px-3 bg-emerald-500/10 rounded-lg border border-emerald-500/20 cursor-pointer"
+              className="flex items-center gap-2 text-emerald-400 hover:text-emerald-300 transition-colors py-1.5 px-3 min-h-[40px] bg-emerald-500/10 rounded-lg border border-emerald-500/20 cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span className="font-mono text-[9px] sm:text-xs tracking-widest uppercase font-bold">{t('dash_back_pqc')}</span>
+              <span className="font-mono text-[10px] sm:text-xs tracking-widest uppercase font-bold">{t('dash_back_pqc')}</span>
             </button>
           )}
         </div>
-        <div className="flex items-center justify-between sm:justify-end gap-3 sm:gap-6 bg-black/20 sm:bg-transparent p-2 sm:p-0 rounded-lg border border-white/5 sm:border-none">
+        <div className="flex items-center justify-between sm:justify-end gap-3 sm:gap-6 bg-black/20 sm:bg-transparent px-2.5 py-1 sm:p-0 rounded-lg border border-white/5 sm:border-none">
           <button
             id="dashboard-help-btn"
             onClick={() => (onOpenHelp ? onOpenHelp() : onSectorChange ? onSectorChange('realq') : null)}
-            className="flex items-center gap-2 text-cyan-400 hover:text-cyan-300 transition-colors py-1 group cursor-pointer"
+            className="flex items-center gap-2 text-cyan-400 hover:text-cyan-300 transition-colors py-1.5 min-h-[40px] group cursor-pointer"
             title={t('dash_help_tooltip')}
           >
-            <HelpCircle className="w-4 h-4 sm:w-5 h-5 group-hover:scale-110 transition-transform" />
+            <HelpCircle className="w-4 h-4 sm:w-5 sm:h-5 group-hover:scale-110 transition-transform" />
             <span className="font-mono text-[10px] sm:text-xs tracking-widest uppercase hidden md:inline">{t('dash_help_label')}</span>
           </button>
         </div>

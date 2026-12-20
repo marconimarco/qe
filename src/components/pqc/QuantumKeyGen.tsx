@@ -49,6 +49,7 @@ import {
   parseQpuMeasurementCounts,
   QpuSeedExtractionResult,
 } from '../../lib/pqc/qpuEntropySeed';
+import PqcSignatureSuitePanel from './PqcSignatureSuitePanel';
 
 export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolean) => void }) {
   const { t, language } = useTranslation();
@@ -1073,6 +1074,9 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
           </AnimatePresence>
         </div>
       </div>
+
+      {/* PQC Digital Signature Suite: ML-DSA-65 (FIPS 204) & SLH-DSA (FIPS 205) */}
+      <PqcSignatureSuitePanel />
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4">
         <div className="p-4 bg-white/5 border border-white/10 rounded-2xl flex items-start gap-4">

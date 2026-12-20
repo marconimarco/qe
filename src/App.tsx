@@ -487,10 +487,10 @@ function AppContent({
       )}
 
       {/* Elegant glassmorphism Top Header bar (overflow-visible to let language dropdown show cleanly) */}
-      <header className="relative z-[100] w-full px-3 sm:px-6 py-2 sm:py-3 mx-auto max-w-7xl flex items-center justify-between gap-2 border-b border-white/5 bg-black/50 backdrop-blur-md overflow-visible shrink-0">
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <header className="relative z-[100] w-full px-3 sm:px-6 pt-safe pb-2 sm:py-3 mx-auto max-w-7xl flex items-center justify-between gap-1.5 sm:gap-2 border-b border-white/5 bg-black/60 backdrop-blur-md overflow-visible shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink">
           <Layers className="w-4 h-4 sm:w-5 sm:h-5 text-quantum-primary animate-pulse shrink-0" />
-          <span className="font-display font-black uppercase tracking-[0.1em] sm:tracking-[0.2em] text-[10px] sm:text-sm bg-gradient-to-r from-white via-gray-300 to-quantum-primary bg-clip-text text-transparent truncate max-w-[120px] min-[400px]:max-w-[170px] sm:max-w-none">
+          <span className="font-display font-black uppercase tracking-[0.08em] sm:tracking-[0.2em] text-[10px] sm:text-sm bg-gradient-to-r from-white via-gray-300 to-quantum-primary bg-clip-text text-transparent truncate max-w-[96px] min-[390px]:max-w-[140px] sm:max-w-none">
             {t('title')}
           </span>
         </div>
@@ -514,10 +514,10 @@ function AppContent({
                 });
                 setIsAdminUsersModalOpen(true);
               }}
-              className="flex items-center gap-1 px-2 sm:px-3 py-1.5 rounded-xl border border-quantum-primary/30 bg-quantum-primary/10 hover:bg-quantum-primary/20 text-quantum-primary text-[10px] sm:text-xs font-mono transition-all cursor-pointer shadow-[0_0_10px_rgba(0,242,255,0.15)] min-h-[32px] sm:min-h-[36px]"
+              className="flex items-center justify-center gap-1 px-2 sm:px-3 py-1.5 rounded-xl border border-quantum-primary/30 bg-quantum-primary/10 hover:bg-quantum-primary/20 text-quantum-primary text-[10px] sm:text-xs font-mono transition-all cursor-pointer shadow-[0_0_10px_rgba(0,242,255,0.15)] min-h-[38px] min-w-[38px] sm:min-h-[36px] sm:min-w-0"
               title="Apri pannello di controllo e gestione utenti"
             >
-              <Users className="w-3.5 h-3.5 shrink-0" />
+              <Users className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
               <span className="font-bold hidden md:inline">{t('user_management')}</span>
             </button>
           )}
@@ -540,25 +540,25 @@ function AppContent({
                 });
                 setIsDisclaimerModalOpen(true);
               }}
-              className="flex items-center gap-1 px-2 sm:px-3 py-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 text-[10px] sm:text-xs font-mono transition-all cursor-pointer shadow-[0_0_10px_rgba(245,158,11,0.15)] min-h-[32px] sm:min-h-[36px]"
+              className="flex items-center justify-center gap-1 px-2 sm:px-3 py-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 text-[10px] sm:text-xs font-mono transition-all cursor-pointer shadow-[0_0_10px_rgba(245,158,11,0.15)] min-h-[38px] min-w-[38px] sm:min-h-[36px] sm:min-w-0"
               title="Visualizza e modifica Note Legali (General Disclaimer 88 Articoli, EULA e NDA)"
             >
-              <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <AlertTriangle className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-amber-400 shrink-0" />
               <span className="font-bold hidden sm:inline">{t('disclaimer')}</span>
             </button>
           )}
 
           {/* Logged in User Profile badge */}
-          <div className="flex items-center gap-1 px-1.5 sm:px-2.5 py-1 sm:py-1.5 bg-white/[0.03] border border-white/10 rounded-xl text-[10px] sm:text-xs font-mono min-h-[32px] sm:min-h-[36px]">
+          <div className="flex items-center gap-1 px-2 sm:px-2.5 py-1.5 bg-white/[0.03] border border-white/10 rounded-xl text-[10px] sm:text-xs font-mono min-h-[38px] sm:min-h-[36px]">
             {currentUser.role === 'admin' ? (
-              <Crown className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-quantum-primary shrink-0" />
+              <Crown className="w-3.5 h-3.5 text-quantum-primary shrink-0" />
             ) : (
-              <User className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-cyan-300 shrink-0" />
+              <User className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
             )}
-            <span className="text-white font-bold max-w-[55px] min-[400px]:max-w-[80px] sm:max-w-[120px] truncate">
+            <span className="text-white font-bold hidden min-[420px]:inline max-w-[78px] sm:max-w-[120px] truncate">
               {currentUser.username === 'admin' ? t('role_chief_officer') : currentUser.name.split(' ')[0]}
             </span>
-            <span className={`px-1 py-0.2 text-[7.5px] sm:text-[9px] uppercase font-bold rounded ${
+            <span className={`px-1 py-0.5 text-[8px] sm:text-[9px] uppercase font-bold rounded ${
               currentUser.role === 'admin' 
                 ? 'bg-quantum-primary/20 text-quantum-primary border border-quantum-primary/40' 
                 : 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
@@ -585,10 +585,10 @@ function AppContent({
           <button
             id="logout-btn"
             onClick={onLogout}
-            className="flex items-center gap-1 px-2 sm:px-3 py-1.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 active:bg-red-500/35 text-red-300 border border-red-500/40 hover:border-red-500/60 text-xs font-mono font-bold transition-all cursor-pointer shadow-[0_0_12px_rgba(239,68,68,0.15)] min-h-[32px] sm:min-h-[36px]"
+            className="flex items-center justify-center gap-1 px-2 sm:px-3 py-1.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 active:bg-red-500/35 text-red-300 border border-red-500/40 hover:border-red-500/60 text-xs font-mono font-bold transition-all cursor-pointer shadow-[0_0_12px_rgba(239,68,68,0.15)] min-h-[38px] min-w-[38px] sm:min-h-[36px] sm:min-w-0"
             title="Sign out of session"
           >
-            <LogOut className="w-3.5 h-3.5 text-red-400 shrink-0" />
+            <LogOut className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-red-400 shrink-0" />
             <span className="hidden sm:inline">{t('logout')}</span>
           </button>
         </div>
@@ -777,15 +777,15 @@ function AppContent({
       )}
 
       {/* Footer / Status bar bar */}
-      <footer className="fixed bottom-0 left-0 right-0 p-2.5 sm:p-4 flex justify-between items-center bg-quantum-bg/90 backdrop-blur-md border-t border-white/10 z-20 select-none">
-        <div className="flex items-center gap-2 sm:gap-4">
+      <footer className="fixed bottom-0 left-0 right-0 px-3 pt-2 pb-safe sm:p-4 flex justify-between items-center gap-2 bg-quantum-bg/92 backdrop-blur-md border-t border-white/10 z-20 select-none">
+        <div className="flex items-center gap-2 sm:gap-4 min-w-0 flex-wrap">
           <button
             id="privacy-policy-footer-btn"
             onClick={() => setIsPrivacyPolicyOpen(true)}
-            className="text-[9px] sm:text-[10px] text-quantum-primary hover:text-white font-mono uppercase tracking-[0.15em] sm:tracking-[0.3em] flex items-center gap-1.5 transition-all cursor-pointer group hover:bg-white/5 px-2 py-1 rounded-lg border border-quantum-primary/20 hover:border-quantum-primary/60"
+            className="text-[10px] text-quantum-primary hover:text-white font-mono uppercase tracking-[0.12em] sm:tracking-[0.25em] flex items-center gap-1.5 transition-all cursor-pointer group hover:bg-white/5 px-2.5 py-1.5 min-h-[34px] rounded-lg border border-quantum-primary/25 hover:border-quantum-primary/60 whitespace-nowrap"
             title="View and edit Privacy Policy (SPARK QUANTUM ENGINE)"
           >
-            <ShieldCheck className="w-3.5 h-3.5 text-quantum-primary group-hover:scale-110 transition-transform" />
+            <ShieldCheck className="w-3.5 h-3.5 text-quantum-primary group-hover:scale-110 transition-transform shrink-0" />
             <span className="border-b border-quantum-primary/40 group-hover:border-white font-bold">{t('privacy_policy')}</span>
           </button>
 
@@ -794,10 +794,10 @@ function AppContent({
             <button
               id="trial-disclaimer-footer-btn"
               onClick={() => setIsTrialDisclaimerOpen(true)}
-              className="text-[9px] sm:text-[10px] text-amber-400 hover:text-white font-mono uppercase tracking-[0.15em] sm:tracking-[0.3em] flex items-center gap-1.5 transition-all cursor-pointer group hover:bg-white/5 px-2 py-1 rounded-lg border border-amber-500/20 hover:border-amber-500/60"
+              className="text-[10px] text-amber-400 hover:text-white font-mono uppercase tracking-[0.12em] sm:tracking-[0.25em] flex items-center gap-1.5 transition-all cursor-pointer group hover:bg-white/5 px-2.5 py-1.5 min-h-[34px] rounded-lg border border-amber-500/25 hover:border-amber-500/60 whitespace-nowrap"
               title={t('trial_disclaimer')}
             >
-              <AlertTriangle className="w-3.5 h-3.5 text-amber-400 group-hover:scale-110 transition-transform" />
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-400 group-hover:scale-110 transition-transform shrink-0" />
               <span className="border-b border-amber-400/40 group-hover:border-white font-bold">{t('trial_disclaimer')}</span>
             </button>
           )}
@@ -806,14 +806,14 @@ function AppContent({
           <button
             id="footer-quick-logout-btn"
             onClick={onLogout}
-            className="sm:hidden text-[9px] text-red-400 hover:text-red-300 font-mono uppercase flex items-center gap-1 transition-all cursor-pointer bg-red-500/10 px-2 py-1 rounded-lg border border-red-500/30"
+            className="sm:hidden text-[10px] text-red-400 hover:text-red-300 font-mono uppercase flex items-center gap-1 transition-all cursor-pointer bg-red-500/10 px-2.5 py-1.5 min-h-[34px] rounded-lg border border-red-500/30 whitespace-nowrap"
             title="Sign out of session"
           >
-            <LogOut className="w-3 h-3 text-red-400" />
+            <LogOut className="w-3.5 h-3.5 text-red-400 shrink-0" />
             <span className="font-bold">{t('logout')}</span>
           </button>
         </div>
-        <div className="text-[7px] sm:text-[10px] text-quantum-primary font-mono uppercase tracking-[0.2em] sm:tracking-[0.3em] animate-pulse">
+        <div className="hidden min-[460px]:block text-[9px] sm:text-[10px] text-quantum-primary font-mono uppercase tracking-[0.15em] sm:tracking-[0.3em] animate-pulse whitespace-nowrap shrink-0">
           {t('activeCore')}
         </div>
       </footer>

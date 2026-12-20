@@ -25,6 +25,7 @@ import {
   CryptoAgilitySubPage,
   HndlRiskAnalyzerSubPage,
   LegacyPaymentsSubPage,
+  ModularQuantumProcessorsSubPage,
   QkdNetworkSubPage,
 } from './cyberHub/QuantumCryptoSubPages';
 import {
@@ -204,6 +205,8 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
         return <RedTeamQuantumAiSubPage />;
       case 30:
         return <AcademyRecruitingSubPage />;
+      case 31:
+        return <ModularQuantumProcessorsSubPage />;
       default:
         return null;
     }
@@ -549,14 +552,14 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
               Nessun modulo corrisponde ai filtri selezionati
             </p>
             <p className="text-sm text-slate-400 max-w-md mx-auto">
-              Modifica la ricerca testuale, cambia normativa o torna alla vista completa dei 30 moduli.
+              Modifica la ricerca testuale, cambia normativa o torna alla vista completa dei {CYBER_HUB_MODULES.length} moduli.
             </p>
             <button
               type="button"
               onClick={resetAllFilters}
               className="px-4 py-2 rounded-lg bg-[#06B6D4] text-[#06090E] text-xs font-mono font-bold cursor-pointer"
             >
-              Mostra tutti i 30 moduli
+              Mostra tutti i {CYBER_HUB_MODULES.length} moduli
             </button>
           </div>
         ) : (

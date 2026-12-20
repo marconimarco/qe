@@ -161,3 +161,78 @@ test('QPU entropy seed extraction & PKI PEM bundle export work end-to-end', asyn
   assert.ok(!cert.pemContent.includes(kp.privateKey));
   assert.match(cert.fingerprintSha256, /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
 });
+
+test('SLH-DSA-SHAKE-128s keygen, sign, verify, and tamper detection work in-browser', async () => {
+  const { generatePqcSignatureKeypair, signWithPqcAlgorithm, verifyWithPqcAlgorithm } =
+    await import('../pqcSignatureSuite');
+  const kp = generatePqcSignatureKeypair('slh_dsa_shake_128s');
+  assert.equal(kp.algorithm, 'SLH-DSA-SHAKE-128s');
+  assert.equal(kp.publicKeyBytes, 32);
+  assert.equal(kp.secretKeyBytes, 64);
+
+  const message = 'Quantum Engine FIPS 205 verification test';
+  const signed = await signWithPqcAlgorithm({
+    algorithmId: 'slh_dsa_shake_128s',
+    message,
+    secretKeyHex: kp.secretKeyHex,
+  });
+  assert.equal(signed.signatureBytes, 7856);
+  assert.match(signed.messageDigestSha256Hex, /^[0-9a-f]{64}$/);
+
+  const validCheck = await verifyWithPqcAlgorithm({
+    algorithmId: 'slh_dsa_shake_128s',
+    message,
+    signatureHex: signed.signatureHex,
+    publicKeyHex: kp.publicKeyHex,
+  });
+  assert.equal(validCheck.valid, true);
+
+  const tamperedCheck = await verifyWithPqcAlgorithm({
+    algorithmId: 'slh_dsa_shake_128s',
+    message: `${message}!`,
+    signatureHex: signed.signatureHex,
+    publicKeyHex: kp.publicKeyHex,
+  });
+  assert.equal(tamperedCheck.valid, false);
+});
+
+test('CBOM Scanner detects SLH-DSA as Quantum-Safe and exports canonical CycloneDX 1.6 and 1.7', () => {
+  const report = scanCbomFiles([
+    {
+      name: 'pqc_signatures.ts',
+      content: [
+        'export const sig128 = "SLH-DSA-SHAKE-128s";',
+        'export const sig192 = "SLH-DSA-SHAKE-192s";',
+        'export const mlDsa = "ML-DSA-65";',
+      ].join('\n'),
+    },
+  ]);
+
+  assert.equal(report.summary.criticalCount, 0);
+  assert.equal(report.summary.highCount, 0);
+  assert.equal(report.summary.pqcReadinessPercent, 100);
+  const slhFindings = report.findings.filter((f) => f.detectedAlgorithm.includes('SLH-DSA'));
+  assert.ok(slhFindings.length >= 2, 'Should detect both SLH-DSA variants');
+  for (const f of slhFindings) {
+    assert.equal(f.riskLevel, 'safe');
+    assert.equal(f.quantumThreat, 'Quantum-Safe');
+  }
+
+  for (const spec of ['1.6', '1.7'] as const) {
+    const bom = JSON.parse(toCycloneDxCbomJson(report, spec));
+    assert.equal(bom.specVersion, spec);
+    const byName = new Map<string, any>(bom.components.map((c: any) => [c.name, c]));
+
+    const s128 = byName.get('SLH-DSA-SHAKE-128s');
+    assert.ok(s128, `SLH-DSA-SHAKE-128s must exist in CycloneDX ${spec}`);
+    assert.equal(s128.cryptoProperties.algorithmProperties.algorithmFamily, 'SLH-DSA');
+    assert.equal(s128.cryptoProperties.algorithmProperties.parameterSetIdentifier, 'SHAKE-128s');
+    assert.equal(s128.cryptoProperties.algorithmProperties.nistQuantumSecurityLevel, 1);
+
+    const s192 = byName.get('SLH-DSA-SHAKE-192s');
+    assert.ok(s192, `SLH-DSA-SHAKE-192s must exist in CycloneDX ${spec}`);
+    assert.equal(s192.cryptoProperties.algorithmProperties.algorithmFamily, 'SLH-DSA');
+    assert.equal(s192.cryptoProperties.algorithmProperties.parameterSetIdentifier, 'SHAKE-192s');
+    assert.equal(s192.cryptoProperties.algorithmProperties.nistQuantumSecurityLevel, 3);
+  }
+});

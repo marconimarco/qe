@@ -45,7 +45,7 @@ export interface CyberHubModule {
 
 export const CYBER_HUB_TABS: Array<{ id: CyberTabId; label: string; count?: number }> = [
   { id: 'panoramica', label: 'Panoramica' },
-  { id: 'quantum_crypto', label: 'Quantum & Crypto', count: 11 },
+  { id: 'quantum_crypto', label: 'Quantum & Crypto', count: 12 },
   { id: 'grc_legal', label: 'GRC & Legal', count: 7 },
   { id: 'soc_antifrode', label: 'SOC & Antifrode', count: 5 },
   { id: 'identity_pay', label: 'Identity & Pay', count: 4 },
@@ -107,12 +107,17 @@ export const CYBER_HUB_MODULES: CyberHubModule[] = [
     regulations: ['NIS2 / ISO 27001'],
     node: 'Crittografia PQC → Chat PQC',
     description:
-      'Transizione verso standard NIST (ML-KEM-768, ML-DSA) per TLS, VPN, firme digitali e comunicazioni protette a doppio lucchetto.',
-    acronyms: ['PQC', 'ML-KEM-768', 'ML-DSA', 'FIPS 203', 'FIPS 204', 'TLS'],
+      'Transizione verso FIPS 203 (ML-KEM), FIPS 204 (ML-DSA) e FIPS 205 (SLH-DSA) secondo il rapporto finale NIST IR 8547 (27 ottobre 2026): tutti gli algoritmi classici a chiave pubblica vulnerabili (RSA, ECDSA, EdDSA, DH, indipendentemente dalla lunghezza chiave) sono deprecati dopo il 31/12/2030 e vietati dopo il 31/12/2035.',
+    acronyms: ['PQC', 'NIST IR 8547', 'ML-KEM-768', 'ML-DSA', 'SLH-DSA', 'FIPS 203', 'FIPS 204', 'FIPS 205', 'TLS'],
     routeKind: 'existing',
     targetSectorId: 'pqc_chat',
-    technicalScope: 'Protocollo ibrido X25519 + ML-KEM-768 con firma ML-DSA-65 e cifratura simmetrica AES-256-GCM.',
-    deliverables: ['Canali E2EE ibridi attivi', 'Modello migrazione TLS/VPN', 'Validazione interoperabilità NIST'],
+    technicalScope:
+      'Protocollo ibrido X25519 + ML-KEM-768 con firme ML-DSA-65 / SLH-DSA e AES-256-GCM. Allineato a NIST IR 8547 finale (27/10/2026), che rimuove le eccezioni per chiavi lunghe (RSA-3072/ECC P-256/Ed25519): deprecazione dopo 31/12/2030, disallowance dopo 31/12/2035; sistemi federali ad alto impatto (EO 14412 / OMB M-26-15): KEM PQC entro fine 2030 e firme PQC entro fine 2031.',
+    deliverables: [
+      'Canali E2EE ibridi attivi (FIPS 203/204/205)',
+      'Roadmap scadenze NIST IR 8547 (2030 / 2035)',
+      'Validazione interoperabilità & Crypto-Agility',
+    ],
   },
   {
     id: 4,
@@ -245,6 +250,27 @@ export const CYBER_HUB_MODULES: CyberHubModule[] = [
     targetSectorId: 'pqc_cbom',
     technicalScope: 'Preset dedicato M&A sullo Scanner CBOM per valutare dipendenze legacy, certificati e debito tecnico.',
     deliverables: ['Report esposizione target M&A', 'Stima costi remediation PQC', 'Export CycloneDX 1.7 per VDR (1.6 disponibile per compatibilità)'],
+  },
+  {
+    id: 31,
+    code: 'QC-12',
+    title: 'PROCESSORI QUANTISTICI MODULARI & LINK INTER-CHIP',
+    tab: 'quantum_crypto',
+    urgency: 'Medio-Lungo Termine',
+    status: 'ROADMAP',
+    regulations: ['NIS2 / ISO 27001'],
+    node: 'Osservatorio Hardware QPU',
+    description:
+      'Scheda informativa sui collegamenti modulari tra chip quantistici: esperimento IBM Nighthawk R1 (ottobre 2026) con fedeltà media di trasferimento ~99%. Passo rilevante per la scalabilità, ma non dimostra ancora un computer quantistico universale tollerante agli errori (FTQC).',
+    acronyms: ['IBM Nighthawk', 'l-coupler', 'Modular QPU', 'FTQC', 'CZ Gate'],
+    routeKind: 'subpage',
+    technicalScope:
+      'Due processori IBM Nighthawk R1 da 120 qubit collegati tramite cavi coassiali superconduttori in alluminio (l-coupler): trasferimento di stato ~99% medio (picco ~99,29%) e gate CZ inter-chip ~94,75%. Cosa NON dimostra ancora: assenza di error correction universale fault-tolerant e nessuna minaccia immediata alla crittografia.',
+    deliverables: [
+      'Scheda tecnica IBM Nighthawk R1 (ott. 2026)',
+      'Valutazione impatto su roadmap FTQC',
+      'Analisi cosa è dimostrato e cosa no',
+    ],
   },
 
   // TAB: GRC & Legal (7 moduli)

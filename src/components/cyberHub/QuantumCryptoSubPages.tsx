@@ -262,6 +262,35 @@ export function HndlRiskAnalyzerSubPage({
           </table>
         </div>
       </div>
+
+      {/* Aggiornamento Normativo NIST IR 8547 (27 ottobre 2026) */}
+      <div className="bg-[#0E1621] border border-[#06B6D4]/40 rounded-xl p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs font-mono uppercase tracking-wider text-[#06B6D4] font-bold">
+            Scadenze Finali NIST IR 8547 (27 ottobre 2026) · FIPS 203 / 204 / 205
+          </h3>
+          <span className="text-[11px] font-mono text-slate-400">
+            Transition to Post-Quantum Cryptography Standards
+          </span>
+        </div>
+        <p className="text-xs text-slate-300 leading-relaxed">
+          Il rapporto finale <strong>NIST IR 8547</strong> elimina la distinzione della bozza 2024: <strong>tutti</strong> gli algoritmi classici a chiave pubblica vulnerabili a Shor (RSA, ECDSA, EdDSA, Diffie-Hellman — indipendentemente dalla lunghezza chiave, inclusi RSA-3072, P-256 ed Ed25519) seguono le stesse scadenze di transizione verso <strong>ML-KEM (FIPS 203)</strong>, <strong>ML-DSA (FIPS 204)</strong> e <strong>SLH-DSA (FIPS 205)</strong>.
+        </p>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs font-mono">
+          <div className="p-3 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
+            <span className="text-[#F59E0B] font-bold block">Dopo 31/12/2030 · Deprecati</span>
+            <span className="text-slate-300 font-sans">Algoritmi a chiave pubblica vulnerabili fortemente sconsigliati e considerati rischio accettato.</span>
+          </div>
+          <div className="p-3 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
+            <span className="text-red-400 font-bold block">Dopo 31/12/2035 · Vietati (Disallowed)</span>
+            <span className="text-slate-300 font-sans">Non più approvati per proteggere dati o sistemi conformi NIST (salvo limitati casi storici di decifratura).</span>
+          </div>
+          <div className="p-3 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
+            <span className="text-[#00E676] font-bold block">Accelerazione Federale (EO 14412 / OMB M-26-15)</span>
+            <span className="text-slate-300 font-sans">Sistemi critici/HVA federali USA: key establishment PQC entro fine 2030 e firme PQC entro fine 2031.</span>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -793,6 +822,94 @@ export function QkdNetworkSubPage() {
             }`}
           />
           {analysis.verdict}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================================
+ * 31. PROCESSORI QUANTISTICI MODULARI (IBM Nighthawk R1, ottobre 2026)
+ * ========================================================================== */
+export function ModularQuantumProcessorsSubPage() {
+  return (
+    <div className="space-y-5">
+      <div className="bg-[#0E1621] border border-[#06B6D4]/40 rounded-xl p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-[#06B6D4] flex items-center gap-2">
+            <Network className="w-4 h-4 shrink-0" />
+            Collegamento Modulare tra Chip Quantistici · IBM Nighthawk (Ottobre 2026)
+          </h2>
+          <span className="text-[11px] font-mono text-slate-400">Aggiornamento Tecnologico</span>
+        </div>
+        <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+          Nell’ottobre 2026 IBM ha documentato il collegamento fisico tra due processori superconduttori{' '}
+          <strong>Nighthawk R1 da 120 qubit</strong> tramite interconnessioni coassiali criogeniche in alluminio
+          (<strong>l-coupler</strong>, lunghezza dell’ordine del metro), progettate per scalare i computer quantistici
+          collegando più chip distinti invece di realizzare un singolo chip monolitico sempre più grande.
+        </p>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 font-mono text-xs tabular-nums">
+          <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
+            <span className="text-[10px] uppercase text-slate-500 block">Fedeltà media trasferimento stato</span>
+            <span className="text-xl font-bold text-[#00E676]">~99%</span>
+            <span className="text-[11px] text-slate-400 block">Picco misurato ~99,29% sui link migliori</span>
+          </div>
+          <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
+            <span className="text-[10px] uppercase text-slate-500 block">Gate CZ inter-chip (medio)</span>
+            <span className="text-xl font-bold text-[#06B6D4]">94,75%</span>
+            <span className="text-[11px] text-slate-400 block">Entanglement diretto tra moduli separati</span>
+          </div>
+          <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
+            <span className="text-[10px] uppercase text-slate-500 block">Scala dimostrata (Ott. 2026)</span>
+            <span className="text-xl font-bold text-white">2 × 120 q</span>
+            <span className="text-[11px] text-slate-400 block">Verso 2 × 520 qubit (r3, piano 2027)</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="bg-[#0E1621] border border-[#10B981]/35 rounded-xl p-5 space-y-2.5">
+          <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-[#00E676] flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            Cosa significa concretamente
+          </h3>
+          <ul className="space-y-2 text-xs text-slate-300 leading-relaxed list-disc pl-4">
+            <li>
+              <strong>Scalabilità modulare credibile:</strong> i collegamenti resistono a più cicli termici
+              criogenici senza rotture, riducendo il collo di bottiglia fisico del singolo wafer.
+            </li>
+            <li>
+              <strong>Entanglement multi-chip reale:</strong> non solo trasferimento passivo dello stato (~99%),
+              ma anche operazioni a due qubit (gate CZ) attraverso il cavo tra i due moduli.
+            </li>
+            <li>
+              <strong>Pressione strategica sulla migrazione PQC:</strong> i tempi della roadmap hardware
+              rafforzano la necessità di avviare inventario CBOM e transizione FIPS 203/204/205 con orizzonte NIST IR 8547 (2030–2035).
+            </li>
+          </ul>
+        </div>
+
+        <div className="bg-[#0E1621] border border-[#F59E0B]/40 rounded-xl p-5 space-y-2.5">
+          <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-[#F59E0B] flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            Cosa NON dimostra ancora
+          </h3>
+          <ul className="space-y-2 text-xs text-slate-300 leading-relaxed list-disc pl-4">
+            <li>
+              <strong>NON è un computer quantistico universale tollerante agli errori (FTQC):</strong> la fedeltà
+              dei gate inter-chip (~94,75%) è ancora inferiore alle soglie richieste per correzione errori scalabile
+              a bassa ridondanza.
+            </li>
+            <li>
+              <strong>Non viola RSA/ECC oggi:</strong> non esegue l’algoritmo di Shor su chiavi crittografiche reali;
+              la minaccia attuale resta principalmente <em>Harvest Now, Decrypt Later</em> (HNDL).
+            </li>
+            <li>
+              <strong>Non elimina l’overhead di correzione errori:</strong> servono comunque codici qLDPC/superficie,
+              controllo classico a bassa latenza e ulteriori miglioramenti dei tassi d’errore.
+            </li>
+          </ul>
         </div>
       </div>
     </div>

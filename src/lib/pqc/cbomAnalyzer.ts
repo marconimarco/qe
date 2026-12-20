@@ -191,13 +191,23 @@ const CODE_AND_CONFIG_RULES: PatternRule[] = [
   },
   {
     id: 'pqc-mldsa-safe',
-    regex: /\b(ML-DSA-?(?:44|65|87)|ml_dsa(?:44|65|87)|SLH-DSA|FIPS\s*204|FIPS\s*205)\b/i,
+    regex: /\b(ML-DSA-?(?:44|65|87)|ml_dsa(?:44|65|87)|FIPS\s*204)\b/i,
     category: 'code',
-    detectedAlgorithm: 'ML-DSA / SLH-DSA (NIST FIPS 204/205)',
+    detectedAlgorithm: 'ML-DSA (NIST FIPS 204)',
     riskLevel: 'safe',
     quantumThreat: 'Quantum-Safe',
-    recommendedPqc: 'Conforme (Standard Firme PQC NIST)',
-    rationale: 'Firma digitale post-quantistica autenticata resistente all’algoritmo di Shor.',
+    recommendedPqc: 'Conforme (Standard Firme PQC NIST FIPS 204)',
+    rationale: 'Firma digitale post-quantistica su reticoli resistente all’algoritmo di Shor.',
+  },
+  {
+    id: 'pqc-slhdsa-safe',
+    regex: /\b(SLH-DSA(?:[-_ ](?:SHA2|SHAKE)[-_ ](?:128|192|256)[sf])?|slh_dsa_(?:sha2|shake)_(?:128|192|256)[sf]|FIPS\s*205)\b/i,
+    category: 'code',
+    detectedAlgorithm: 'SLH-DSA (NIST FIPS 205)',
+    riskLevel: 'safe',
+    quantumThreat: 'Quantum-Safe',
+    recommendedPqc: 'Conforme (Standard Firme Hash-Based PQC NIST FIPS 205)',
+    rationale: 'Firma digitale post-quantistica stateless basata su hash (SPHINCS+) resistente ad attacchi quantistici senza ipotesi sui reticoli.',
   },
   {
     id: 'aes256-gcm-safe',
@@ -795,15 +805,58 @@ function resolveCycloneDx17Asset(finding: CbomFinding): ResolvedCdx17CryptoAsset
   }
 
   // 5. ML-DSA / SLH-DSA (FIPS 204 / FIPS 205)
-  if (algLower.includes('ml-dsa') || algLower.includes('slh-dsa') || /\bml_dsa(?:44|65|87)\b/i.test(combined)) {
-    if (/\bSLH-DSA\b/i.test(combined) && !/ML-DSA|ml_dsa/i.test(combined)) {
+  if (
+    algLower.includes('ml-dsa') ||
+    algLower.includes('slh-dsa') ||
+    /\b(ml_dsa(?:44|65|87)|slh_dsa_(?:sha2|shake)_(?:128|192|256)[sf]|FIPS\s*205)\b/i.test(combined)
+  ) {
+    if (
+      (/SLH-DSA|slh_dsa|FIPS\s*205/i.test(combined)) &&
+      !/ML-DSA|ml_dsa/i.test(finding.snippet)
+    ) {
+      const variantMatch = combined.match(
+        /SLH-DSA[-_ ](SHA2|SHAKE)[-_ ](128|192|256)([sf])|slh_dsa_(sha2|shake)_(128|192|256)([sf])/i
+      );
+      const hashFam = (variantMatch?.[1] || variantMatch?.[4] || '').toUpperCase();
+      const bits = variantMatch?.[2] || variantMatch?.[5] || '';
+      const mode = (variantMatch?.[3] || variantMatch?.[6] || '').toLowerCase();
+      const paramId = hashFam && bits && mode ? `${hashFam}-${bits}${mode}` : undefined;
+      const slhSecMap: Record<string, { classical: number; nist: number }> = {
+        '128': { classical: 128, nist: 1 },
+        '192': { classical: 192, nist: 3 },
+        '256': { classical: 256, nist: 5 },
+      };
+      const slhOidMap: Record<string, string> = {
+        'SHA2-128s': '2.16.840.1.101.3.4.3.20',
+        'SHA2-128f': '2.16.840.1.101.3.4.3.21',
+        'SHA2-192s': '2.16.840.1.101.3.4.3.22',
+        'SHA2-192f': '2.16.840.1.101.3.4.3.23',
+        'SHA2-256s': '2.16.840.1.101.3.4.3.24',
+        'SHA2-256f': '2.16.840.1.101.3.4.3.25',
+        'SHAKE-128s': '2.16.840.1.101.3.4.3.26',
+        'SHAKE-128f': '2.16.840.1.101.3.4.3.27',
+        'SHAKE-192s': '2.16.840.1.101.3.4.3.28',
+        'SHAKE-192f': '2.16.840.1.101.3.4.3.29',
+        'SHAKE-256s': '2.16.840.1.101.3.4.3.30',
+        'SHAKE-256f': '2.16.840.1.101.3.4.3.31',
+      };
+      const sec = bits ? slhSecMap[bits] : undefined;
+      const oid = paramId ? slhOidMap[paramId] : undefined;
       return {
-        name: 'SLH-DSA',
+        name: paramId ? `SLH-DSA-${paramId}` : 'SLH-DSA',
         assetType: 'algorithm',
+        ...(oid ? { oid } : {}),
         algorithmProperties: {
           primitive: 'signature',
           algorithmFamily: 'SLH-DSA',
+          ...(paramId ? { parameterSetIdentifier: paramId } : {}),
           cryptoFunctions: ['keygen', 'sign', 'verify'],
+          ...(sec
+            ? {
+                classicalSecurityLevel: sec.classical,
+                nistQuantumSecurityLevel: sec.nist,
+              }
+            : {}),
         },
       };
     }
@@ -1192,33 +1245,55 @@ export function toCycloneDx16CbomJson(report: CbomScanReport): string {
         { name: 'cbom:pqcReadinessPercent', value: String(report.summary.pqcReadinessPercent) },
       ],
     },
-    components: report.findings.map((f) => ({
-      type: 'cryptographic-asset',
-      'bom-ref': f.id,
-      name: f.detectedAlgorithm,
-      description: f.rationale,
-      cryptoProperties: {
-        assetType: f.category === 'certificate' ? 'certificate' : 'algorithm',
-        algorithmProperties: {
-          primitive: f.category,
-          quantumThreat: f.quantumThreat,
-          recommendedReplacement: f.recommendedPqc,
+    components: report.findings.map((f) => {
+      const slhMatch = `${f.detectedAlgorithm} ${f.snippet}`.match(
+        /SLH-DSA[-_ ](SHA2|SHAKE)[-_ ](128|192|256)([sf])|slh_dsa_(sha2|shake)_(128|192|256)([sf])/i
+      );
+      const isSlh = /SLH-DSA|slh_dsa|FIPS\s*205/i.test(`${f.detectedAlgorithm} ${f.snippet}`);
+      const slhFam = (slhMatch?.[1] || slhMatch?.[4] || '').toUpperCase();
+      const slhBits = slhMatch?.[2] || slhMatch?.[5] || '';
+      const slhMode = (slhMatch?.[3] || slhMatch?.[6] || '').toLowerCase();
+      const slhParam = slhFam && slhBits && slhMode ? `${slhFam}-${slhBits}${slhMode}` : undefined;
+      const slhNistLevel =
+        slhBits === '128' ? 1 : slhBits === '192' ? 3 : slhBits === '256' ? 5 : undefined;
+
+      return {
+        type: 'cryptographic-asset',
+        'bom-ref': f.id,
+        name: isSlh && slhParam ? `SLH-DSA-${slhParam}` : f.detectedAlgorithm,
+        description: f.rationale,
+        cryptoProperties: {
+          assetType: f.category === 'certificate' ? 'certificate' : 'algorithm',
+          algorithmProperties: isSlh
+            ? {
+                primitive: 'signature',
+                algorithmFamily: 'SLH-DSA',
+                ...(slhParam ? { parameterSetIdentifier: slhParam } : {}),
+                ...(slhNistLevel !== undefined ? { nistQuantumSecurityLevel: slhNistLevel } : {}),
+                quantumThreat: f.quantumThreat,
+                recommendedReplacement: f.recommendedPqc,
+              }
+            : {
+                primitive: f.category,
+                quantumThreat: f.quantumThreat,
+                recommendedReplacement: f.recommendedPqc,
+              },
         },
-      },
-      evidence: {
-        occurrences: [
-          {
-            location: f.lineNumber ? `${f.fileName}:${f.lineNumber}` : f.fileName,
-            additionalContext: f.snippet,
-          },
+        evidence: {
+          occurrences: [
+            {
+              location: f.lineNumber ? `${f.fileName}:${f.lineNumber}` : f.fileName,
+              additionalContext: f.snippet,
+            },
+          ],
+        },
+        properties: [
+          { name: 'pqc:riskLevel', value: f.riskLevel },
+          { name: 'pqc:hndlRiskLevel', value: f.hndlRiskLevel },
+          { name: 'pqc:hndlRiskLabel', value: f.hndlRiskLabel },
         ],
-      },
-      properties: [
-        { name: 'pqc:riskLevel', value: f.riskLevel },
-        { name: 'pqc:hndlRiskLevel', value: f.hndlRiskLevel },
-        { name: 'pqc:hndlRiskLabel', value: f.hndlRiskLabel },
-      ],
-    })),
+      };
+    }),
   };
   return JSON.stringify(cycloneDx, null, 2);
 }

@@ -15,7 +15,8 @@ import {
   Copy,
   Check,
   AlertCircle,
-  SlidersHorizontal
+  SlidersHorizontal,
+  ShieldCheck,
 } from 'lucide-react';
 
 import {
@@ -24,8 +25,15 @@ import {
   NoiseOptimizationResponse,
   NoiseMitigationResponse
 } from '../services/geminiQuantumService';
+import {
+  ExecutionSourceType,
+  NoiseVerificationResult,
+  SymmetryCheckMode,
+  verifyQuantumMeasurementCounts,
+} from '../lib/noiseVerification';
+import { getNoiseVerifyUi } from '../lib/noiseVerificationTranslations';
 
-type Tab = 'optimize' | 'denoise';
+type Tab = 'optimize' | 'denoise' | 'verify';
 type MitigationMethod = 'readout' | 'zne';
 
 function parseCountsInput(rawText: string): Record<string, number> {
@@ -87,6 +95,16 @@ export default function OptimizeDenoise() {
   const [zneScale1Factor, setZneScale1Factor] = useState<number>(1);
   const [zneScale2Factor, setZneScale2Factor] = useState<number>(3);
   const [mitigatedData, setMitigatedData] = useState<NoiseMitigationResponse | null>(null);
+
+  // Provenance & verification state (NISQ reliable results)
+  const verifyUi = getNoiseVerifyUi(language);
+  const [sourceType, setSourceType] = useState<ExecutionSourceType>('simulation');
+  const [backendName, setBackendName] = useState<string>('qiskit_aer_simulator');
+  const [declaredShots, setDeclaredShots] = useState<string>('');
+  const [symmetryCheck, setSymmetryCheck] = useState<SymmetryCheckMode>('even_parity');
+  const [targetHammingWeight, setTargetHammingWeight] = useState<number>(1);
+  const [maxDiscardRatePct, setMaxDiscardRatePct] = useState<number>(25);
+  const [verificationResult, setVerificationResult] = useState<NoiseVerificationResult | null>(null);
 
   const [copied, setCopied] = useState(false);
 
@@ -198,10 +216,55 @@ qc.measure([0, 1, 2], [0, 1, 2])`);
       }
 
       setMitigatedData(response);
+      // Automatically compute baseline verification with provenance
+      const methodLabel =
+        mitigationMethod === 'zne'
+          ? `ZNE Richardson (${zneScale1Factor}x / ${zneScale2Factor}x)`
+          : `Readout Matrix Inversion (e01=${error01Pct}%, e10=${error10Pct}%)`;
+      const parsedShots = Number(declaredShots);
+      setVerificationResult(
+        verifyQuantumMeasurementCounts({
+          counts: baseCounts,
+          sourceType,
+          backendName,
+          declaredShots: Number.isFinite(parsedShots) && parsedShots > 0 ? parsedShots : undefined,
+          mitigationApplied: methodLabel,
+          symmetryCheck,
+          targetHammingWeight,
+          maxDiscardRatePct,
+        })
+      );
     } catch (err: any) {
       setErrorMsg(err?.message || 'Errore durante la mitigazione matematica dei conteggi.');
     } finally {
       setIsProcessing(false);
+    }
+  };
+
+  const handleRunVerification = () => {
+    setErrorMsg(null);
+    try {
+      const parsedCounts = parseCountsInput(dirtyData);
+      const parsedShots = Number(declaredShots);
+      const methodLabel =
+        mitigatedData?.method === 'ZNE_RICHARDSON'
+          ? `ZNE Richardson (${zneScale1Factor}x / ${zneScale2Factor}x)`
+          : mitigatedData
+          ? `Readout Matrix Inversion (e01=${error01Pct}%, e10=${error10Pct}%)`
+          : 'none';
+      const res = verifyQuantumMeasurementCounts({
+        counts: parsedCounts,
+        sourceType,
+        backendName,
+        declaredShots: Number.isFinite(parsedShots) && parsedShots > 0 ? parsedShots : undefined,
+        mitigationApplied: methodLabel,
+        symmetryCheck,
+        targetHammingWeight,
+        maxDiscardRatePct,
+      });
+      setVerificationResult(res);
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Errore durante la verifica dei conteggi.');
     }
   };
 
@@ -226,24 +289,34 @@ qc.measure([0, 1, 2], [0, 1, 2])`);
         </div>
       </div>
 
-      <div className="shrink-0 flex bg-white/5 border border-white/10 rounded-xl p-1 w-full sm:w-fit">
+      <div className="shrink-0 flex flex-wrap bg-white/5 border border-white/10 rounded-xl p-1 w-full sm:w-fit gap-1">
         <button
           onClick={() => {
             setErrorMsg(null);
             setActiveTab('optimize');
           }}
-          className={`flex-1 sm:flex-none px-4 sm:px-5 py-1.5 sm:py-2 rounded-lg text-[10px] sm:text-xs font-mono uppercase transition-all flex items-center justify-center gap-2 cursor-pointer ${activeTab === 'optimize' ? 'bg-quantum-primary text-black shadow-[0_0_20px_rgba(0,242,255,0.3)] font-bold' : 'text-gray-500 hover:text-white'}`}
+          className={`flex-1 sm:flex-none min-h-[40px] px-3 sm:px-5 py-2 rounded-lg text-[10px] sm:text-xs font-mono uppercase transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap ${activeTab === 'optimize' ? 'bg-quantum-primary text-black shadow-[0_0_20px_rgba(0,242,255,0.3)] font-bold' : 'text-gray-400 hover:text-white'}`}
         >
-          <FileCode className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> {t('seniorProtocol')}
+          <FileCode className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" /> {t('seniorProtocol')}
         </button>
         <button
           onClick={() => {
             setErrorMsg(null);
             setActiveTab('denoise');
           }}
-          className={`flex-1 sm:flex-none px-4 sm:px-5 py-1.5 sm:py-2 rounded-lg text-[10px] sm:text-xs font-mono uppercase transition-all flex items-center justify-center gap-2 cursor-pointer ${activeTab === 'denoise' ? 'bg-quantum-primary text-black shadow-[0_0_20px_rgba(0,242,255,0.3)] font-bold' : 'text-gray-500 hover:text-white'}`}
+          className={`flex-1 sm:flex-none min-h-[40px] px-3 sm:px-5 py-2 rounded-lg text-[10px] sm:text-xs font-mono uppercase transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap ${activeTab === 'denoise' ? 'bg-quantum-primary text-black shadow-[0_0_20px_rgba(0,242,255,0.3)] font-bold' : 'text-gray-400 hover:text-white'}`}
         >
-          <BarChart3 className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> {t('denoisePostJob')}
+          <BarChart3 className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" /> {t('denoisePostJob')}
+        </button>
+        <button
+          id="noise-tab-verify"
+          onClick={() => {
+            setErrorMsg(null);
+            setActiveTab('verify');
+          }}
+          className={`flex-1 sm:flex-none min-h-[40px] px-3 sm:px-5 py-2 rounded-lg text-[10px] sm:text-xs font-mono uppercase transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap ${activeTab === 'verify' ? 'bg-emerald-400 text-black shadow-[0_0_20px_rgba(52,211,153,0.3)] font-bold' : 'text-gray-400 hover:text-white'}`}
+        >
+          <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" /> {verifyUi.tabVerify}
         </button>
       </div>
 
@@ -573,6 +646,19 @@ qc.measure([0, 1, 2], [0, 1, 2])`);
                     </div>
                   </div>
 
+                  <div className="p-3 rounded-xl bg-black/60 border border-cyan-500/25 font-mono text-[10px] sm:text-[11px] flex flex-wrap items-center justify-between gap-2 text-gray-200">
+                    <span>
+                      <strong className="text-cyan-300">{verifyUi.sourceLabel}:</strong>{' '}
+                      {sourceType === 'physical_processor' ? verifyUi.sourcePhysical : verifyUi.sourceSimulation}
+                    </span>
+                    <span className="tabular-nums">
+                      <strong className="text-cyan-300">Backend:</strong> {backendName || 'unspecified'} ·{' '}
+                      <strong className="text-cyan-300">Shots:</strong> {mitigatedData.totalShots} ·{' '}
+                      <strong className="text-cyan-300">{verifyUi.methodAppliedLabel}:</strong>{' '}
+                      {mitigatedData.method === 'ZNE_RICHARDSON' ? 'ZNE Richardson' : 'Readout Matrix Inversion'}
+                    </span>
+                  </div>
+
                   <div className="p-4 bg-quantum-primary/5 border border-quantum-primary/20 rounded-2xl">
                     <h4 className="text-[10px] font-bold text-quantum-primary uppercase mb-2 flex items-center justify-between">
                       <span>{t('noiseExplanation')}</span>
@@ -589,6 +675,245 @@ qc.measure([0, 1, 2], [0, 1, 2])`);
                 <div className="h-full flex flex-col items-center justify-center text-center p-12 border border-dashed border-white/10 rounded-2xl bg-white/[0.02]">
                   <BarChart3 className="w-12 h-12 text-gray-800 mb-4" />
                   <p className="text-sm text-gray-500 italic max-w-xs">{t('emptyDenoisePrompt')}</p>
+                </div>
+              )}
+            </div>
+          </motion.div>
+        )}
+        {activeTab === 'verify' && (
+          <motion.div
+            key="verify"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch overflow-y-auto lg:overflow-hidden scrollbar-hide"
+          >
+            {/* Left: Provenance & Verification Rules */}
+            <div className="quantum-card bg-black/60 border-white/10 flex flex-col h-full min-h-0 p-4 gap-3 overflow-y-auto scrollbar-hide">
+              <h3 className="text-xs font-mono text-emerald-300 font-bold uppercase tracking-wider flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                {verifyUi.provenanceTitle}
+              </h3>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs font-mono">
+                <div className="space-y-1">
+                  <label className="text-[10px] text-gray-400 block">{verifyUi.sourceLabel}</label>
+                  <select
+                    id="verify-source-select"
+                    value={sourceType}
+                    onChange={(e) => setSourceType(e.target.value as ExecutionSourceType)}
+                    className="w-full min-h-[40px] bg-black/80 border border-white/15 rounded-lg px-2.5 py-2 text-xs text-white outline-none focus:border-emerald-400"
+                  >
+                    <option value="simulation">{verifyUi.sourceSimulation}</option>
+                    <option value="physical_processor">{verifyUi.sourcePhysical}</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[10px] text-gray-400 block">{verifyUi.backendLabel}</label>
+                  <input
+                    id="verify-backend-input"
+                    type="text"
+                    value={backendName}
+                    onChange={(e) => setBackendName(e.target.value)}
+                    placeholder={verifyUi.backendPlaceholder}
+                    className="w-full min-h-[40px] bg-black/80 border border-white/15 rounded-lg px-2.5 py-2 text-xs text-white placeholder:text-gray-600 outline-none focus:border-emerald-400"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs font-mono">
+                <div className="space-y-1">
+                  <label className="text-[10px] text-gray-400 block">{verifyUi.symmetryLabel}</label>
+                  <select
+                    id="verify-symmetry-select"
+                    value={symmetryCheck}
+                    onChange={(e) => setSymmetryCheck(e.target.value as SymmetryCheckMode)}
+                    className="w-full min-h-[40px] bg-black/80 border border-white/15 rounded-lg px-2.5 py-2 text-xs text-cyan-200 outline-none focus:border-emerald-400"
+                  >
+                    <option value="none">{verifyUi.symNone}</option>
+                    <option value="even_parity">{verifyUi.symEven}</option>
+                    <option value="odd_parity">{verifyUi.symOdd}</option>
+                    <option value="hamming_weight">{verifyUi.symHamming}</option>
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <label className="text-[10px] text-gray-400 block">{verifyUi.shotsLabel}</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={declaredShots}
+                      onChange={(e) => setDeclaredShots(e.target.value)}
+                      placeholder="auto"
+                      className="w-full min-h-[40px] bg-black/80 border border-white/15 rounded-lg px-2 py-2 text-xs text-white outline-none"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[10px] text-gray-400 block">{verifyUi.maxDiscardLabel}</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={95}
+                      value={maxDiscardRatePct}
+                      onChange={(e) => setMaxDiscardRatePct(Number(e.target.value))}
+                      className="w-full min-h-[40px] bg-black/80 border border-white/15 rounded-lg px-2 py-2 text-xs text-white outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {symmetryCheck === 'hamming_weight' && (
+                <div className="space-y-1 text-xs font-mono">
+                  <label className="text-[10px] text-gray-400 block">{verifyUi.targetWeightLabel}</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={32}
+                    value={targetHammingWeight}
+                    onChange={(e) => setTargetHammingWeight(Number(e.target.value))}
+                    className="w-32 min-h-[40px] bg-black/80 border border-white/15 rounded-lg px-2.5 py-2 text-xs text-white outline-none"
+                  />
+                </div>
+              )}
+
+              <textarea
+                value={dirtyData}
+                onChange={(e) => setDirtyData(e.target.value)}
+                rows={4}
+                placeholder='00: 450, 01: 52, 10: 48, 11: 474'
+                className="w-full flex-1 min-h-[90px] bg-white/5 border border-white/10 rounded-lg p-3 font-mono text-xs text-red-200 outline-none resize-none"
+              />
+
+              <button
+                id="run-noise-verify-btn"
+                type="button"
+                onClick={handleRunVerification}
+                className="shrink-0 min-h-[44px] w-full py-3 bg-emerald-400 hover:bg-emerald-300 text-black font-bold uppercase tracking-wider text-xs rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <ShieldCheck className="w-4 h-4" />
+                {verifyUi.runVerifyBtn}
+              </button>
+            </div>
+
+            {/* Right: Verification Report */}
+            <div className="flex flex-col h-full min-h-0 overflow-y-auto scrollbar-hide gap-3">
+              {verificationResult ? (
+                <>
+                  {/* Mandatory Provenance Strip */}
+                  <div className="rounded-xl bg-black/70 border border-cyan-500/30 p-3.5 text-xs font-mono space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-cyan-300 font-bold">
+                        {verificationResult.provenance.sourceType === 'physical_processor'
+                          ? verifyUi.sourcePhysical
+                          : verifyUi.sourceSimulation}
+                      </span>
+                      <span className="text-gray-300 tabular-nums">
+                        {verificationResult.provenance.backendName} · {verificationResult.provenance.totalShots} shots
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-gray-400">
+                      {verifyUi.methodAppliedLabel}: {verificationResult.provenance.mitigationApplied} / {verificationResult.provenance.verificationMethod}
+                    </div>
+                  </div>
+
+                  {/* Post-Selection KPI Grid */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono tabular-nums">
+                    <div className="p-3 rounded-xl bg-black/55 border border-white/10">
+                      <span className="text-[10px] text-gray-400 block">{verifyUi.keptShotsLabel}</span>
+                      <span className="text-base font-bold text-emerald-400">{verificationResult.keptShots}</span>
+                    </div>
+                    <div className="p-3 rounded-xl bg-black/55 border border-white/10">
+                      <span className="text-[10px] text-gray-400 block">{verifyUi.discardedPctLabel}</span>
+                      <span className="text-base font-bold text-amber-300">{verificationResult.discardedPercent}%</span>
+                    </div>
+                    <div className="p-3 rounded-xl bg-black/55 border border-white/10">
+                      <span className="text-[10px] text-gray-400 block">{verifyUi.statErrorLabel}</span>
+                      <span className="text-base font-bold text-cyan-300">±{verificationResult.statErrorBoundPct}%</span>
+                    </div>
+                    <div className="p-3 rounded-xl bg-black/55 border border-white/10">
+                      <span className="text-[10px] text-gray-400 block">{verifyUi.reliabilityLabel}</span>
+                      <span
+                        id="verify-reliability-indicator"
+                        className={`text-base font-bold ${
+                          verificationResult.reliability === 'high'
+                            ? 'text-emerald-400'
+                            : verificationResult.reliability === 'medium'
+                            ? 'text-amber-300'
+                            : 'text-red-400'
+                        }`}
+                      >
+                        {verificationResult.reliability === 'high'
+                          ? verifyUi.relHigh
+                          : verificationResult.reliability === 'medium'
+                          ? verifyUi.relMedium
+                          : verifyUi.relLow}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Consistency Checks */}
+                  <div className="rounded-xl bg-black/55 border border-white/10 p-3.5 space-y-2">
+                    <h4 className="text-[11px] font-mono font-bold uppercase text-white">
+                      {verifyUi.consistencyTitle}
+                    </h4>
+                    <div className="space-y-1.5 text-xs font-mono">
+                      {verificationResult.consistencyChecks.map((chk) => {
+                        const label =
+                          chk.labelKey === 'chk_non_empty'
+                            ? verifyUi.chkNonEmpty
+                            : chk.labelKey === 'chk_bitstring_width'
+                            ? verifyUi.chkWidth
+                            : chk.labelKey === 'chk_non_negative_ints'
+                            ? verifyUi.chkInts
+                            : chk.labelKey === 'chk_shots_match'
+                            ? verifyUi.chkShots
+                            : verifyUi.chkSymmetry;
+                        return (
+                          <div key={chk.id} className="flex items-center justify-between gap-2 text-[11px]">
+                            <span className="text-gray-200">{label}</span>
+                            <span className={`font-bold shrink-0 tabular-nums ${chk.passed ? 'text-emerald-400' : 'text-amber-300'}`}>
+                              {chk.passed ? verifyUi.passLabel : verifyUi.failLabel} · {chk.detail}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Post-Selected Distribution */}
+                  <div className="rounded-xl bg-black/55 border border-emerald-500/25 p-3.5 space-y-2.5">
+                    <h4 className="text-[11px] font-mono font-bold uppercase text-emerald-300">
+                      {verifyUi.postSelectedTitle} ({verificationResult.keptShots} / {verificationResult.provenance.totalShots})
+                    </h4>
+                    {(Object.entries(verificationResult.postSelectedProbabilities) as Array<[string, number]>).map(([state, pct]) => (
+                      <div key={state} className="space-y-1 font-mono text-[11px] tabular-nums">
+                        <div className="flex justify-between">
+                          <span className="text-white">|{state}⟩ ({verificationResult.keptCounts[state]} shots)</span>
+                          <span className="text-emerald-400">{pct.toFixed(2)}%</span>
+                        </div>
+                        <div className="h-2 w-full bg-white/5 rounded-full overflow-hidden">
+                          <div className="h-full bg-emerald-400" style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Validity Conditions */}
+                  <div className="rounded-xl bg-white/[0.03] border border-white/10 p-3.5 space-y-1.5">
+                    <h4 className="text-[11px] font-mono font-bold uppercase text-cyan-300">
+                      {verifyUi.validityTitle}
+                    </h4>
+                    <ul className="list-disc pl-4 space-y-1 text-xs text-gray-300 font-sans">
+                      {verificationResult.validityConditions.map((cond) => (
+                        <li key={cond}>{cond}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </>
+              ) : (
+                <div className="h-full flex flex-col items-center justify-center text-center p-10 border border-dashed border-white/10 rounded-2xl bg-white/[0.02]">
+                  <ShieldCheck className="w-12 h-12 text-gray-700 mb-3" />
+                  <p className="text-sm text-gray-400 italic max-w-xs">{verifyUi.emptyPrompt}</p>
                 </div>
               )}
             </div>

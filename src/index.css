@@ -14,21 +14,33 @@
 }
 
 @layer base {
+  html {
+    overflow-x: hidden;
+    -webkit-text-size-adjust: 100%;
+  }
+
   body {
     @apply bg-quantum-bg text-gray-300 font-sans antialiased;
     margin: 0;
     padding: 0;
     overflow-x: hidden;
+    touch-action: manipulation;
+  }
+
+  button,
+  a,
+  [role="button"] {
+    touch-action: manipulation;
   }
 }
 
 @layer components {
   .quantum-card {
-    @apply bg-quantum-surface border border-quantum-border rounded-xl p-6 shadow-2xl;
+    @apply bg-quantum-surface border border-quantum-border rounded-xl p-4 sm:p-6 shadow-2xl;
   }
   
   .quantum-glass {
-    @apply bg-quantum-surface/60 backdrop-blur-md border border-white/10 rounded-xl p-6;
+    @apply bg-quantum-surface/60 backdrop-blur-md border border-white/10 rounded-xl p-4 sm:p-6;
   }
   
   .quantum-gradient-text {
@@ -36,8 +48,16 @@
   }
   
   .btn-quantum {
-    @apply px-6 py-2 rounded-full font-medium transition-all duration-300 border border-quantum-primary/50 text-quantum-primary hover:bg-quantum-primary hover:text-quantum-bg hover:shadow-[0_0_15px_rgba(0,242,255,0.4)];
+    @apply px-5 sm:px-6 py-2.5 sm:py-2 rounded-full font-medium transition-all duration-300 border border-quantum-primary/50 text-quantum-primary hover:bg-quantum-primary hover:text-quantum-bg hover:shadow-[0_0_15px_rgba(0,242,255,0.4)];
   }
+}
+
+.pt-safe {
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+}
+
+.pb-safe {
+  padding-bottom: max(0.625rem, env(safe-area-inset-bottom));
 }
 
 /* Scrollbar styling */

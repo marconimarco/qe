@@ -196,14 +196,14 @@ export default function SectorSelector({
         <div className="w-full max-w-6xl flex items-center justify-between gap-3 z-20 mb-4 sm:mb-6">
           <button
             onClick={handleBackToMain}
-            className={`flex items-center gap-2 px-3 py-1.5 sm:px-4 sm:py-2 bg-black/60 border border-white/15 rounded-full text-gray-300 transition-all group backdrop-blur-xl shadow-lg cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`flex items-center gap-2 px-3.5 py-2 sm:px-4 sm:py-2 min-h-[44px] sm:min-h-0 bg-black/60 border border-white/15 rounded-full text-gray-300 transition-all group backdrop-blur-xl shadow-lg cursor-pointer whitespace-nowrap shrink-0 ${
               activeSubMenu === 'pqc_group'
                 ? 'hover:text-emerald-400 hover:border-emerald-500/50'
                 : 'hover:text-quantum-primary hover:border-quantum-primary/50'
             }`}
           >
-            <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4 group-hover:-translate-x-1 transition-transform" />
-            <span className="font-mono text-[10px] sm:text-xs tracking-widest uppercase font-bold">{t('dash_back_home')}</span>
+            <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
+            <span className="font-mono text-[11px] sm:text-xs tracking-widest uppercase font-bold">{t('dash_back_home')}</span>
           </button>
 
           {activeSubMenu === 'pqc_group' && (
@@ -324,7 +324,7 @@ export default function SectorSelector({
                               !isAllowed ? 'text-red-400' : sector.id === 'send_to_ibm' ? 'text-cyan-400 animate-pulse' : sector.id === 'send_to_dama' ? 'text-purple-300' : sector.id === 'pqc_group' ? 'text-emerald-400' : sector.id === 'cyber_hub' ? 'text-blue-400' : sector.id === 'realq' ? 'text-red-500' : sector.id === 'mitigation' ? 'text-amber-500' : 'text-quantum-primary'
                             }`} />
                           </div>
-                          <span className={`text-[6px] min-[400px]:text-[7.5px] md:text-xs font-mono font-bold uppercase tracking-tighter sm:tracking-widest bg-black/75 px-1 py-0.5 rounded border border-white/5 backdrop-blur-sm transition-colors truncate max-w-[65px] min-[400px]:max-w-[85px] sm:max-w-none block ${
+                          <span className={`text-[7.5px] min-[390px]:text-[8.5px] md:text-xs font-mono font-bold uppercase tracking-tight sm:tracking-widest bg-black/80 px-1.5 py-0.5 rounded border border-white/10 backdrop-blur-sm transition-colors truncate max-w-[78px] min-[390px]:max-w-[92px] sm:max-w-none block ${
                               !isAllowed ? 'text-red-300 border-red-500/40 bg-red-950/40' : sector.id === 'send_to_ibm' ? 'text-cyan-400 border-cyan-500/30' : sector.id === 'send_to_dama' ? 'text-purple-300 border-purple-500/30' : sector.id === 'pqc_group' ? 'text-emerald-400 border-emerald-500/30' : sector.id === 'cyber_hub' ? 'text-blue-300 border-blue-400/40' : sector.id === 'realq' ? 'text-red-500 border-red-500/30' : sector.id === 'mitigation' ? 'text-amber-500 border-amber-500/30' : 'text-white group-hover:text-quantum-primary'
                           }`}>
                             {t(`s_${sector.id}_name`)}
@@ -463,7 +463,7 @@ export default function SectorSelector({
                   className="w-full h-full group relative text-left cursor-pointer"
                 >
                   <div
-                    className={`relative h-full p-5 sm:p-6 bg-black/60 border rounded-2xl flex items-start gap-4 transition-all backdrop-blur-xl overflow-hidden ${
+                    className={`relative h-full p-4 sm:p-6 bg-black/60 border rounded-2xl flex items-start gap-3.5 sm:gap-4 transition-all backdrop-blur-xl overflow-hidden ${
                       !isSubAllowed
                         ? 'border-red-500/40 bg-red-950/15 group-hover:border-red-400'
                         : isPqcSub
