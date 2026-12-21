@@ -286,10 +286,13 @@ export function HndlRiskAnalyzerSubPage({
             <span className="text-slate-300 font-sans">Non più approvati per proteggere dati o sistemi conformi NIST (salvo limitati casi storici di decifratura).</span>
           </div>
           <div className="p-3 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
-            <span className="text-[#00E676] font-bold block">Accelerazione Federale (EO 14412 / OMB M-26-15)</span>
-            <span className="text-slate-300 font-sans">Sistemi critici/HVA federali USA: key establishment PQC entro fine 2030 e firme PQC entro fine 2031.</span>
+            <span className="text-[#00E676] font-bold block">Scadenze Federali USA (EO 14412 / OMB M-26-15)</span>
+            <span className="text-slate-300 font-sans">Sistemi critici/HVA federali USA: key establishment PQC entro fine 2030 e firme PQC entro fine 2031. <strong>Non sono obblighi diretti per i clienti italiani.</strong></span>
           </div>
         </div>
+        <p className="text-[11px] text-slate-400 leading-relaxed pt-1">
+          Nota applicabilità: le scadenze 2030/2031 citate nel quadro federale statunitense (NIST IR 8547 / EO 14412 / OMB M-26-15) si applicano ai sistemi federali USA e fungono per le organizzazioni italiane ed europee da riferimento tecnico e di pianificazione (non da obbligo legale diretto).
+        </p>
       </div>
     </div>
   );
@@ -840,19 +843,22 @@ export function ModularQuantumProcessorsSubPage() {
             <Network className="w-4 h-4 shrink-0" />
             Collegamento Modulare tra Chip Quantistici · IBM Nighthawk (Ottobre 2026)
           </h2>
-          <span className="text-[11px] font-mono text-slate-400">Aggiornamento Tecnologico</span>
+          <span className="text-[11px] font-mono text-amber-300">
+            Preprint non ancora revisionato
+          </span>
         </div>
         <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-          Nell’ottobre 2026 IBM ha documentato il collegamento fisico tra due processori superconduttori{' '}
-          <strong>Nighthawk R1 da 120 qubit</strong> tramite interconnessioni coassiali criogeniche in alluminio
-          (<strong>l-coupler</strong>, lunghezza dell’ordine del metro), progettate per scalare i computer quantistici
-          collegando più chip distinti invece di realizzare un singolo chip monolitico sempre più grande.
+          Nell’ottobre 2026 IBM ha documentato (in un <strong>preprint non ancora revisionato</strong> / non peer-reviewed)
+          il collegamento fisico tra due processori superconduttori <strong>Nighthawk R1 da 120 qubit</strong> tramite
+          interconnessioni coassiali criogeniche in alluminio (<strong>l-coupler</strong>, lunghezza dell’ordine del metro),
+          progettate per scalare i computer quantistici collegando più chip distinti invece di realizzare un singolo chip
+          monolitico sempre più grande.
         </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 font-mono text-xs tabular-nums">
           <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
             <span className="text-[10px] uppercase text-slate-500 block">Fedeltà media trasferimento stato</span>
-            <span className="text-xl font-bold text-[#00E676]">~99%</span>
+            <span className="text-xl font-bold text-[#00E676]">99,00%</span>
             <span className="text-[11px] text-slate-400 block">Picco misurato ~99,29% sui link migliori</span>
           </div>
           <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
@@ -863,7 +869,7 @@ export function ModularQuantumProcessorsSubPage() {
           <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
             <span className="text-[10px] uppercase text-slate-500 block">Scala dimostrata (Ott. 2026)</span>
             <span className="text-xl font-bold text-white">2 × 120 q</span>
-            <span className="text-[11px] text-slate-400 block">Verso 2 × 520 qubit (r3, piano 2027)</span>
+            <span className="text-[11px] text-slate-400 block">Preprint non peer-reviewed · verso r3 (2027)</span>
           </div>
         </div>
       </div>
@@ -880,8 +886,8 @@ export function ModularQuantumProcessorsSubPage() {
               criogenici senza rotture, riducendo il collo di bottiglia fisico del singolo wafer.
             </li>
             <li>
-              <strong>Entanglement multi-chip reale:</strong> non solo trasferimento passivo dello stato (~99%),
-              ma anche operazioni a due qubit (gate CZ) attraverso il cavo tra i due moduli.
+              <strong>Entanglement multi-chip reale:</strong> non solo trasferimento passivo dello stato (99,00%),
+              ma anche operazioni a due qubit (gate CZ al 94,75%) attraverso il cavo tra i due moduli.
             </li>
             <li>
               <strong>Pressione strategica sulla migrazione PQC:</strong> i tempi della roadmap hardware

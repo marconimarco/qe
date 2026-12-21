@@ -233,12 +233,12 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
         {/* Top Action Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800/90">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-4 border-b border-slate-800/90">
           <button
             id="cyber-hub-back-btn"
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0E1621] hover:bg-slate-800 border border-slate-700/80 text-xs font-mono font-medium text-slate-200 hover:text-[#06B6D4] transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4]"
+            className="w-full sm:w-auto inline-flex items-center justify-center sm:justify-start gap-2 px-4 py-2.5 min-h-[42px] rounded-lg bg-[#0E1621] hover:bg-slate-800 border border-slate-700/80 text-xs font-mono font-medium text-slate-200 hover:text-[#06B6D4] transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4]"
           >
             <ArrowLeft className="w-4 h-4 shrink-0" />
             <span>Torna a Quantum Engine</span>
@@ -248,7 +248,7 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
             id="cyber-hub-export-pdf-btn"
             type="button"
             onClick={handleExportPdf}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#06B6D4] hover:bg-cyan-400 text-[#06090E] text-xs font-mono font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[42px] rounded-lg bg-[#06B6D4] hover:bg-cyan-400 text-[#06090E] text-xs font-mono font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]"
           >
             <FileDown className="w-4 h-4 shrink-0" />
             <span>Esporta Report CDA / Audit (PDF)</span>
@@ -316,7 +316,7 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Cerca per titolo, descrizione, acronimo o normativa (es. DORA, CBOM, Deepfake, IBM, CINECA)..."
-                className="w-full bg-[#06090E] border border-slate-700/80 focus:border-[#06B6D4] rounded-lg pl-10 pr-9 py-2.5 text-sm text-white placeholder:text-slate-500 outline-none transition-colors"
+                className="w-full bg-[#06090E] border border-slate-700/80 focus:border-[#06B6D4] rounded-lg pl-10 pr-9 py-2.5 min-h-[44px] text-base sm:text-sm text-white placeholder:text-slate-500 outline-none transition-colors"
               />
               {searchQuery && (
                 <button
@@ -352,8 +352,8 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
           </div>
 
           {/* Interactive Urgency Filter Pills */}
-          <div className="flex flex-wrap items-center gap-2 pt-0.5">
-            <span className="text-[11px] font-mono uppercase tracking-wider text-slate-500 mr-1">
+          <div className="flex flex-nowrap sm:flex-wrap items-center gap-2 pt-0.5 overflow-x-auto scrollbar-hide pb-0.5">
+            <span className="text-[11px] font-mono uppercase tracking-wider text-slate-500 mr-1 shrink-0">
               Urgenza:
             </span>
 
@@ -441,7 +441,7 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
         {activeTab === 'panoramica' && (
           <div className="space-y-4">
             {/* 4 KPI Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
               <div className="bg-[#0E1621] border border-slate-800 rounded-xl p-4 space-y-1">
                 <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
                   INVENTARIO CBOM

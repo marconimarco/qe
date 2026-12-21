@@ -20,10 +20,10 @@ export default function LanguageSelector({ currentLanguage, onLanguageChange, di
     <div className="relative z-[9999]" style={{ position: 'relative', zIndex: 9999 }}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-white/5 border border-white/10 rounded-xl text-gray-300 hover:text-quantum-primary hover:border-quantum-primary/50 transition-all font-mono text-[10px] sm:text-xs uppercase tracking-wider backdrop-blur-md cursor-pointer"
+        className="flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 min-h-[38px] sm:min-h-[36px] bg-white/5 border border-white/10 rounded-xl text-gray-300 hover:text-quantum-primary hover:border-quantum-primary/50 transition-all font-mono text-[11px] sm:text-xs uppercase tracking-wider backdrop-blur-md cursor-pointer"
         title={t('select_language_tooltip')}
       >
-        <Globe className="w-3.5 h-3.5 text-quantum-primary" />
+        <Globe className="w-3.5 h-3.5 text-quantum-primary shrink-0" />
         <span className="font-bold">{activeLang.code.toUpperCase()}</span>
       </button>
 
@@ -55,14 +55,14 @@ export default function LanguageSelector({ currentLanguage, onLanguageChange, di
                         onLanguageChange(lang.code);
                         setIsOpen(false);
                       }}
-                      className={`w-full flex items-center justify-between px-3.5 sm:px-4 py-2 text-left text-[11px] sm:text-xs font-mono uppercase tracking-wider transition-colors cursor-pointer ${
+                      className={`w-full flex items-center justify-between px-4 py-2.5 min-h-[44px] sm:min-h-0 text-left text-xs font-mono uppercase tracking-wider transition-colors cursor-pointer ${
                         isSelected 
                           ? 'text-cyan-300 bg-cyan-500/15 font-bold border-l-2 border-cyan-400' 
                           : 'text-gray-300 hover:text-white hover:bg-white/10'
                       }`}
                     >
                       <span>{lang.label}</span>
-                      {isSelected && <Check className="w-3.5 h-3.5 text-cyan-400" />}
+                      {isSelected && <Check className="w-4 h-4 text-cyan-400" />}
                     </button>
                   );
                 })}

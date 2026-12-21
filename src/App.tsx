@@ -397,9 +397,13 @@ function AppContent({
     <div 
       style={{ display: 'flex', flexDirection: 'column' }}
       className={`bg-quantum-bg selection:bg-quantum-primary selection:text-quantum-bg flex flex-col relative text-white ${
-        isViewportLockedPage 
-          ? 'h-screen max-h-screen overflow-hidden' 
-          : 'min-h-screen overflow-x-hidden overflow-y-auto scrollbar-hide'
+        isHomePage && !isSubMenuVisible
+          ? 'min-h-[100dvh] sm:h-[100dvh] sm:max-h-[100dvh] overflow-y-auto sm:overflow-hidden'
+          : isViewportLockedDashboardPage
+          ? 'min-h-[100dvh] lg:h-[100dvh] lg:max-h-[100dvh] overflow-y-auto lg:overflow-hidden'
+          : isViewportLockedPage
+          ? 'h-[100dvh] max-h-[100dvh] overflow-hidden'
+          : 'min-h-[100dvh] overflow-x-hidden overflow-y-auto scrollbar-hide'
       }`}
     >
       
@@ -595,7 +599,15 @@ function AppContent({
       </header>
 
       {/* Main container area */}
-      <main className={`relative z-10 flex-1 flex flex-col ${isViewportLockedPage ? 'min-h-0 overflow-hidden' : ''}`}>
+      <main className={`relative z-10 flex-1 flex flex-col ${
+        isHomePage && !isSubMenuVisible
+          ? 'sm:min-h-0 sm:overflow-hidden'
+          : isViewportLockedDashboardPage
+          ? 'lg:min-h-0 lg:overflow-hidden'
+          : isViewportLockedPage
+          ? 'min-h-0 overflow-hidden'
+          : ''
+      }`}>
         {isTestPageOpen ? (
           <TestPage 
             currentUser={currentUser}
@@ -778,11 +790,11 @@ function AppContent({
 
       {/* Footer / Status bar bar */}
       <footer className="fixed bottom-0 left-0 right-0 px-3 pt-2 pb-safe sm:p-4 flex justify-between items-center gap-2 bg-quantum-bg/92 backdrop-blur-md border-t border-white/10 z-20 select-none">
-        <div className="flex items-center gap-2 sm:gap-4 min-w-0 flex-wrap">
+        <div className="flex items-center gap-2 sm:gap-4 min-w-0 flex-nowrap overflow-x-auto scrollbar-hide">
           <button
             id="privacy-policy-footer-btn"
             onClick={() => setIsPrivacyPolicyOpen(true)}
-            className="text-[10px] text-quantum-primary hover:text-white font-mono uppercase tracking-[0.12em] sm:tracking-[0.25em] flex items-center gap-1.5 transition-all cursor-pointer group hover:bg-white/5 px-2.5 py-1.5 min-h-[34px] rounded-lg border border-quantum-primary/25 hover:border-quantum-primary/60 whitespace-nowrap"
+            className="text-[10px] text-quantum-primary hover:text-white font-mono uppercase tracking-[0.1em] sm:tracking-[0.25em] flex items-center gap-1.5 transition-all cursor-pointer group hover:bg-white/5 px-2.5 py-1.5 min-h-[34px] rounded-lg border border-quantum-primary/25 hover:border-quantum-primary/60 whitespace-nowrap shrink-0"
             title="View and edit Privacy Policy (SPARK QUANTUM ENGINE)"
           >
             <ShieldCheck className="w-3.5 h-3.5 text-quantum-primary group-hover:scale-110 transition-transform shrink-0" />
@@ -794,26 +806,15 @@ function AppContent({
             <button
               id="trial-disclaimer-footer-btn"
               onClick={() => setIsTrialDisclaimerOpen(true)}
-              className="text-[10px] text-amber-400 hover:text-white font-mono uppercase tracking-[0.12em] sm:tracking-[0.25em] flex items-center gap-1.5 transition-all cursor-pointer group hover:bg-white/5 px-2.5 py-1.5 min-h-[34px] rounded-lg border border-amber-500/25 hover:border-amber-500/60 whitespace-nowrap"
+              className="text-[10px] text-amber-400 hover:text-white font-mono uppercase tracking-[0.1em] sm:tracking-[0.25em] flex items-center gap-1.5 transition-all cursor-pointer group hover:bg-white/5 px-2.5 py-1.5 min-h-[34px] rounded-lg border border-amber-500/25 hover:border-amber-500/60 whitespace-nowrap shrink-0"
               title={t('trial_disclaimer')}
             >
               <AlertTriangle className="w-3.5 h-3.5 text-amber-400 group-hover:scale-110 transition-transform shrink-0" />
               <span className="border-b border-amber-400/40 group-hover:border-white font-bold">{t('trial_disclaimer')}</span>
             </button>
           )}
-
-          {/* Quick mobile logout shortcut in footer */}
-          <button
-            id="footer-quick-logout-btn"
-            onClick={onLogout}
-            className="sm:hidden text-[10px] text-red-400 hover:text-red-300 font-mono uppercase flex items-center gap-1 transition-all cursor-pointer bg-red-500/10 px-2.5 py-1.5 min-h-[34px] rounded-lg border border-red-500/30 whitespace-nowrap"
-            title="Sign out of session"
-          >
-            <LogOut className="w-3.5 h-3.5 text-red-400 shrink-0" />
-            <span className="font-bold">{t('logout')}</span>
-          </button>
         </div>
-        <div className="hidden min-[460px]:block text-[9px] sm:text-[10px] text-quantum-primary font-mono uppercase tracking-[0.15em] sm:tracking-[0.3em] animate-pulse whitespace-nowrap shrink-0">
+        <div className="hidden min-[480px]:block text-[9px] sm:text-[10px] text-quantum-primary font-mono uppercase tracking-[0.15em] sm:tracking-[0.3em] animate-pulse whitespace-nowrap shrink-0">
           {t('activeCore')}
         </div>
       </footer>

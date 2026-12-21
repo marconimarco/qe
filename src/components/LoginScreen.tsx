@@ -109,7 +109,7 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
   };
 
   return (
-    <div className="min-h-screen bg-quantum-bg flex flex-col items-center justify-center p-4 sm:p-6 relative overflow-hidden select-none text-white font-sans">
+    <div className="min-h-[100dvh] bg-quantum-bg flex flex-col items-center justify-center px-4 py-6 sm:p-6 pt-safe pb-safe relative overflow-hidden select-none text-white font-sans">
       {/* Animated Quantum Particle / Atomic Molecular Canvas */}
       <QuantumParticleCanvas />
 
@@ -122,20 +122,20 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
 
       <div className="relative z-10 w-full max-w-md">
         {/* Brand Header */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center p-3 sm:p-4 bg-white/[0.03] border border-quantum-primary/30 rounded-2xl sm:rounded-3xl shadow-[0_0_30px_rgba(0,242,255,0.15)] mb-4 backdrop-blur-md">
+        <div className="text-center mb-6 sm:mb-8">
+          <div className="inline-flex items-center justify-center p-3 sm:p-4 bg-white/[0.03] border border-quantum-primary/30 rounded-2xl sm:rounded-3xl shadow-[0_0_30px_rgba(0,242,255,0.15)] mb-3 sm:mb-4 backdrop-blur-md">
             <Cpu className="w-8 h-8 sm:w-10 sm:h-10 text-quantum-primary animate-pulse" />
           </div>
-          <h1 className="text-xl sm:text-2xl font-display font-black uppercase tracking-[0.25em] bg-gradient-to-r from-white via-gray-200 to-quantum-primary bg-clip-text text-transparent">
+          <h1 className="text-lg sm:text-2xl font-display font-black uppercase tracking-[0.12em] sm:tracking-[0.25em] bg-gradient-to-r from-white via-gray-200 to-quantum-primary bg-clip-text text-transparent">
             Spark Quantum Engine
           </h1>
-          <p className="text-[10px] sm:text-xs text-gray-400 font-mono tracking-widest uppercase mt-1">
+          <p className="text-[10px] sm:text-xs text-gray-400 font-mono tracking-wider sm:tracking-widest uppercase mt-1">
             B2B Enterprise Quantum Systems Gateway
           </p>
         </div>
 
         {/* Login Box */}
-        <div className="bg-gradient-to-b from-[#0f172a]/95 to-[#0b0f19]/95 border border-quantum-primary/50 rounded-3xl p-6 sm:p-8 shadow-2xl backdrop-blur-xl relative overflow-hidden login-pulse-border">
+        <div className="bg-gradient-to-b from-[#0f172a]/95 to-[#0b0f19]/95 border border-quantum-primary/50 rounded-3xl p-5 sm:p-8 shadow-2xl backdrop-blur-xl relative overflow-hidden login-pulse-border">
           <div className="flex items-center justify-between border-b border-white/10 pb-4 mb-6">
             <div className="flex items-center gap-2">
               {needsInitialSetup ? (
@@ -175,7 +175,7 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder={needsInitialSetup ? 'Scegli username admin...' : 'Enter your username...'}
-                className="w-full bg-white/[0.03] border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:ring-2 focus:ring-quantum-primary/50 focus:border-transparent transition-all font-mono"
+                className="w-full bg-white/[0.03] border border-white/10 rounded-xl px-4 py-3 text-base sm:text-sm text-white placeholder:text-gray-600 focus:outline-none focus:ring-2 focus:ring-quantum-primary/50 focus:border-transparent transition-all font-mono min-h-[46px]"
                 autoComplete="username"
                 autoFocus
               />
@@ -195,13 +195,13 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={needsInitialSetup ? 'Password (min. 6 caratteri)...' : 'Enter your password...'}
-                  className="w-full bg-white/[0.03] border border-white/10 rounded-xl px-4 py-3 pr-11 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:ring-2 focus:ring-quantum-primary/50 focus:border-transparent transition-all font-mono"
+                  className="w-full bg-white/[0.03] border border-white/10 rounded-xl px-4 py-3 pr-12 text-base sm:text-sm text-white placeholder:text-gray-600 focus:outline-none focus:ring-2 focus:ring-quantum-primary/50 focus:border-transparent transition-all font-mono min-h-[46px]"
                   autoComplete={needsInitialSetup ? 'new-password' : 'current-password'}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white p-1 transition-colors cursor-pointer"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white w-10 h-10 flex items-center justify-center rounded-lg transition-colors cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -220,7 +220,7 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Ripeti password..."
-                  className="w-full bg-white/[0.03] border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:ring-2 focus:ring-quantum-primary/50 focus:border-transparent transition-all font-mono"
+                  className="w-full bg-white/[0.03] border border-white/10 rounded-xl px-4 py-3 text-base sm:text-sm text-white placeholder:text-gray-600 focus:outline-none focus:ring-2 focus:ring-quantum-primary/50 focus:border-transparent transition-all font-mono min-h-[46px]"
                   autoComplete="new-password"
                 />
               </div>

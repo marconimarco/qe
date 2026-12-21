@@ -24,8 +24,8 @@ export default function QuantumDashboard({ sector, onBack, onSectorChange, onOpe
     <div
       className={
         isViewportLocked
-          ? 'flex flex-col flex-1 min-h-0 w-full max-w-screen-2xl mx-auto px-3 sm:px-6 pt-2 sm:pt-3 pb-20 sm:pb-16 overflow-hidden'
-          : 'min-h-screen p-3 sm:p-6 max-w-screen-2xl mx-auto pb-28 sm:pb-32'
+          ? 'flex flex-col flex-1 lg:min-h-0 w-full max-w-screen-2xl mx-auto px-3 sm:px-6 pt-2 sm:pt-3 pb-24 lg:pb-16 lg:overflow-hidden'
+          : 'min-h-[100dvh] p-3 sm:p-6 max-w-screen-2xl mx-auto pb-28 sm:pb-32'
       }
     >
       <nav
@@ -69,11 +69,11 @@ export default function QuantumDashboard({ sector, onBack, onSectorChange, onOpe
       <div
         className={
           isViewportLocked
-            ? 'flex-1 min-h-0 flex flex-col overflow-hidden'
+            ? 'flex-1 lg:min-h-0 flex flex-col lg:overflow-hidden'
             : 'grid grid-cols-1 xl:grid-cols-4 gap-4 sm:gap-6 items-start'
         }
       >
-        <div className={isViewportLocked ? 'flex-1 min-h-0 flex flex-col overflow-hidden' : 'xl:col-span-4'}>
+        <div className={isViewportLocked ? 'flex-1 lg:min-h-0 flex flex-col lg:overflow-hidden' : 'xl:col-span-4'}>
           <AnimatePresence mode="wait">
             {sector.id === 'mitigation' ? (
               <motion.div
@@ -81,7 +81,7 @@ export default function QuantumDashboard({ sector, onBack, onSectorChange, onOpe
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
-                className="flex-1 min-h-0 flex flex-col overflow-hidden"
+                className="flex-1 lg:min-h-0 flex flex-col lg:overflow-hidden"
               >
                 <OptimizeDenoise />
               </motion.div>
@@ -109,7 +109,7 @@ export default function QuantumDashboard({ sector, onBack, onSectorChange, onOpe
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
-                className="flex-1 min-h-0 flex flex-col overflow-hidden"
+                className="flex-1 lg:min-h-0 flex flex-col lg:overflow-hidden"
               >
                 <QuantumChat onBack={onBack} />
               </motion.div>

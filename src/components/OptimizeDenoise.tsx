@@ -269,7 +269,7 @@ qc.measure([0, 1, 2], [0, 1, 2])`);
   };
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 gap-3 overflow-hidden">
+    <div className="flex flex-col flex-1 lg:min-h-0 gap-3 lg:overflow-hidden">
       {errorMsg && (
         <div className="shrink-0 p-3 bg-red-500/10 border border-red-500/30 rounded-xl text-red-300 text-xs flex items-center gap-2">
           <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
@@ -289,24 +289,24 @@ qc.measure([0, 1, 2], [0, 1, 2])`);
         </div>
       </div>
 
-      <div className="shrink-0 flex flex-wrap bg-white/5 border border-white/10 rounded-xl p-1 w-full sm:w-fit gap-1">
+      <div className="shrink-0 grid grid-cols-1 min-[440px]:grid-cols-3 sm:flex sm:flex-wrap bg-white/5 border border-white/10 rounded-xl p-1 w-full sm:w-fit gap-1">
         <button
           onClick={() => {
             setErrorMsg(null);
             setActiveTab('optimize');
           }}
-          className={`flex-1 sm:flex-none min-h-[40px] px-3 sm:px-5 py-2 rounded-lg text-[10px] sm:text-xs font-mono uppercase transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap ${activeTab === 'optimize' ? 'bg-quantum-primary text-black shadow-[0_0_20px_rgba(0,242,255,0.3)] font-bold' : 'text-gray-400 hover:text-white'}`}
+          className={`min-h-[42px] sm:min-h-[40px] px-3 sm:px-5 py-2 rounded-lg text-[11px] sm:text-xs font-mono uppercase transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap ${activeTab === 'optimize' ? 'bg-quantum-primary text-black shadow-[0_0_20px_rgba(0,242,255,0.3)] font-bold' : 'text-gray-400 hover:text-white'}`}
         >
-          <FileCode className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" /> {t('seniorProtocol')}
+          <FileCode className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" /> <span className="truncate">{t('seniorProtocol')}</span>
         </button>
         <button
           onClick={() => {
             setErrorMsg(null);
             setActiveTab('denoise');
           }}
-          className={`flex-1 sm:flex-none min-h-[40px] px-3 sm:px-5 py-2 rounded-lg text-[10px] sm:text-xs font-mono uppercase transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap ${activeTab === 'denoise' ? 'bg-quantum-primary text-black shadow-[0_0_20px_rgba(0,242,255,0.3)] font-bold' : 'text-gray-400 hover:text-white'}`}
+          className={`min-h-[42px] sm:min-h-[40px] px-3 sm:px-5 py-2 rounded-lg text-[11px] sm:text-xs font-mono uppercase transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap ${activeTab === 'denoise' ? 'bg-quantum-primary text-black shadow-[0_0_20px_rgba(0,242,255,0.3)] font-bold' : 'text-gray-400 hover:text-white'}`}
         >
-          <BarChart3 className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" /> {t('denoisePostJob')}
+          <BarChart3 className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" /> <span className="truncate">{t('denoisePostJob')}</span>
         </button>
         <button
           id="noise-tab-verify"
@@ -314,9 +314,9 @@ qc.measure([0, 1, 2], [0, 1, 2])`);
             setErrorMsg(null);
             setActiveTab('verify');
           }}
-          className={`flex-1 sm:flex-none min-h-[40px] px-3 sm:px-5 py-2 rounded-lg text-[10px] sm:text-xs font-mono uppercase transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap ${activeTab === 'verify' ? 'bg-emerald-400 text-black shadow-[0_0_20px_rgba(52,211,153,0.3)] font-bold' : 'text-gray-400 hover:text-white'}`}
+          className={`min-h-[42px] sm:min-h-[40px] px-3 sm:px-5 py-2 rounded-lg text-[11px] sm:text-xs font-mono uppercase transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap ${activeTab === 'verify' ? 'bg-emerald-400 text-black shadow-[0_0_20px_rgba(52,211,153,0.3)] font-bold' : 'text-gray-400 hover:text-white'}`}
         >
-          <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" /> {verifyUi.tabVerify}
+          <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" /> <span className="truncate">{verifyUi.tabVerify}</span>
         </button>
       </div>
 
@@ -327,10 +327,10 @@ qc.measure([0, 1, 2], [0, 1, 2])`);
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
-            className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch overflow-y-auto lg:overflow-hidden scrollbar-hide"
+            className="flex-1 lg:min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch lg:overflow-hidden"
           >
             {/* Input Side */}
-            <div className="flex flex-col h-full min-h-0">
+            <div className="flex flex-col lg:h-full lg:min-h-0">
               <div className="quantum-card flex-1 min-h-0 bg-black/60 border-white/10 flex flex-col p-4">
                 <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 mb-3">
                   <h3 className="text-xs font-mono text-gray-400 uppercase tracking-widest flex items-center gap-2">
@@ -357,7 +357,7 @@ qc.measure([0, 1, 2], [0, 1, 2])`);
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
                   placeholder={t('pythonCodePlaceholder')}
-                  className="flex-1 min-h-0 w-full bg-white/5 border border-white/5 rounded-lg p-3.5 font-mono text-xs text-blue-200 placeholder:text-gray-700 focus:border-quantum-primary transition-colors resize-none outline-none scrollbar-hide"
+                  className="flex-1 min-h-[180px] lg:min-h-0 w-full bg-white/5 border border-white/5 rounded-lg p-3.5 font-mono text-xs text-blue-200 placeholder:text-gray-700 focus:border-quantum-primary transition-colors resize-y lg:resize-none outline-none scrollbar-hide"
                 />
                 <button
                   onClick={handleOptimize}
@@ -456,16 +456,16 @@ qc.measure([0, 1, 2], [0, 1, 2])`);
               )}
             </div>
           </motion.div>
-        ) : (
+        ) : activeTab === 'denoise' ? (
           <motion.div
             key="denoise"
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
-            className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch overflow-y-auto lg:overflow-hidden scrollbar-hide"
+            className="flex-1 lg:min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch lg:overflow-hidden"
           >
             {/* Input Side (Dirty Data + Calibration Parameters) */}
-            <div className="quantum-card bg-black/60 border-white/10 flex flex-col h-full min-h-0 p-4 gap-3">
+            <div className="quantum-card bg-black/60 border-white/10 flex flex-col lg:h-full lg:min-h-0 p-4 gap-3">
               <div className="shrink-0 flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-xs font-mono text-gray-400 uppercase">{t('rawInputData')}</h3>
                 <div className="flex items-center gap-2">
@@ -562,7 +562,7 @@ qc.measure([0, 1, 2], [0, 1, 2])`);
                     value={dirtyData}
                     onChange={(e) => setDirtyData(e.target.value)}
                     placeholder='00: 450, 01: 52, 10: 48, 11: 474'
-                    className="w-full flex-1 min-h-0 bg-transparent outline-none resize-none scrollbar-hide"
+                    className="w-full flex-1 min-h-[140px] lg:min-h-0 bg-transparent outline-none resize-y lg:resize-none scrollbar-hide"
                   />
                 </div>
 
@@ -572,7 +572,7 @@ qc.measure([0, 1, 2], [0, 1, 2])`);
                     <textarea
                       value={zneScale2Data}
                       onChange={(e) => setZneScale2Data(e.target.value)}
-                      className="w-full flex-1 min-h-0 bg-transparent outline-none resize-none scrollbar-hide"
+                      className="w-full flex-1 min-h-[120px] lg:min-h-0 bg-transparent outline-none resize-y lg:resize-none scrollbar-hide"
                     />
                   </div>
                 )}
@@ -679,17 +679,17 @@ qc.measure([0, 1, 2], [0, 1, 2])`);
               )}
             </div>
           </motion.div>
-        )}
+        ) : null}
         {activeTab === 'verify' && (
           <motion.div
             key="verify"
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
-            className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch overflow-y-auto lg:overflow-hidden scrollbar-hide"
+            className="flex-1 lg:min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch lg:overflow-hidden"
           >
             {/* Left: Provenance & Verification Rules */}
-            <div className="quantum-card bg-black/60 border-white/10 flex flex-col h-full min-h-0 p-4 gap-3 overflow-y-auto scrollbar-hide">
+            <div className="quantum-card bg-black/60 border-white/10 flex flex-col lg:h-full lg:min-h-0 p-4 gap-3 lg:overflow-y-auto scrollbar-hide">
               <h3 className="text-xs font-mono text-emerald-300 font-bold uppercase tracking-wider flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 shrink-0" />
                 {verifyUi.provenanceTitle}
