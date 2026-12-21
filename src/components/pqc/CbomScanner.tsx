@@ -488,6 +488,96 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
             </div>
           </div>
 
+          {/* Separate Operational Browser-Trust Warning: Chrome 164 CA ECDSA P-256 */}
+          {report.caP256Warnings && report.caP256Warnings.length > 0 && (
+            <div
+              id="cbom-chrome-164-warning"
+              className="rounded-2xl bg-amber-500/10 border border-amber-400/50 p-4 sm:p-5 space-y-2"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs sm:text-sm font-mono font-bold text-amber-200 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-amber-300" />
+                  <span>{ui.chrome164Title}</span>
+                </h3>
+                <span className="text-[11px] font-mono text-amber-300 tabular-nums">
+                  {report.caP256Warnings.length} CA
+                </span>
+              </div>
+              <p className="text-xs text-amber-100/90 leading-relaxed">{ui.chrome164Body}</p>
+              <div className="flex flex-wrap gap-2 pt-1">
+                {report.caP256Warnings.map((w, idx) => (
+                  <span
+                    key={`${w.fileName}-${w.lineNumber ?? idx}`}
+                    className="text-[10px] font-mono px-2 py-1 rounded bg-black/50 border border-amber-400/30 text-amber-200"
+                  >
+                    {w.fileName}{w.lineNumber ? `:${w.lineNumber}` : ''} · {w.caRole.toUpperCase()}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* HTTPS Key Exchange vs Certificate Signature Breakdown */}
+          {report.httpsBreakdown && (
+            <div
+              id="cbom-https-split-panel"
+              className="rounded-2xl bg-black/60 border border-cyan-500/30 p-4 sm:p-5 space-y-3"
+            >
+              <div className="space-y-1">
+                <h3 className="text-xs sm:text-sm font-mono font-bold uppercase tracking-wider text-cyan-300">
+                  {ui.httpsSplitTitle}
+                </h3>
+                <p className="text-[11px] font-sans text-gray-300 leading-relaxed">
+                  {ui.httpsSplitDisclaimer}
+                </p>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono">
+                <div className="rounded-xl bg-white/[0.03] border border-white/10 p-3 space-y-2">
+                  <div className="text-[10px] uppercase tracking-wider text-gray-400 font-bold">
+                    {ui.httpsKexHeading}
+                  </div>
+                  {report.httpsBreakdown.keyExchange.length === 0 ? (
+                    <p className="text-[11px] text-gray-500 italic">—</p>
+                  ) : (
+                    report.httpsBreakdown.keyExchange.map((item, i) => (
+                      <div key={`${item.fileName}-kex-${i}`} className="flex items-center justify-between gap-2">
+                        <span className="text-gray-200 truncate">{item.algorithm}</span>
+                        <span
+                          className={`text-[10px] font-bold shrink-0 ${
+                            item.isPostQuantum ? 'text-emerald-300' : 'text-amber-300'
+                          }`}
+                        >
+                          {item.hybrid ? ui.httpsHybridTag : item.isPostQuantum ? ui.httpsPqcTag : ui.httpsClassicalTag}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+                <div className="rounded-xl bg-white/[0.03] border border-white/10 p-3 space-y-2">
+                  <div className="text-[10px] uppercase tracking-wider text-gray-400 font-bold">
+                    {ui.httpsCertSigHeading}
+                  </div>
+                  {report.httpsBreakdown.certificateSignatures.length === 0 ? (
+                    <p className="text-[11px] text-gray-500 italic">—</p>
+                  ) : (
+                    report.httpsBreakdown.certificateSignatures.map((item, i) => (
+                      <div key={`${item.fileName}-sig-${i}`} className="flex items-center justify-between gap-2">
+                        <span className="text-gray-200 truncate">{item.algorithm}</span>
+                        <span
+                          className={`text-[10px] font-bold shrink-0 ${
+                            item.isPostQuantum ? 'text-emerald-300' : 'text-red-300'
+                          }`}
+                        >
+                          {item.isPostQuantum ? ui.httpsPqcTag : ui.httpsClassicalTag}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Filter & Search Bar */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-black/60 border border-white/10 rounded-2xl p-3.5">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -589,7 +679,18 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
                             </div>
                           </td>
                           <td className="py-3.5 px-4 space-y-1 max-w-xs">
-                            <div className="font-mono font-bold text-white">{f.detectedAlgorithm}</div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-mono font-bold text-white">{f.detectedAlgorithm}</span>
+                              {f.tlsRole && (
+                                <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/30 text-cyan-200">
+                                  {f.tlsRole === 'key-exchange'
+                                    ? ui.tlsRoleKex
+                                    : f.tlsRole === 'ca-chain'
+                                    ? ui.tlsRoleCaChain
+                                    : ui.tlsRoleCertSig}
+                                </span>
+                              )}
+                            </div>
                             <code className="block text-[10px] font-mono text-gray-400 bg-black/60 px-2 py-1 rounded border border-white/5 break-all">
                               {f.snippet}
                             </code>
@@ -602,6 +703,12 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
                             >
                               {f.recommendedPqc}
                             </div>
+                            {f.chainWarning && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-mono font-bold bg-amber-500/20 text-amber-200 border-amber-400/50">
+                                <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
+                                <span>{ui.chrome164Badge}</span>
+                              </span>
+                            )}
                             {f.hndlRiskLevel !== 'none' && (
                               <span
                                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-mono font-bold ${

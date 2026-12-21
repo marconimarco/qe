@@ -268,6 +268,14 @@ export default function PqcSignatureSuitePanel() {
         </div>
       )}
 
+      <div
+        id="pqc-sig-lib-disclaimer"
+        className="rounded-xl bg-white/[0.03] border border-white/15 px-3.5 py-2.5 text-[11px] text-gray-300 leading-relaxed space-y-0.5"
+      >
+        <div className="font-mono font-bold text-gray-200">{ui.libDisclaimerTitle}</div>
+        <p>{ui.libDisclaimerBody}</p>
+      </div>
+
       {/* Action Buttons */}
       <div className="flex flex-col sm:flex-row flex-wrap gap-2.5">
         <button

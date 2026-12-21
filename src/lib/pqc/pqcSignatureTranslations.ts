@@ -37,6 +37,8 @@ export interface PqcSignatureUiPack {
   speedVerySlow: string;
   errNoKeys: string;
   errNoSig: string;
+  libDisclaimerTitle: string;
+  libDisclaimerBody: string;
 }
 
 const IT: PqcSignatureUiPack = {
@@ -78,6 +80,9 @@ const IT: PqcSignatureUiPack = {
   speedVerySlow: '~30–45 s',
   errNoKeys: 'Genera prima una coppia di chiavi di firma.',
   errNoSig: 'Genera prima una firma da verificare.',
+  libDisclaimerTitle: 'Nota di trasparenza sulla libreria (@noble/post-quantum 0.8.0)',
+  libDisclaimerBody:
+    'La libreria dichiara esplicitamente di non aver ancora subito un audit indipendente e di non garantire esecuzione constant-time (protezione da side-channel temporali). Adatta per prototipazione, verifica locale e valutazione tecnica; per chiavi critiche in produzione affiancare moduli HSM/librerie validate.',
 };
 
 const EN: PqcSignatureUiPack = {
@@ -119,6 +124,9 @@ const EN: PqcSignatureUiPack = {
   speedVerySlow: '~30–45 s',
   errNoKeys: 'Generate a signing keypair first.',
   errNoSig: 'Generate a signature before verifying.',
+  libDisclaimerTitle: 'Library transparency note (@noble/post-quantum 0.8.0)',
+  libDisclaimerBody:
+    'The library explicitly states it has not yet undergone an independent cryptographic audit and does not guarantee constant-time execution (timing side-channel resistance). Suitable for local evaluation and prototyping; for critical production keys pair with audited/validated HSM modules.',
 };
 
 const ZH: PqcSignatureUiPack = {
@@ -159,6 +167,9 @@ const ZH: PqcSignatureUiPack = {
   speedVerySlow: '约 30–45 秒',
   errNoKeys: '请先生成签名密钥对。',
   errNoSig: '请先生成签名再进行验证。',
+  libDisclaimerTitle: '库透明度说明（@noble/post-quantum 0.8.0）',
+  libDisclaimerBody:
+    '该库明确声明尚未经过独立密码学审计，且不保证恒定时间（constant-time）执行。适合本地评估与原型验证；生产环境关键密钥建议配合经过验证的 HSM 或审计库。',
 };
 
 const JA: PqcSignatureUiPack = {
@@ -199,6 +210,9 @@ const JA: PqcSignatureUiPack = {
   speedVerySlow: '約 30–45 秒',
   errNoKeys: '先に署名鍵ペアを生成してください。',
   errNoSig: '検証する前に署名を生成してください。',
+  libDisclaimerTitle: 'ライブラリの透明性に関する注意（@noble/post-quantum 0.8.0）',
+  libDisclaimerBody:
+    'このライブラリは独立した第三者監査をまだ受けておらず、コンスタントタイム（定時間）実行を保証しないことを明示しています。ローカル評価・検証向けであり、本番の重要鍵では検証済み HSM 等の併用を推奨します。',
 };
 
 const KO: PqcSignatureUiPack = {
@@ -239,6 +253,9 @@ const KO: PqcSignatureUiPack = {
   speedVerySlow: '약 30–45초',
   errNoKeys: '먼저 서명 키 쌍을 생성하세요.',
   errNoSig: '검증하기 전에 먼저 서명을 생성하세요.',
+  libDisclaimerTitle: '라이브러리 투명성 안내 (@noble/post-quantum 0.8.0)',
+  libDisclaimerBody:
+    '이 라이브러리는 아직 독립 보안 감사를 받지 않았으며 상수 시간(constant-time) 실행을 보장하지 않음을 명시합니다. 로컬 평가 및 프로토타이핑에 적합하며, 운영 환경의 중요 키에는 검증된 HSM 모듈을 병행하세요.',
 };
 
 const DE: PqcSignatureUiPack = {
@@ -279,6 +296,9 @@ const DE: PqcSignatureUiPack = {
   speedVerySlow: '~30–45 s',
   errNoKeys: 'Erzeugen Sie zuerst ein Signatur-Schlüsselpaar.',
   errNoSig: 'Erzeugen Sie vor der Prüfung zuerst eine Signatur.',
+  libDisclaimerTitle: 'Transparenzhinweis zur Bibliothek (@noble/post-quantum 0.8.0)',
+  libDisclaimerBody:
+    'Die Bibliothek weist ausdrücklich darauf hin, dass noch kein unabhängiges Audit stattgefunden hat und keine Constant-Time-Ausführung garantiert wird. Geeignet für lokale Evaluation und Prototypen; für kritische Produktivschlüssel validierte HSM-Module einsetzen.',
 };
 
 const FR: PqcSignatureUiPack = {
@@ -319,6 +339,9 @@ const FR: PqcSignatureUiPack = {
   speedVerySlow: '~30–45 s',
   errNoKeys: 'Générez d’abord une paire de clés de signature.',
   errNoSig: 'Générez d’abord une signature avant de vérifier.',
+  libDisclaimerTitle: 'Note de transparence (@noble/post-quantum 0.8.0)',
+  libDisclaimerBody:
+    'La bibliothèque indique explicitement ne pas encore avoir fait l’objet d’un audit indépendant et ne garantit pas une exécution en temps constant (constant-time). Adaptée à l’évaluation locale ; pour des clés critiques en production, privilégiez des modules HSM validés.',
 };
 
 const ES: PqcSignatureUiPack = {
@@ -359,6 +382,9 @@ const ES: PqcSignatureUiPack = {
   speedVerySlow: '~30–45 s',
   errNoKeys: 'Genera primero un par de claves de firma.',
   errNoSig: 'Genera primero una firma antes de verificar.',
+  libDisclaimerTitle: 'Nota de transparencia (@noble/post-quantum 0.8.0)',
+  libDisclaimerBody:
+    'La librería declara explícitamente que aún no ha pasado una auditoría independiente y no garantiza ejecución en tiempo constante (constant-time). Adecuada para evaluación local y prototipos; para claves críticas en producción utilice módulos HSM validados.',
 };
 
 const RU: PqcSignatureUiPack = {
@@ -399,6 +425,9 @@ const RU: PqcSignatureUiPack = {
   speedVerySlow: '~30–45 с',
   errNoKeys: 'Сначала сгенерируйте пару ключей подписи.',
   errNoSig: 'Сначала создайте подпись для проверки.',
+  libDisclaimerTitle: 'Примечание о библиотеке (@noble/post-quantum 0.8.0)',
+  libDisclaimerBody:
+    'Библиотека прямо указывает, что ещё не прошла независимый аудит и не гарантирует выполнение за постоянное время (constant-time). Подходит для локальной оценки и прототипов; для критичных рабочих ключей используйте сертифицированные HSM.',
 };
 
 const UK: PqcSignatureUiPack = {
@@ -439,6 +468,9 @@ const UK: PqcSignatureUiPack = {
   speedVerySlow: '~30–45 с',
   errNoKeys: 'Спочатку згенеруйте пару ключів підпису.',
   errNoSig: 'Спочатку створіть підпис для перевірки.',
+  libDisclaimerTitle: 'Примітка про бібліотеку (@noble/post-quantum 0.8.0)',
+  libDisclaimerBody:
+    'Бібліотека прямо зазначає, що ще не проходила незалежний аудит і не гарантує виконання за сталий час (constant-time). Підходить для локальної оцінки й прототипів; для критичних робочих ключів використовуйте сертифіковані HSM.',
 };
 
 const PACKS = {

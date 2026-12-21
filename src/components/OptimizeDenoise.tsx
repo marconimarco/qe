@@ -677,6 +677,14 @@ qc.measure([0, 1, 2], [0, 1, 2])`);
                   <p className="text-sm text-gray-500 italic max-w-xs">{t('emptyDenoisePrompt')}</p>
                 </div>
               )}
+
+              <div
+                id="nisq-qiskit-mitigation-note"
+                className="shrink-0 p-3 rounded-xl bg-white/[0.03] border border-white/10 text-[11px] font-mono text-gray-300 space-y-1"
+              >
+                <div className="font-bold text-cyan-300">{verifyUi.qiskitMitigationNoteTitle}</div>
+                <p className="font-sans text-gray-400 leading-relaxed">{verifyUi.qiskitMitigationNoteBody}</p>
+              </div>
             </div>
           </motion.div>
         ) : null}

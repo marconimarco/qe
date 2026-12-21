@@ -921,3 +921,219 @@ export function ModularQuantumProcessorsSubPage() {
     </div>
   );
 }
+
+/* ============================================================================
+ * 32. CERTIFICATI HTTPS POST-QUANTISTICI, MAGNOLIA & CHROME 164
+ * ========================================================================== */
+export function HttpsMagnoliaChrome164SubPage({
+  onNavigateToTool,
+}: {
+  onNavigateToTool: (target: CyberInternalTarget) => void;
+}) {
+  return (
+    <div className="space-y-5">
+      <div className="bg-[#0E1621] border border-[#F59E0B]/50 rounded-xl p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-[#F59E0B] flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            Avviso Chrome 164 · CA con ECDSA P-256 (Blocco 15 marzo 2027)
+          </h2>
+          <span className="text-[11px] font-mono text-amber-300">Annuncio Chrome: 3 dic 2026</span>
+        </div>
+        <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+          Rischio <strong>operativo browser distinto dalla vulnerabilità quantistica</strong>: Chrome ha annunciato il{' '}
+          <strong>3 dicembre 2026</strong> che dal <strong>15 marzo 2027 (Chrome 164)</strong> prevede di bloccare le
+          catene verso il Chrome Root Store che contengono CA (root, intermedie o cross-cert) con{' '}
+          <strong>ECDSA P-256</strong> (~330 CA subordinate e 3 root al 2 dicembre 2026), indipendentemente dalla data
+          di emissione o scadenza del certificato finale. I certificati da 90 giorni emessi dal{' '}
+          <strong>15 dicembre 2026</strong> rischiano di interrompersi prima della scadenza.
+        </p>
+        <p className="text-xs text-slate-300 leading-relaxed">
+          <strong>Nota importante:</strong> la sola chiave <strong>P-256 del sito (leaf)</strong> non fa scattare questo blocco.
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div className="p-3 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
+            <span className="font-mono font-bold text-[#06B6D4] block">1. Ispeziona l’intera catena</span>
+            <span className="text-slate-300">Verifica root, intermedie e cross-cert (non fermarti al certificato leaf).</span>
+          </div>
+          <div className="p-3 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
+            <span className="font-mono font-bold text-[#06B6D4] block">2. Chiedi il piano alla CA</span>
+            <span className="text-slate-300">Conferma migrazione della CA verso P-384 o RSA più robusto prima di marzo 2027.</span>
+          </div>
+          <div className="p-3 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
+            <span className="font-mono font-bold text-[#06B6D4] block">3. Mantieni ACME/TLS agile</span>
+            <span className="text-slate-300">Automazione ACME pronta a sostituire catene senza interventi manuali.</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="bg-[#0E1621] border border-[#06B6D4]/40 rounded-xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-[#06B6D4] flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 shrink-0" />
+            Certificati HTTPS Post-Quantistici, MTC &amp; Geomys Magnolia
+          </h2>
+          <span className="text-[11px] font-mono text-slate-400">Roma · Trust atteso 2027</span>
+        </div>
+        <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+          Abilitare lo scambio chiavi ibrido <strong>X25519MLKEM768</strong> protegge la riservatezza della sessione da
+          HNDL, ma <strong>non</strong> rende post-quantistica la firma ECDSA o RSA del certificato. Le firme{' '}
+          <strong>ML-DSA-44</strong> sono molto più grandi di ECDSA P-256 (chiave pubblica <strong>1.312 B</strong>,
+          firma <strong>2.420 B</strong> contro ~<strong>70 B</strong> di ECDSA P-256), per cui le{' '}
+          <strong>Merkle Tree Certificates (MTC)</strong> riducono l’intera catena da ~<strong>13,3 KB</strong> a ~
+          <strong>2.300 B</strong>.
+        </p>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono text-xs tabular-nums">
+          <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
+            <span className="text-[10px] uppercase text-slate-500 block">ML-DSA-44 vs ECDSA P-256</span>
+            <span className="text-base font-bold text-[#06B6D4]">PK 1.312 B · Sig 2.420 B</span>
+            <span className="text-[11px] text-slate-400 block">vs ~70 B firma ECDSA P-256</span>
+          </div>
+          <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
+            <span className="text-[10px] uppercase text-slate-500 block">Merkle Tree Certificates</span>
+            <span className="text-base font-bold text-[#00E676]">~13,3 KB → ~2.300 B</span>
+            <span className="text-[11px] text-slate-400 block">Catena HTTPS drasticamente ridotta</span>
+          </div>
+          <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
+            <span className="text-[10px] uppercase text-slate-500 block">Geomys Magnolia (Roma)</span>
+            <span className="text-base font-bold text-white">ACME gratuito · Test attivi</span>
+            <span className="text-[11px] text-slate-400 block">Trust browser 2027 (nessuna data GA)</span>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onNavigateToTool('pqc_cbom')}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#06B6D4] hover:bg-cyan-400 text-[#06090E] text-xs font-mono font-bold cursor-pointer"
+        >
+          <span>Verifica la tua catena HTTPS nello Scanner CBOM</span>
+          <ArrowRight className="w-4 h-4" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================================
+ * 33. VPN POST-QUANTISTICHE: IL CASO DAUSOS (Surfshark, 16 dic 2026)
+ * ========================================================================== */
+export function DausosVpnSubPage() {
+  return (
+    <div className="space-y-5">
+      <div className="bg-[#0E1621] border border-[#06B6D4]/40 rounded-xl p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-[#06B6D4] flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 shrink-0" />
+            Surfshark Dausos · Protocollo VPN Open Source Post-Quantistico
+          </h2>
+          <span className="text-[11px] font-mono text-slate-400">Rilasciato: 16 dic 2026</span>
+        </div>
+        <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+          Il <strong>16 dicembre 2026</strong> Surfshark ha pubblicato in open source il protocollo VPN{' '}
+          <strong>Dausos</strong> (codice <strong>Apache 2.0</strong>, specifica <strong>CC-BY-4.0</strong>, con{' '}
+          <strong>domande di brevetto dichiarate</strong>). L’architettura impiega cifratura ibrida{' '}
+          <strong>ML-KEM-1024 + X25519</strong> per lo scambio chiavi e certificati <strong>ML-DSA-87</strong>{' '}
+          (entrambi livello di sicurezza NIST 5).
+        </p>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
+          <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
+            <span className="text-[10px] uppercase text-slate-500 block">Scambio Chiavi Ibrido</span>
+            <span className="text-base font-bold text-[#00E676]">ML-KEM-1024 + X25519</span>
+            <span className="text-[11px] text-slate-400 block">NIST FIPS 203 Livello 5</span>
+          </div>
+          <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
+            <span className="text-[10px] uppercase text-slate-500 block">Certificati &amp; Firme</span>
+            <span className="text-base font-bold text-[#06B6D4]">ML-DSA-87</span>
+            <span className="text-[11px] text-slate-400 block">NIST FIPS 204 Livello 5</span>
+          </div>
+          <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
+            <span className="text-[10px] uppercase text-slate-500 block">Audit Cure53 (feb–mar 2026)</span>
+            <span className="text-base font-bold text-[#F59E0B]">0 High / Critical</span>
+            <span className="text-[11px] text-slate-400 block">Design evoluto dopo l’audit</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="bg-[#0E1621] border border-slate-800 rounded-xl p-5 space-y-2.5">
+        <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-white">
+          Cosa chiedere ai fornitori VPN aziendali
+        </h3>
+        <ul className="space-y-2 text-xs text-slate-300 leading-relaxed list-disc pl-4">
+          <li>Lo scambio chiavi è <strong>ibrido</strong> (es. X25519 + ML-KEM-768/1024) e documentato?</li>
+          <li>Anche l’<strong>autenticazione/certificati</strong> migreranno verso ML-DSA (o SLH-DSA), evitando solo il KEM ibrido?</li>
+          <li>L’eventuale audit indipendente copre la <strong>versione effettivamente in produzione</strong> o una revisione precedente al design attuale?</li>
+          <li>Quali sono le condizioni di <strong>licenza, brevetti e interoperability</strong> (evitando lock-in proprietari)?</li>
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================================
+ * 34. CASO REALE: CHIAVI ESPOSTE & MIGRAZIONE BITCOIN (DICEMBRE 2026)
+ * ========================================================================== */
+export function BitcoinExposedKeysSubPage({
+  onNavigateToTool,
+}: {
+  onNavigateToTool: (target: CyberInternalTarget) => void;
+}) {
+  return (
+    <div className="space-y-5">
+      <div className="bg-[#0E1621] border border-[#F59E0B]/40 rounded-xl p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-[#F59E0B] flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            Chiavi Pubbliche Esposte (secp256k1) · Caso Bitcoin Dicembre 2026
+          </h2>
+          <span className="text-[11px] font-mono text-slate-400">Dati Chainalysis: 11 dic 2026</span>
+        </div>
+        <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+          Dopo l’avviso NSA del <strong>2 dicembre 2026</strong>, in circa una settimana sono stati spostati oltre{' '}
+          <strong>30 miliardi di dollari in BTC</strong> da indirizzi con chiave pubblica{' '}
+          <strong>secp256k1</strong> già esposta sulla blockchain. Secondo <strong>Chainalysis (11 dic 2026)</strong>,
+          la quota complessiva esposta è scesa dal <strong>35,9%</strong> al <strong>33%</strong>.
+        </p>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono text-xs tabular-nums">
+          <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
+            <span className="text-[10px] uppercase text-slate-500 block">Avviso NSA</span>
+            <span className="text-lg font-bold text-[#F59E0B]">2 dic 2026</span>
+            <span className="text-[11px] text-slate-400 block">Catalizzatore della migrazione</span>
+          </div>
+          <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
+            <span className="text-[10px] uppercase text-slate-500 block">BTC spostati (~1 settimana)</span>
+            <span className="text-lg font-bold text-[#06B6D4]">&gt; 30 mld $</span>
+            <span className="text-[11px] text-slate-400 block">Da indirizzi con chiave pubblica esposta</span>
+          </div>
+          <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
+            <span className="text-[10px] uppercase text-slate-500 block">Quota esposta (Chainalysis)</span>
+            <span className="text-lg font-bold text-[#00E676]">35,9% → 33%</span>
+            <span className="text-[11px] text-slate-400 block">Aggiornamento 11 dicembre 2026</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="bg-[#0E1621] border border-slate-800 rounded-xl p-5 space-y-3">
+        <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-white">
+          Lezione operativa per imprese e istituzioni
+        </h3>
+        <p className="text-xs text-slate-300 leading-relaxed">
+          Quando si diffonde un allarme crittografico, le migrazioni d’emergenza concentrano costi, errori operativi e
+          rischi di blocco del servizio. La difesa efficace consiste nell’<strong>inventariare</strong> (CBOM) tutte le
+          chiavi pubbliche esposte (RSA, ECDSA P-256, <strong>secp256k1</strong>) e predisporre procedure di{' '}
+          <strong>rotazione ordinata prima di una crisi</strong>.
+        </p>
+        <button
+          type="button"
+          onClick={() => onNavigateToTool('pqc_cbom')}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#06B6D4] hover:bg-cyan-400 text-[#06090E] text-xs font-mono font-bold cursor-pointer"
+        >
+          <span>Individua chiavi secp256k1 ed ECC nello Scanner CBOM</span>
+          <ArrowRight className="w-4 h-4" />
+        </button>
+      </div>
+    </div>
+  );
+}

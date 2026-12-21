@@ -402,6 +402,45 @@ export function EudiWalletSandboxSubPage() {
           </div>
         ))}
       </div>
+
+      {/* Aggiornamento Stato Rollout UE (Dicembre 2026) */}
+      <div className="rounded-xl bg-[#06090E] border border-[#F59E0B]/40 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-[#F59E0B] flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            Stato Reale Rollout EUDI Wallet (14–17 dicembre 2026)
+          </h3>
+          <span className="text-[11px] font-mono text-slate-400">
+            Scadenza UE: 24 dic 2026 (≥1 wallet/Stato)
+          </span>
+        </div>
+        <p className="text-xs text-slate-300 leading-relaxed">
+          Nonostante la scadenza formale del <strong>24 dicembre 2026</strong> per almeno un wallet per Stato Membro,
+          al <strong>14–17 dicembre 2026</strong> la maggior parte dei lanci risulta in ritardo e i wallet nazionali
+          non sono formalmente <strong>EUDI Wallet</strong> finché non completano la certificazione prevista.
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+          <div className="p-3 rounded-lg bg-[#0E1621] border border-slate-800 space-y-1">
+            <span className="font-mono font-bold text-[#06B6D4] block">Italia &amp; Danimarca</span>
+            <span className="text-slate-300">App rilasciate sotto normativa nazionale (in attesa di certificazione EUDI completa).</span>
+          </div>
+          <div className="p-3 rounded-lg bg-[#0E1621] border border-slate-800 space-y-1">
+            <span className="font-mono font-bold text-[#06B6D4] block">Germania</span>
+            <span className="text-slate-300">Lancio previsto il <strong>2 gennaio 2027</strong>; certificazione attesa nel S2 2027.</span>
+          </div>
+          <div className="p-3 rounded-lg bg-[#0E1621] border border-slate-800 space-y-1">
+            <span className="font-mono font-bold text-[#06B6D4] block">Svezia &amp; Paesi Bassi</span>
+            <span className="text-slate-300">Disponibilità stimata non prima del <strong>2028</strong>.</span>
+          </div>
+          <div className="p-3 rounded-lg bg-[#0E1621] border border-slate-800 space-y-1">
+            <span className="font-mono font-bold text-[#00E676] block">Scadenze Accettazione</span>
+            <span className="text-slate-300">PA &amp; VLOP: <strong>dic 2026</strong> · Settori regolamentati (strong auth): <strong>dic 2027</strong>.</span>
+          </div>
+        </div>
+        <p className="text-[11px] font-mono text-slate-300">
+          Consiglio operativo: pianificare un <strong>periodo ibrido</strong> mantenendo attivi i meccanismi eID e le firme elettroniche qualificate (QES) esistenti.
+        </p>
+      </div>
     </div>
   );
 }

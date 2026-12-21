@@ -584,3 +584,99 @@ export function LegalDataLiabilitySubPage() {
     </div>
   );
 }
+
+/* ============================================================================
+ * 35. QUANTUM ACT EUROPEO (PROPOSTA, NOVEMBRE 2026)
+ * ========================================================================== */
+export function EuQuantumActProposalSubPage() {
+  return (
+    <div className="space-y-5">
+      <div className="bg-[#0E1621] border border-[#06B6D4]/40 rounded-xl p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-[#06B6D4]">
+            Quantum Act Europeo · Proposta Normativa (Novembre 2026)
+          </h2>
+          <span className="text-[11px] font-mono text-amber-300">
+            Proposta — NON legge in vigore
+          </span>
+        </div>
+        <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+          La proposta europea pubblicata nel <strong>novembre 2026</strong> introduce orientamenti sugli{' '}
+          <strong>appalti pubblici</strong> relativi a tecnologie e infrastrutture quantistiche. Trattandosi di una{' '}
+          <strong>proposta legislativa</strong> (e non di una legge già in vigore), <strong>non modifica</strong> il
+          funzionamento operativo di Quantum Engine né impone oggi obblighi immediati ai clienti privati.
+        </p>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
+            <span className="font-mono font-bold text-[#06B6D4] block">Interoperabilità &amp; Ciclo di Vita</span>
+            <span className="text-slate-300">Requisiti proposti per garantire standard aperti, portabilità e supporto tecnico lungo tutto il ciclo di vita degli appalti.</span>
+          </div>
+          <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
+            <span className="font-mono font-bold text-[#06B6D4] block">Sicurezza Supply Chain &amp; Accesso</span>
+            <span className="text-slate-300">Criteri di sicurezza della catena di fornitura con accesso ristretto a entità controllate UE o ammesse da trattati pertinenti.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================================
+ * 36. SERVIZI FIDUCIARI ITALIANI, EIDAS & EUCC VERSO PQC
+ * ========================================================================== */
+export function ItalianTrustServicesEidasSubPage() {
+  return (
+    <div className="space-y-5">
+      <div className="bg-[#0E1621] border border-[#06B6D4]/40 rounded-xl p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-[#06B6D4]">
+            Servizi Fiduciari Italiani, eIDAS &amp; EUCC verso PQC
+          </h2>
+          <span className="text-[11px] font-mono text-slate-400">
+            CERT-AgID &amp; ENISA/ECCG · dic 2026
+          </span>
+        </div>
+        <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+          Nel <strong>dicembre 2026</strong> il rapporto <strong>CERT-AgID</strong> evidenzia la scala della
+          transizione italiana verso la crittografia post-quantistica nei servizi fiduciari qualificati sotto{' '}
+          <strong>eIDAS</strong>. Nello stesso mese, il <strong>3 dicembre 2026</strong>, <strong>ENISA/ECCG</strong>{' '}
+          ha pubblicato l’aggiornamento dell’elenco dei meccanismi crittografici <strong>EUCC</strong> introducendo
+          meccanismi PQC.
+        </p>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono text-xs tabular-nums">
+          <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
+            <span className="text-[10px] uppercase text-slate-500 block">Certificati qualificati attivi (IT)</span>
+            <span className="text-xl font-bold text-[#00E676]">&gt; 33 M</span>
+            <span className="text-[11px] text-slate-400 block">Al 30 giugno 2026 · 80,65% firma remota</span>
+          </div>
+          <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
+            <span className="text-[10px] uppercase text-slate-500 block">Firme remote (S2 2025)</span>
+            <span className="text-xl font-bold text-[#06B6D4]">&gt; 3,8 mld</span>
+            <span className="text-[11px] text-slate-400 block">Fonte: CERT-AgID (dicembre 2026)</span>
+          </div>
+          <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
+            <span className="text-[10px] uppercase text-slate-500 block">Elenco EUCC (ENISA/ECCG)</span>
+            <span className="text-xl font-bold text-white">3 dic 2026</span>
+            <span className="text-[11px] text-slate-400 block">Nuovi meccanismi PQC introdotti</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="bg-[#0E1621] border border-slate-800 rounded-xl p-5 space-y-2.5">
+        <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-white">
+          Ambiti di transizione RSA/ECDSA → ML-DSA / SLH-DSA
+        </h3>
+        <ul className="space-y-1.5 text-xs text-slate-300 leading-relaxed list-disc pl-4">
+          <li><strong>Certificazione qualificata:</strong> profili X.509, CA emittenti e validità cross-border eIDAS.</li>
+          <li><strong>Dispositivi di firma:</strong> HSM e smart card con supporto hardware FIPS 204/205.</li>
+          <li><strong>Verifica &amp; conservazione a norma:</strong> validazione nel tempo e marcatura temporale su archivi a lunga durata.</li>
+        </ul>
+        <p className="text-[11px] font-mono text-amber-200 pt-1">
+          Chiarimento normativo: l’aggiornamento EUCC e i report CERT-AgID <strong>non</strong> rappresentano un obbligo di sostituzione immediata per i clienti.
+        </p>
+      </div>
+    </div>
+  );
+}

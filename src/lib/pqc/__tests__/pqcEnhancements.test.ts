@@ -236,3 +236,69 @@ test('CBOM Scanner detects SLH-DSA as Quantum-Safe and exports canonical Cyclone
     assert.equal(s192.cryptoProperties.algorithmProperties.nistQuantumSecurityLevel, 3);
   }
 });
+
+test('CBOM Scanner detects ML-KEM-1024, ML-DSA-87, secp256k1, HTTPS split, and Chrome 164 CA P-256 warning', () => {
+  const report = scanCbomFiles([
+    {
+      name: 'edge/https_chain.conf',
+      content: [
+        'ssl_protocols TLSv1.3;',
+        'ssl_ecdh_curve X25519MLKEM768;',
+        'leaf_cert (CA:FALSE): ECDSA P-256',
+        'cert_signature: sha256WithRSAEncryption',
+        'Intermediate CA (CA:TRUE): ECDSA P-256',
+      ].join('\n'),
+    },
+    {
+      name: 'vpn/dausos_and_btc.ts',
+      content: [
+        'export const kem = "ML-KEM-1024";',
+        'export const sig = "ML-DSA-87";',
+        'export const legacyCurve = "secp256k1";',
+      ].join('\n'),
+    },
+  ]);
+
+  // HTTPS breakdown must separate key exchange from certificate signature
+  assert.ok(report.httpsBreakdown, 'httpsBreakdown must be present');
+  assert.ok(
+    report.httpsBreakdown.keyExchange.some((k) => k.hybrid && k.isPostQuantum),
+    'Key exchange must show hybrid X25519MLKEM768 as post-quantum'
+  );
+  assert.ok(
+    report.httpsBreakdown.certificateSignatures.some((s) => !s.isPostQuantum),
+    'Certificate signature must remain flagged as classical (NOT PQC)'
+  );
+
+  // Only CA P-256 triggers Chrome 164 warning; leaf P-256 does NOT
+  assert.ok(report.caP256Warnings && report.caP256Warnings.length === 1, 'Expected exactly 1 CA P-256 Chrome 164 warning');
+  assert.equal(report.caP256Warnings[0].deadline, '2027-03-15');
+  assert.equal(report.caP256Warnings[0].browser, 'Chrome 164');
+  assert.equal(report.caP256Warnings[0].caRole, 'intermediate');
+
+  const bom17 = JSON.parse(toCycloneDxCbomJson(report, '1.7'));
+  const byName = new Map<string, any>(bom17.components.map((c: any) => [c.name, c]));
+
+  const kem1024 = byName.get('ML-KEM-1024');
+  assert.ok(kem1024, 'ML-KEM-1024 must be exported');
+  assert.equal(kem1024.cryptoProperties.algorithmProperties.algorithmFamily, 'ML-KEM');
+  assert.equal(kem1024.cryptoProperties.algorithmProperties.parameterSetIdentifier, '1024');
+  assert.equal(kem1024.cryptoProperties.algorithmProperties.nistQuantumSecurityLevel, 5);
+
+  const dsa87 = byName.get('ML-DSA-87');
+  assert.ok(dsa87, 'ML-DSA-87 must be exported');
+  assert.equal(dsa87.cryptoProperties.algorithmProperties.algorithmFamily, 'ML-DSA');
+  assert.equal(dsa87.cryptoProperties.algorithmProperties.parameterSetIdentifier, '87');
+  assert.equal(dsa87.cryptoProperties.algorithmProperties.nistQuantumSecurityLevel, 5);
+
+  const secp = byName.get('ECDSA secp256k1');
+  assert.ok(secp, 'ECDSA secp256k1 must be exported');
+  assert.equal(secp.cryptoProperties.algorithmProperties.ellipticCurve, 'secg/secp256k1');
+  assert.equal(secp.cryptoProperties.algorithmProperties.nistQuantumSecurityLevel, 0);
+  assert.ok(
+    secp.properties.some((p: { name: string; value: string }) => p.name === 'pqc:shorVulnerable' && p.value === 'true')
+  );
+  assert.ok(
+    secp.properties.some((p: { name: string; value: string }) => p.name === 'pqc:exposedPublicKeyWarning' && p.value === 'true')
+  );
+});

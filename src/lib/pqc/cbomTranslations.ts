@@ -56,6 +56,20 @@ export interface CbomLocalePack {
   // Shared Cyber Quantum Hub text references for CycloneDX version
   hubCbomTechScope: string;
   hubCbomDeliverable: string;
+  // HTTPS Key Exchange vs Certificate Signature & Chrome 164 CA P-256 Warning
+  httpsSplitTitle: string;
+  httpsSplitDisclaimer: string;
+  httpsKexHeading: string;
+  httpsCertSigHeading: string;
+  httpsPqcTag: string;
+  httpsClassicalTag: string;
+  httpsHybridTag: string;
+  chrome164Title: string;
+  chrome164Body: string;
+  chrome164Badge: string;
+  tlsRoleKex: string;
+  tlsRoleCertSig: string;
+  tlsRoleCaChain: string;
 }
 
 const IT: CbomLocalePack = {
@@ -119,6 +133,21 @@ const IT: CbomLocalePack = {
   hubCbomTechScope:
     'Scansione offline Zero-Upload con esportazione CycloneDX 1.7 (export 1.6 disponibile per compatibilità) e stima esposizione Shor/Grover.',
   hubCbomDeliverable: 'Export JSON CycloneDX 1.7 (1.6 per compatibilità)',
+  httpsSplitTitle: 'Analisi HTTPS: Scambio Chiavi vs Firma Certificato',
+  httpsSplitDisclaimer:
+    'Lo scambio chiavi ibrido X25519MLKEM768 protegge la sessione da HNDL, ma NON rende post-quantistica la firma ECDSA o RSA del certificato. I due componenti vanno verificati e migrati separatamente.',
+  httpsKexHeading: 'Scambio Chiavi (Key Exchange)',
+  httpsCertSigHeading: 'Firma Certificato / Catena CA',
+  httpsPqcTag: 'Post-Quantum',
+  httpsClassicalTag: 'Classico (Shor)',
+  httpsHybridTag: 'Ibrido',
+  chrome164Title: 'Avviso Operativo Browser: CA con ECDSA P-256 · Scadenza 15 marzo 2027 (Chrome 164)',
+  chrome164Body:
+    'Rischio distinto dalla vulnerabilità quantistica: Chrome 164 prevede dal 15 marzo 2027 di bloccare le catene verso il Chrome Root Store che contengono CA (root, intermedia o cross-cert) con ECDSA P-256, indipendentemente dalla data di emissione o scadenza del certificato finale. La sola chiave P-256 del sito (leaf) non fa scattare questo blocco.',
+  chrome164Badge: 'Chrome 164 · CA P-256 (15/03/2027)',
+  tlsRoleKex: 'Key Exchange',
+  tlsRoleCertSig: 'Firma Certificato',
+  tlsRoleCaChain: 'Catena CA',
 };
 
 const EN: CbomLocalePack = {
@@ -182,6 +211,21 @@ const EN: CbomLocalePack = {
   hubCbomTechScope:
     'Zero-Upload offline scan with CycloneDX 1.7 export (1.6 export available for compatibility) and Shor/Grover exposure estimation.',
   hubCbomDeliverable: 'CycloneDX 1.7 JSON export (1.6 for compatibility)',
+  httpsSplitTitle: 'HTTPS Analysis: Key Exchange vs Certificate Signature',
+  httpsSplitDisclaimer:
+    'Hybrid X25519MLKEM768 key exchange protects session confidentiality from HNDL, but does NOT make an ECDSA or RSA certificate signature post-quantum. Both components are reported and must be migrated separately.',
+  httpsKexHeading: 'Key Exchange',
+  httpsCertSigHeading: 'Certificate Signature / CA Chain',
+  httpsPqcTag: 'Post-Quantum',
+  httpsClassicalTag: 'Classical (Shor)',
+  httpsHybridTag: 'Hybrid',
+  chrome164Title: 'Browser Trust Warning: ECDSA P-256 CA · Deadline March 15, 2027 (Chrome 164)',
+  chrome164Body:
+    'Separate from quantum risk: starting March 15, 2027 (Chrome 164), Chrome plans to block chains to the Chrome Root Store containing ECDSA P-256 CAs (root, intermediate, or cross-cert), regardless of end-entity issuance or expiry. A site leaf P-256 key alone does not trigger this block.',
+  chrome164Badge: 'Chrome 164 · CA P-256 (2027-03-15)',
+  tlsRoleKex: 'Key Exchange',
+  tlsRoleCertSig: 'Cert Signature',
+  tlsRoleCaChain: 'CA Chain',
 };
 
 const ZH: CbomLocalePack = {
@@ -242,6 +286,21 @@ const ZH: CbomLocalePack = {
   riskSafe: '安全',
   hubCbomTechScope: '零上传离线扫描，支持 CycloneDX 1.7 导出（保留 1.6 兼容导出）与 Shor/Grover 风险评估。',
   hubCbomDeliverable: 'CycloneDX 1.7 JSON 导出（含 1.6 兼容）',
+  httpsSplitTitle: 'HTTPS 分析：密钥交换与证书签名分离',
+  httpsSplitDisclaimer:
+    '混合密钥交换 X25519MLKEM768 可抵御 HNDL，但不会使 ECDSA 或 RSA 证书签名变为后量子安全。两者必须分别报告与迁移。',
+  httpsKexHeading: '密钥交换（Key Exchange）',
+  httpsCertSigHeading: '证书签名 / CA 链',
+  httpsPqcTag: '抗量子',
+  httpsClassicalTag: '传统 (Shor)',
+  httpsHybridTag: '混合',
+  chrome164Title: '浏览器信任告警：CA 使用 ECDSA P-256 · 截止 2027 年 3 月 15 日（Chrome 164）',
+  chrome164Body:
+    '此项风险独立于量子漏洞：Chrome 164 计划自 2027 年 3 月 15 日起拦截包含 ECDSA P-256 CA（根、中间或交叉证书）的 Chrome Root Store 信任链，无论终端证书签发/到期时间如何。仅站点叶证书（leaf）使用 P-256 不会触发该拦截。',
+  chrome164Badge: 'Chrome 164 · CA P-256 (2027-03-15)',
+  tlsRoleKex: '密钥交换',
+  tlsRoleCertSig: '证书签名',
+  tlsRoleCaChain: 'CA 链',
 };
 
 const JA: CbomLocalePack = {
@@ -302,6 +361,21 @@ const JA: CbomLocalePack = {
   riskSafe: '安全',
   hubCbomTechScope: 'ゼロアップロードのオフラインスキャン（CycloneDX 1.7 出力・1.6 互換対応）および Shor/Grover 評価。',
   hubCbomDeliverable: 'CycloneDX 1.7 JSON 出力（1.6 互換あり）',
+  httpsSplitTitle: 'HTTPS 解析：鍵交換と証明書署名の分離',
+  httpsSplitDisclaimer:
+    'ハイブリッド鍵交換 X25519MLKEM768 は HNDL 対策になりますが、ECDSA / RSA の証明書署名を耐量子化するものではありません。両方を個別に確認・移行する必要があります。',
+  httpsKexHeading: '鍵交換 (Key Exchange)',
+  httpsCertSigHeading: '証明書署名 / CA チェーン',
+  httpsPqcTag: '耐量子',
+  httpsClassicalTag: '従来 (Shor)',
+  httpsHybridTag: 'ハイブリッド',
+  chrome164Title: 'ブラウザ信頼警告：ECDSA P-256 CA · 期限 2027年3月15日（Chrome 164）',
+  chrome164Body:
+    '量子脆弱性とは別の運用リスクです。Chrome 164 は 2027年3月15日より、ECDSA P-256 の CA（ルート・中間・クロス証明書）を含む Chrome Root Store 向けチェーンをブロックする予定です。サイトのリーフ鍵のみが P-256 の場合は対象外です。',
+  chrome164Badge: 'Chrome 164 · CA P-256 (2027-03-15)',
+  tlsRoleKex: '鍵交換',
+  tlsRoleCertSig: '証明書署名',
+  tlsRoleCaChain: 'CA チェーン',
 };
 
 const KO: CbomLocalePack = {
@@ -362,6 +436,21 @@ const KO: CbomLocalePack = {
   riskSafe: '안전',
   hubCbomTechScope: '제로 업로드 오프라인 스캔, CycloneDX 1.7 내보내기(1.6 호환 제공) 및 Shor/Grover 위험 평가.',
   hubCbomDeliverable: 'CycloneDX 1.7 JSON 내보내기 (1.6 호환)',
+  httpsSplitTitle: 'HTTPS 분석: 키 교환 vs 인증서 서명 분리',
+  httpsSplitDisclaimer:
+    '하이브리드 X25519MLKEM768 키 교환은 ECDSA/RSA 인증서 서명을 양자 내성으로 만들지 않습니다. 두 요소를 별도로 보고하고 전환해야 합니다.',
+  httpsKexHeading: '키 교환 (Key Exchange)',
+  httpsCertSigHeading: '인증서 서명 / CA 체인',
+  httpsPqcTag: '양자 내성',
+  httpsClassicalTag: '기존 (Shor)',
+  httpsHybridTag: '하이브리드',
+  chrome164Title: '브라우저 신뢰 경고: ECDSA P-256 CA · 기한 2027년 3월 15일 (Chrome 164)',
+  chrome164Body:
+    '양자 취약성과 별개의 운영 위험입니다. Chrome 164는 2027년 3월 15일부터 ECDSA P-256 CA(루트·중간·교차)가 포함된 Chrome Root Store 체인을 차단할 예정입니다. 사이트 리프 키만 P-256인 경우는 차단 대상이 아닙니다.',
+  chrome164Badge: 'Chrome 164 · CA P-256 (2027-03-15)',
+  tlsRoleKex: '키 교환',
+  tlsRoleCertSig: '인증서 서명',
+  tlsRoleCaChain: 'CA 체인',
 };
 
 const DE: CbomLocalePack = {
@@ -424,6 +513,21 @@ const DE: CbomLocalePack = {
   hubCbomTechScope:
     'Zero-Upload-Offline-Scan mit CycloneDX-1.7-Export (1.6 zur Kompatibilität verfügbar) und Shor/Grover-Risikobewertung.',
   hubCbomDeliverable: 'CycloneDX-1.7-JSON-Export (1.6 Kompatibilität)',
+  httpsSplitTitle: 'HTTPS-Analyse: Schlüsselaustausch vs. Zertifikatssignatur',
+  httpsSplitDisclaimer:
+    'Hybrider Schlüsselaustausch (X25519MLKEM768) macht eine ECDSA- oder RSA-Zertifikatssignatur NICHT post-quantensicher. Beide Komponenten werden getrennt gemeldet.',
+  httpsKexHeading: 'Schlüsselaustausch (Key Exchange)',
+  httpsCertSigHeading: 'Zertifikatssignatur / CA-Kette',
+  httpsPqcTag: 'Post-Quantum',
+  httpsClassicalTag: 'Klassisch (Shor)',
+  httpsHybridTag: 'Hybrid',
+  chrome164Title: 'Browser-Warnung: ECDSA P-256 CA · Stichtag 15. März 2027 (Chrome 164)',
+  chrome164Body:
+    'Unabhängig vom Quantenrisiko: Ab 15. März 2027 (Chrome 164) plant Chrome, Zertifikatsketten zum Chrome Root Store mit ECDSA-P-256-CAs (Root, Intermediate, Cross-Cert) zu blockieren. Ein P-256-Leaf-Schlüssel allein löst diese Sperre nicht aus.',
+  chrome164Badge: 'Chrome 164 · CA P-256 (15.03.2027)',
+  tlsRoleKex: 'Key Exchange',
+  tlsRoleCertSig: 'Zertifikatssignatur',
+  tlsRoleCaChain: 'CA-Kette',
 };
 
 const FR: CbomLocalePack = {
@@ -486,6 +590,21 @@ const FR: CbomLocalePack = {
   hubCbomTechScope:
     'Analyse hors ligne zéro-upload avec export CycloneDX 1.7 (export 1.6 disponible pour compatibilité) et évaluation Shor/Grover.',
   hubCbomDeliverable: 'Export JSON CycloneDX 1.7 (1.6 compatibilité)',
+  httpsSplitTitle: 'Analyse HTTPS : échange de clés vs signature de certificat',
+  httpsSplitDisclaimer:
+    'L’échange de clés hybride X25519MLKEM768 ne rend PAS une signature ECDSA ou RSA post-quantique. Les deux composants sont signalés séparément.',
+  httpsKexHeading: 'Échange de clés (Key Exchange)',
+  httpsCertSigHeading: 'Signature certificat / Chaîne CA',
+  httpsPqcTag: 'Post-Quantique',
+  httpsClassicalTag: 'Classique (Shor)',
+  httpsHybridTag: 'Hybride',
+  chrome164Title: 'Alerte navigateur : CA ECDSA P-256 · Échéance 15 mars 2027 (Chrome 164)',
+  chrome164Body:
+    'Risque distinct de la menace quantique : à partir du 15 mars 2027 (Chrome 164), Chrome prévoit de bloquer les chaînes vers le Chrome Root Store contenant une CA ECDSA P-256 (racine, intermédiaire ou croisée). Une clé leaf P-256 seule ne déclenche pas ce blocage.',
+  chrome164Badge: 'Chrome 164 · CA P-256 (15/03/2027)',
+  tlsRoleKex: 'Échange de clés',
+  tlsRoleCertSig: 'Signature certificat',
+  tlsRoleCaChain: 'Chaîne CA',
 };
 
 const ES: CbomLocalePack = {
@@ -548,6 +667,21 @@ const ES: CbomLocalePack = {
   hubCbomTechScope:
     'Escaneo offline cero-carga con exportación CycloneDX 1.7 (exportación 1.6 disponible por compatibilidad) y evaluación Shor/Grover.',
   hubCbomDeliverable: 'Exportación JSON CycloneDX 1.7 (1.6 compatibilidad)',
+  httpsSplitTitle: 'Análisis HTTPS: intercambio de claves vs firma de certificado',
+  httpsSplitDisclaimer:
+    'El intercambio híbrido X25519MLKEM768 NO convierte una firma ECDSA o RSA en post-cuántica. Ambos componentes se informan por separado.',
+  httpsKexHeading: 'Intercambio de claves (Key Exchange)',
+  httpsCertSigHeading: 'Firma de certificado / Cadena CA',
+  httpsPqcTag: 'Post-Cuántico',
+  httpsClassicalTag: 'Clásico (Shor)',
+  httpsHybridTag: 'Híbrido',
+  chrome164Title: 'Aviso de navegador: CA ECDSA P-256 · Fecha límite 15 de marzo de 2027 (Chrome 164)',
+  chrome164Body:
+    'Riesgo separado de la vulnerabilidad cuántica: desde el 15 de marzo de 2027 (Chrome 164), Chrome prevé bloquear cadenas hacia el Chrome Root Store con CA ECDSA P-256 (raíz, intermedia o cruzada). La clave leaf P-256 por sí sola no activa este bloqueo.',
+  chrome164Badge: 'Chrome 164 · CA P-256 (15/03/2027)',
+  tlsRoleKex: 'Key Exchange',
+  tlsRoleCertSig: 'Firma certificado',
+  tlsRoleCaChain: 'Cadena CA',
 };
 
 const RU: CbomLocalePack = {
@@ -610,6 +744,21 @@ const RU: CbomLocalePack = {
   hubCbomTechScope:
     'Офлайн-сканирование без загрузки файлов с экспортом CycloneDX 1.7 (1.6 доступен для совместимости) и оценкой Shor/Grover.',
   hubCbomDeliverable: 'Экспорт JSON CycloneDX 1.7 (1.6 для совместимости)',
+  httpsSplitTitle: 'Анализ HTTPS: обмен ключами vs подпись сертификата',
+  httpsSplitDisclaimer:
+    'Гибридный обмен ключами X25519MLKEM768 НЕ делает подпись сертификата ECDSA или RSA постквантовой. Оба компонента отображаются и мигрируются раздельно.',
+  httpsKexHeading: 'Обмен ключами (Key Exchange)',
+  httpsCertSigHeading: 'Подпись сертификата / Цепочка УЦ',
+  httpsPqcTag: 'Постквантовый',
+  httpsClassicalTag: 'Классический (Shor)',
+  httpsHybridTag: 'Гибридный',
+  chrome164Title: 'Предупреждение браузера: УЦ ECDSA P-256 · Срок 15 марта 2027 (Chrome 164)',
+  chrome164Body:
+    'Отдельно от квантовой угрозы: с 15 марта 2027 (Chrome 164) Chrome планирует блокировать цепочки к Chrome Root Store с УЦ на ECDSA P-256 (корневые, промежуточные, кросс-сертификаты). Только leaf-ключ сайта P-256 блокировку не вызывает.',
+  chrome164Badge: 'Chrome 164 · CA P-256 (15.03.2027)',
+  tlsRoleKex: 'Обмен ключами',
+  tlsRoleCertSig: 'Подпись серт.',
+  tlsRoleCaChain: 'Цепочка УЦ',
 };
 
 const UK: CbomLocalePack = {
@@ -672,6 +821,21 @@ const UK: CbomLocalePack = {
   hubCbomTechScope:
     'Офлайн-сканування без завантаження файлів з експортом CycloneDX 1.7 (1.6 доступний для сумісності) та оцінкою Shor/Grover.',
   hubCbomDeliverable: 'Експорт JSON CycloneDX 1.7 (1.6 для сумісності)',
+  httpsSplitTitle: 'Аналіз HTTPS: обмін ключами vs підпис сертифіката',
+  httpsSplitDisclaimer:
+    'Гібридний обмін ключами X25519MLKEM768 НЕ робить підпис сертифіката ECDSA або RSA постквантовим. Обидва компоненти звітуються та мігруються окремо.',
+  httpsKexHeading: 'Обмін ключами (Key Exchange)',
+  httpsCertSigHeading: 'Підпис сертифіката / Ланцюг ЦСК',
+  httpsPqcTag: 'Постквантовий',
+  httpsClassicalTag: 'Класичний (Shor)',
+  httpsHybridTag: 'Гібридний',
+  chrome164Title: 'Попередження браузера: ЦСК ECDSA P-256 · Строк 15 березня 2027 (Chrome 164)',
+  chrome164Body:
+    'Окремо від квантової загрози: з 15 березня 2027 (Chrome 164) Chrome планує блокувати ланцюги до Chrome Root Store з ЦСК на ECDSA P-256 (кореневі, проміжні, крос-сертифікати). Лише leaf-ключ сайту P-256 блокування не викликає.',
+  chrome164Badge: 'Chrome 164 · CA P-256 (15.03.2027)',
+  tlsRoleKex: 'Обмін ключами',
+  tlsRoleCertSig: 'Підпис серт.',
+  tlsRoleCaChain: 'Ланцюг ЦСК',
 };
 
 const PACKS: Record<ClassicalLang, CbomLocalePack> = {

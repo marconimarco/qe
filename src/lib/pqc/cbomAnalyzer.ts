@@ -2,6 +2,34 @@ export type CbomRiskLevel = 'critical' | 'high' | 'medium' | 'safe';
 export type CbomAssetCategory = 'dependency' | 'certificate' | 'code' | 'protocol';
 export type HndlExposureLevel = 'critical' | 'elevated' | 'none';
 
+export type CbomTlsRole = 'key-exchange' | 'certificate-signature' | 'ca-chain';
+export type CbomCaRole = 'root' | 'intermediate' | 'cross-cert' | 'ca';
+
+export interface CbomChainWarning {
+  code: 'chrome-164-ca-p256';
+  deadline: '2027-03-15';
+  browser: 'Chrome 164';
+  caRole: CbomCaRole;
+  fileName: string;
+  lineNumber?: number;
+  snippet: string;
+  message: string;
+}
+
+export interface CbomHttpsBreakdown {
+  keyExchange: Array<{
+    fileName: string;
+    algorithm: string;
+    isPostQuantum: boolean;
+    hybrid: boolean;
+  }>;
+  certificateSignatures: Array<{
+    fileName: string;
+    algorithm: string;
+    isPostQuantum: boolean;
+  }>;
+}
+
 export interface CbomFinding {
   id: string;
   fileName: string;
@@ -15,6 +43,8 @@ export interface CbomFinding {
   recommendedPqc: string;
   rationale: string;
   snippet: string;
+  tlsRole?: CbomTlsRole;
+  chainWarning?: CbomChainWarning;
 }
 
 export interface CbomScanSummary {
@@ -26,6 +56,7 @@ export interface CbomScanSummary {
   safeCount: number;
   hndlExposedCount: number;
   pqcReadinessPercent: number;
+  caP256WarningCount?: number;
 }
 
 export interface CbomScanReport {
@@ -33,6 +64,8 @@ export interface CbomScanReport {
   files: Array<{ name: string; sizeBytes: number; findingsCount: number }>;
   findings: CbomFinding[];
   summary: CbomScanSummary;
+  httpsBreakdown?: CbomHttpsBreakdown;
+  caP256Warnings?: CbomChainWarning[];
 }
 
 export function resolveHndlRisk(
@@ -90,8 +123,19 @@ const CODE_AND_CONFIG_RULES: PatternRule[] = [
     rationale: 'Algoritmo basato sulla fattorizzazione intera vulnerabile ad attacchi quantistici tramite algoritmo di Shor.',
   },
   {
+    id: 'ecdsa-secp256k1',
+    regex: /\bsecp256k1\b/i,
+    category: 'code',
+    detectedAlgorithm: 'ECDSA secp256k1 (Chiave Esposta / Shor)',
+    riskLevel: 'high',
+    quantumThreat: 'Shor (Asymmetric Break)',
+    recommendedPqc: 'ML-DSA-65 / ML-DSA-87 (FIPS 204) o SLH-DSA (FIPS 205)',
+    rationale:
+      'La curva ellittica secp256k1 è vulnerabile all’algoritmo di Shor. Le chiavi pubbliche già esposte su ledger/sistemi (caso migrazione Bitcoin, dicembre 2026) vanno inventariate e ruotate prima di eventuali allarmi.',
+  },
+  {
     id: 'ecdsa-usage',
-    regex: /\b(ECDSA|ES256|ES384|ES512|secp256k1|secp256r1|prime256v1|P-256|P-384|P-521|Ed25519|Ed448|EdDSA)\b/i,
+    regex: /\b(ECDSA|ES256|ES384|ES512|ecdsa-with-SHA(?:256|384|512)|secp256r1|prime256v1|P-256|P-384|P-521|Ed25519|Ed448|EdDSA)\b/i,
     category: 'code',
     detectedAlgorithm: 'ECDSA / EdDSA (Curve Ellittiche)',
     riskLevel: 'high',
@@ -171,17 +215,29 @@ const CODE_AND_CONFIG_RULES: PatternRule[] = [
   },
   {
     id: 'pqc-hybrid-safe',
-    regex: /\b(X25519\s*\+\s*ML-KEM|ml_kem768_x25519|X25519MLKEM768)\b/i,
+    regex: /\b(X25519\s*\+\s*ML-KEM|ml_kem768_x25519|X25519MLKEM768|ML-KEM-1024\s*\+\s*X25519|X25519\s*\+\s*ML-KEM-1024)\b/i,
     category: 'code',
     detectedAlgorithm: 'Ibrido X25519 + ML-KEM-768',
     riskLevel: 'safe',
     quantumThreat: 'Quantum-Safe',
-    recommendedPqc: 'Conforme (Ibrido ENISA/BSI/ANSSI attivo)',
-    rationale: 'Combina ECDH classico X25519 e reticolo FIPS 203 ML-KEM-768 offrendo doppia resilienza classica e quantistica.',
+    recommendedPqc: 'Conforme per lo scambio chiavi (verifica separatamente la firma del certificato)',
+    rationale:
+      'Combina ECDH classico X25519 e reticolo FIPS 203 ML-KEM per lo scambio chiavi. ATTENZIONE HTTPS: uno scambio chiavi ibrido X25519MLKEM768 NON rende post-quantistica una firma certificato ECDSA/RSA.',
+  },
+  {
+    id: 'pqc-mlkem-1024-safe',
+    regex: /\b(ML-KEM-?1024|ml_kem1024)\b/i,
+    category: 'code',
+    detectedAlgorithm: 'ML-KEM-1024 (NIST FIPS 203 · Livello 5)',
+    riskLevel: 'safe',
+    quantumThreat: 'Quantum-Safe',
+    recommendedPqc: 'Conforme (Livello NIST 5 · es. VPN ibride ML-KEM-1024 + X25519)',
+    rationale:
+      'Incapsulamento chiavi post-quantistico NIST FIPS 203 di livello di sicurezza 5 (256-bit classico equivalente), adottato anche in VPN PQC ibride come Dausos.',
   },
   {
     id: 'pqc-mlkem-safe',
-    regex: /\b(ML-KEM-?(?:512|768|1024)|ml_kem(?:512|768|1024)|FIPS\s*203)\b/i,
+    regex: /\b(ML-KEM-?(?:512|768)|ml_kem(?:512|768)|FIPS\s*203)\b/i,
     category: 'code',
     detectedAlgorithm: 'ML-KEM (NIST FIPS 203)',
     riskLevel: 'safe',
@@ -190,8 +246,19 @@ const CODE_AND_CONFIG_RULES: PatternRule[] = [
     rationale: 'Incapsulamento chiavi resistente ai computer quantistici standardizzato dal NIST.',
   },
   {
+    id: 'pqc-mldsa-87-safe',
+    regex: /\b(ML-DSA-?87|ml_dsa87)\b/i,
+    category: 'code',
+    detectedAlgorithm: 'ML-DSA-87 (NIST FIPS 204 · Livello 5)',
+    riskLevel: 'safe',
+    quantumThreat: 'Quantum-Safe',
+    recommendedPqc: 'Conforme (Firma NIST FIPS 204 Livello 5)',
+    rationale:
+      'Firma digitale post-quantistica su reticoli NIST FIPS 204 di livello 5 (256-bit classico equivalente), usata per certificati ad alta sicurezza come nel protocollo VPN Dausos.',
+  },
+  {
     id: 'pqc-mldsa-safe',
-    regex: /\b(ML-DSA-?(?:44|65|87)|ml_dsa(?:44|65|87)|FIPS\s*204)\b/i,
+    regex: /\b(ML-DSA-?(?:44|65)|ml_dsa(?:44|65)|FIPS\s*204)\b/i,
     category: 'code',
     detectedAlgorithm: 'ML-DSA (NIST FIPS 204)',
     riskLevel: 'safe',
@@ -297,6 +364,49 @@ function decodeBase64DerSafe(pemBody: string): Uint8Array | null {
   }
 }
 
+function detectCaRoleFromContext(contextText: string): CbomCaRole | null {
+  if (/\bCA\s*:\s*FALSE\b/i.test(contextText)) return null;
+  if (/\bcross[-_ ]?cert(?:ificate)?\b/i.test(contextText)) return 'cross-cert';
+  if (/\broot[-_ ]?ca\b|\broot certificate\b/i.test(contextText)) return 'root';
+  if (/\bintermediate[-_ ]?ca\b|\bsubordinate[-_ ]?ca\b|\bissuing[-_ ]?ca\b/i.test(contextText)) return 'intermediate';
+  if (/\bCA\s*:\s*TRUE\b|\bBasicConstraints[^\n]*TRUE\b/i.test(contextText)) return 'ca';
+  return null;
+}
+
+function hasDerBasicConstraintsCaTrue(derBytes: Uint8Array): boolean {
+  // OID 2.5.29.19 (basicConstraints) followed shortly by BOOLEAN TRUE (0x01 0x01 0xff)
+  const bcOid = [0x55, 0x1d, 0x13];
+  for (let i = 0; i <= derBytes.length - bcOid.length; i++) {
+    let matched = true;
+    for (let j = 0; j < bcOid.length; j++) {
+      if (derBytes[i + j] !== bcOid[j]) {
+        matched = false;
+        break;
+      }
+    }
+    if (!matched) continue;
+    const windowEnd = Math.min(derBytes.length - 3, i + 24);
+    for (let k = i + 3; k <= windowEnd; k++) {
+      if (derBytes[k] === 0x01 && derBytes[k + 1] === 0x01 && derBytes[k + 2] === 0xff) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function buildChrome164CaP256Message(caRole: CbomCaRole): string {
+  const roleLabel =
+    caRole === 'root'
+      ? 'Root CA'
+      : caRole === 'intermediate'
+      ? 'CA intermedia'
+      : caRole === 'cross-cert'
+      ? 'cross-certificate CA'
+      : 'CA';
+  return `Avviso operativo browser (distinto dal rischio quantistico): ${roleLabel} con ECDSA P-256 nella catena HTTPS. Dal 15 marzo 2027 (Chrome 164) Chrome prevede di bloccare le catene verso il Chrome Root Store che contengono CA P-256, indipendentemente dalla data di emissione o scadenza del certificato finale. La sola chiave P-256 del sito (leaf) non fa scattare questo blocco.`;
+}
+
 function scanPemOrCertificate(fileName: string, content: string, nextId: () => string): CbomFinding[] {
   const findings: CbomFinding[] = [];
   const pemBlockRegex = /-----BEGIN ([A-Z0-9 ]+)-----([\s\S]*?)-----END \1-----/g;
@@ -309,6 +419,8 @@ function scanPemOrCertificate(fileName: string, content: string, nextId: () => s
     const body = match[2];
     const lineNumber = content.slice(0, match.index).split('\n').length;
     const derBytes = decodeBase64DerSafe(body);
+    const contextBefore = content.slice(Math.max(0, match.index - 320), match.index);
+    const contextRole = detectCaRoleFromContext(`${fileName}\n${contextBefore}`);
 
     if (label.includes('RSA')) {
       const hndl = resolveHndlRisk('critical', 'Shor (Asymmetric Break)');
@@ -321,6 +433,7 @@ function scanPemOrCertificate(fileName: string, content: string, nextId: () => s
         riskLevel: 'critical',
         quantumThreat: 'Shor (Asymmetric Break)',
         ...hndl,
+        tlsRole: 'certificate-signature',
         recommendedPqc: 'Certificato/Chiave Ibrida o ML-DSA-65 + ML-KEM-768',
         rationale: 'Blocco PEM esplicitamente RSA: vulnerabile alla fattorizzazione quantistica.',
         snippet: `-----BEGIN ${label}----- (blocco #${blockIndex})`,
@@ -336,6 +449,7 @@ function scanPemOrCertificate(fileName: string, content: string, nextId: () => s
         riskLevel: 'high',
         quantumThreat: 'Shor (Asymmetric Break)',
         ...hndl,
+        tlsRole: 'certificate-signature',
         recommendedPqc: 'Migra identità ECC verso ML-DSA-65 (FIPS 204)',
         rationale: 'Chiave a curva ellittica classica vulnerabile all’algoritmo di Shor.',
         snippet: `-----BEGIN ${label}----- (blocco #${blockIndex})`,
@@ -343,12 +457,22 @@ function scanPemOrCertificate(fileName: string, content: string, nextId: () => s
     }
 
     if (derBytes) {
+      const isDerCa = hasDerBasicConstraintsCaTrue(derBytes);
+      const effectiveCaRole: CbomCaRole | null = contextRole ?? (isDerCa ? 'ca' : null);
+
+      const hasP256Der = containsByteSubsequence(derBytes, [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07]);
+      const hasEcdsaSigDer =
+        containsByteSubsequence(derBytes, [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02]) ||
+        containsByteSubsequence(derBytes, [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x03]);
+      const hasSecp256k1Der = containsByteSubsequence(derBytes, [0x2b, 0x81, 0x04, 0x00, 0x0a]);
+
       // ASN.1 DER OIDs
       const oidChecks: Array<{
         oidName: string;
         bytes: number[];
         riskLevel: CbomRiskLevel;
         quantumThreat: CbomFinding['quantumThreat'];
+        tlsRole?: CbomTlsRole;
         recommendedPqc: string;
         rationale: string;
       }> = [
@@ -357,6 +481,7 @@ function scanPemOrCertificate(fileName: string, content: string, nextId: () => s
           bytes: [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01],
           riskLevel: 'critical',
           quantumThreat: 'Shor (Asymmetric Break)',
+          tlsRole: 'certificate-signature',
           recommendedPqc: 'ML-KEM-768 (cifratura) / ML-DSA-65 (certificati PQC)',
           rationale: 'Chiave pubblica RSA rilevata nei byte DER ASN.1 del certificato.',
         },
@@ -365,6 +490,7 @@ function scanPemOrCertificate(fileName: string, content: string, nextId: () => s
           bytes: [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x05],
           riskLevel: 'critical',
           quantumThreat: 'Classical Broken',
+          tlsRole: 'certificate-signature',
           recommendedPqc: 'Sostituisci subito con certificato firmato ML-DSA-65 (o almeno SHA-256 temporaneo)',
           rationale: 'Firma certificato con SHA-1 + RSA: doppia vulnerabilità classica e quantistica.',
         },
@@ -373,22 +499,65 @@ function scanPemOrCertificate(fileName: string, content: string, nextId: () => s
           bytes: [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b],
           riskLevel: 'high',
           quantumThreat: 'Shor (Asymmetric Break)',
+          tlsRole: 'certificate-signature',
           recommendedPqc: 'Pianifica migrazione CA a ML-DSA-65 (FIPS 204)',
           rationale: 'Certificato X.509 firmato con RSA-SHA256 esposto a falsificazione con computer quantistici.',
+        },
+        {
+          oidName: 'ecdsa-with-SHA256 (OID 1.2.840.10045.4.3.2)',
+          bytes: [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02],
+          riskLevel: 'high',
+          quantumThreat: 'Shor (Asymmetric Break)',
+          tlsRole: 'certificate-signature',
+          recommendedPqc: 'Pianifica firma certificato ML-DSA-44/65 (FIPS 204) o MTC',
+          rationale: 'Firma certificato X.509 ECDSA-SHA256 (classica): resta vulnerabile a Shor anche se TLS usa scambio chiavi ibrido X25519MLKEM768.',
+        },
+        {
+          oidName: 'ecdsa-with-SHA384 (OID 1.2.840.10045.4.3.3)',
+          bytes: [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x03],
+          riskLevel: 'high',
+          quantumThreat: 'Shor (Asymmetric Break)',
+          tlsRole: 'certificate-signature',
+          recommendedPqc: 'Pianifica firma certificato ML-DSA-65/87 (FIPS 204)',
+          rationale: 'Firma certificato X.509 ECDSA-SHA384: vulnerabile a Shor nel lungo periodo (scambio chiavi ibrido non protegge la firma).',
         },
         {
           oidName: 'EC Public Key / ECDSA (OID 1.2.840.10045.2.1)',
           bytes: [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01],
           riskLevel: 'high',
           quantumThreat: 'Shor (Asymmetric Break)',
+          tlsRole: effectiveCaRole ? 'ca-chain' : 'certificate-signature',
           recommendedPqc: 'ML-DSA-65 (FIPS 204) / Ibrido X25519 + ML-KEM-768',
           rationale: 'Chiave pubblica ECC rilevata nella struttura SPKI DER del certificato.',
+        },
+        {
+          oidName: 'ECDSA P-256 / prime256v1 (OID 1.2.840.10045.3.1.7)',
+          bytes: [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07],
+          riskLevel: 'high',
+          quantumThreat: 'Shor (Asymmetric Break)',
+          tlsRole: effectiveCaRole ? 'ca-chain' : 'certificate-signature',
+          recommendedPqc: effectiveCaRole
+            ? 'Migra catena CA almeno a P-384/RSA robusto entro 15/03/2027 (Chrome 164) e pianifica ML-DSA'
+            : 'Pianifica migrazione a ML-DSA-65 (nota: la sola chiave leaf P-256 non attiva il blocco Chrome 164 sulle CA)',
+          rationale: effectiveCaRole
+            ? 'Curva P-256 rilevata su certificato CA (vulnerabilità quantistica separata dal blocco operativo Chrome 164 sulle CA P-256).'
+            : 'Curva P-256 rilevata su certificato leaf/end-entity (vulnerabile a Shor; la sola chiave del sito non fa scattare il blocco Chrome 164 previsto per le CA).',
+        },
+        {
+          oidName: 'ECDSA secp256k1 (OID 1.3.132.0.10)',
+          bytes: [0x2b, 0x81, 0x04, 0x00, 0x0a],
+          riskLevel: 'high',
+          quantumThreat: 'Shor (Asymmetric Break)',
+          tlsRole: 'certificate-signature',
+          recommendedPqc: 'ML-DSA-65 / ML-DSA-87 (FIPS 204) o SLH-DSA (FIPS 205)',
+          rationale: 'Curva secp256k1 rilevata in DER ASN.1: vulnerabile a Shor (massima attenzione per chiavi pubbliche esposte, caso Bitcoin dicembre 2026).',
         },
         {
           oidName: 'Ed25519 (OID 1.3.101.112)',
           bytes: [0x2b, 0x65, 0x70],
           riskLevel: 'high',
           quantumThreat: 'Shor (Asymmetric Break)',
+          tlsRole: 'certificate-signature',
           recommendedPqc: 'ML-DSA-65 (NIST FIPS 204)',
           rationale: 'Ed25519 offre alta sicurezza classica ma resta vulnerabile all’algoritmo di Shor.',
         },
@@ -397,6 +566,7 @@ function scanPemOrCertificate(fileName: string, content: string, nextId: () => s
           bytes: [0x2b, 0x65, 0x6e],
           riskLevel: 'medium',
           quantumThreat: 'Shor (Asymmetric Break)',
+          tlsRole: 'key-exchange',
           recommendedPqc: 'Modalità Ibrida X25519 + ML-KEM-768',
           rationale: 'X25519 classico singolo va accoppiato con ML-KEM-768 in modalità ibrida.',
         },
@@ -405,6 +575,21 @@ function scanPemOrCertificate(fileName: string, content: string, nextId: () => s
       for (const check of oidChecks) {
         if (containsByteSubsequence(derBytes, check.bytes)) {
           const hndl = resolveHndlRisk(check.riskLevel, check.quantumThreat);
+          const attachChrome164 =
+            effectiveCaRole &&
+            check.oidName.includes('P-256');
+          const chainWarning: CbomChainWarning | undefined = attachChrome164
+            ? {
+                code: 'chrome-164-ca-p256',
+                deadline: '2027-03-15',
+                browser: 'Chrome 164',
+                caRole: effectiveCaRole,
+                fileName,
+                lineNumber,
+                snippet: `ASN.1 DER [${label}] CA (${effectiveCaRole}) P-256`,
+                message: buildChrome164CaP256Message(effectiveCaRole),
+              }
+            : undefined;
           findings.push({
             id: nextId(),
             fileName,
@@ -414,11 +599,18 @@ function scanPemOrCertificate(fileName: string, content: string, nextId: () => s
             riskLevel: check.riskLevel,
             quantumThreat: check.quantumThreat,
             ...hndl,
+            ...(check.tlsRole ? { tlsRole: check.tlsRole } : {}),
+            ...(chainWarning ? { chainWarning } : {}),
             recommendedPqc: check.recommendedPqc,
             rationale: check.rationale,
             snippet: `ASN.1 DER [${label}] (${derBytes.length} bytes)`,
           });
         }
+      }
+
+      // If CA + ECDSA signature OID detected without explicit P-256 curve OID, still note if secp256k1 absent
+      if (effectiveCaRole && hasP256Der && hasEcdsaSigDer && !hasSecp256k1Der) {
+        // Already attached to the P-256 finding above — no duplicate needed
       }
     }
   }
@@ -510,18 +702,71 @@ export function scanCbomFiles(files: Array<{ name: string; content: string }>): 
             if (isPackageJson && rule.id === 'rsa-generic' && /"node-rsa"/.test(line)) {
               continue;
             }
+            // Avoid collapsing specific rules into generic ones on the same line
+            if (
+              (rule.id === 'ecdsa-usage' && /\bsecp256k1\b/i.test(line) && !/\b(P-256|P-384|P-521|secp256r1|prime256v1|Ed25519|Ed448|ES256|ES384|ES512)\b/i.test(line)) ||
+              (rule.id === 'pqc-mlkem-safe' && seenRuleLine.has(`pqc-mlkem-1024-safe:${idx + 1}`) && !/\b(ML-KEM-?(?:512|768)|ml_kem(?:512|768))\b/i.test(line)) ||
+              (rule.id === 'pqc-mldsa-safe' && seenRuleLine.has(`pqc-mldsa-87-safe:${idx + 1}`) && !/\b(ML-DSA-?(?:44|65)|ml_dsa(?:44|65))\b/i.test(line)) ||
+              (rule.id === 'pqc-mlkem-safe' && seenRuleLine.has(`pqc-hybrid-safe:${idx + 1}`) && !/\bML-KEM-?(?:512|1024)\b/i.test(line))
+            ) {
+              continue;
+            }
+
+            // Detect HTTPS / TLS role (key exchange vs certificate signature vs CA chain)
+            let tlsRole: CbomTlsRole | undefined;
+            let chainWarning: CbomChainWarning | undefined;
+
+            if (rule.id === 'pqc-hybrid-safe' || rule.id === 'ecdh-dh-usage' || rule.id === 'pqc-mlkem-1024-safe' || rule.id === 'pqc-mlkem-safe') {
+              if (/tls|https|kex|key.?exchange|ssl_ecdh_curve|groups|cipher/i.test(line) || rule.id === 'pqc-hybrid-safe') {
+                tlsRole = 'key-exchange';
+              }
+            } else if (
+              rule.id === 'rsa-usage' ||
+              rule.id === 'rsa-generic' ||
+              rule.id === 'ecdsa-usage' ||
+              rule.id === 'pqc-mldsa-safe' ||
+              rule.id === 'pqc-mldsa-87-safe' ||
+              rule.id === 'pqc-slhdsa-safe'
+            ) {
+              const caRole = detectCaRoleFromContext(line);
+              const isP256 = /\b(P-256|secp256r1|prime256v1|ES256)\b/i.test(line);
+              if (caRole && rule.id === 'ecdsa-usage' && isP256) {
+                tlsRole = 'ca-chain';
+                chainWarning = {
+                  code: 'chrome-164-ca-p256',
+                  deadline: '2027-03-15',
+                  browser: 'Chrome 164',
+                  caRole,
+                  fileName: cleanName,
+                  lineNumber: idx + 1,
+                  snippet: line.slice(0, 140),
+                  message: buildChrome164CaP256Message(caRole),
+                };
+              } else if (/cert|x\.?509|sig(?:nature)?|sha256withrsa|ecdsa-with-sha|leaf|end[-_ ]?entity|ca\s*:/i.test(line) || /\.(pem|crt|cer|conf|yaml|yml)$/i.test(lowerName)) {
+                tlsRole = 'certificate-signature';
+              }
+            }
 
             const hndl = resolveHndlRisk(rule.riskLevel, rule.quantumThreat);
+            const algoLabel =
+              rule.id === 'pqc-hybrid-safe' && /ML-KEM-?1024/i.test(line)
+                ? 'Ibrido X25519 + ML-KEM-1024'
+                : rule.detectedAlgorithm;
+
             findings.push({
               id: nextId(),
               fileName: cleanName,
               lineNumber: idx + 1,
               category: rule.category,
-              detectedAlgorithm: rule.detectedAlgorithm,
+              detectedAlgorithm: algoLabel,
               riskLevel: rule.riskLevel,
               quantumThreat: rule.quantumThreat,
               ...hndl,
-              recommendedPqc: rule.recommendedPqc,
+              ...(tlsRole ? { tlsRole } : {}),
+              ...(chainWarning ? { chainWarning } : {}),
+              recommendedPqc: chainWarning
+                ? 'Aggiorna la CA a P-384/RSA robusto prima del 15/03/2027 (Chrome 164) e pianifica ML-DSA'
+                : rule.recommendedPqc,
               rationale: rule.rationale,
               snippet: line.slice(0, 140),
             });
@@ -536,6 +781,37 @@ export function scanCbomFiles(files: Array<{ name: string; content: string }>): 
       findingsCount: findings.length - beforeCount,
     });
   }
+
+  // Deduplicate Chrome 164 CA P-256 chain warnings
+  const caP256Warnings: CbomChainWarning[] = findings
+    .map((f) => f.chainWarning)
+    .filter((w): w is CbomChainWarning => Boolean(w));
+
+  // Build HTTPS Key Exchange vs Certificate Signature breakdown whenever TLS/HTTPS elements exist
+  const keyExchange = findings
+    .filter((f) => f.tlsRole === 'key-exchange')
+    .map((f) => {
+      const hybrid = /ibrido|x25519\s*\+\s*ml-kem|x25519mlkem768/i.test(`${f.detectedAlgorithm} ${f.snippet}`);
+      return {
+        fileName: f.fileName,
+        algorithm: f.detectedAlgorithm,
+        isPostQuantum: f.quantumThreat === 'Quantum-Safe',
+        hybrid,
+      };
+    });
+
+  const certificateSignatures = findings
+    .filter((f) => f.tlsRole === 'certificate-signature' || f.tlsRole === 'ca-chain')
+    .map((f) => ({
+      fileName: f.fileName,
+      algorithm: f.detectedAlgorithm,
+      isPostQuantum: f.quantumThreat === 'Quantum-Safe',
+    }));
+
+  const httpsBreakdown: CbomHttpsBreakdown | undefined =
+    keyExchange.length > 0 || certificateSignatures.length > 0
+      ? { keyExchange, certificateSignatures }
+      : undefined;
 
   const criticalCount = findings.filter((f) => f.riskLevel === 'critical').length;
   const highCount = findings.filter((f) => f.riskLevel === 'high').length;
@@ -559,7 +835,10 @@ export function scanCbomFiles(files: Array<{ name: string; content: string }>): 
       safeCount,
       hndlExposedCount,
       pqcReadinessPercent,
+      caP256WarningCount: caP256Warnings.length,
     },
+    ...(httpsBreakdown ? { httpsBreakdown } : {}),
+    ...(caP256Warnings.length > 0 ? { caP256Warnings } : {}),
   };
 }
 
@@ -762,19 +1041,25 @@ function resolveCycloneDx17Asset(finding: CbomFinding): ResolvedCdx17CryptoAsset
     };
   }
 
-  // 3. Hybrid X25519 + ML-KEM-768
-  if (algLower.includes('ibrido x25519') || /\b(X25519\s*\+\s*ML-KEM|ml_kem768_x25519|X25519MLKEM768)\b/i.test(combined)) {
+  // 3. Hybrid X25519 + ML-KEM (768 or 1024)
+  if (
+    algLower.includes('ibrido x25519') ||
+    (!algLower.includes('ml-kem-1024') &&
+      !algLower.includes('ml-kem (nist') &&
+      /\b(X25519\s*\+\s*ML-KEM|ml_kem768_x25519|X25519MLKEM768|ML-KEM-1024\s*\+\s*X25519)\b/i.test(combined))
+  ) {
+    const is1024 = /1024/.test(combined);
     return {
-      name: 'X25519+ML-KEM-768',
+      name: is1024 ? 'X25519+ML-KEM-1024' : 'X25519MLKEM768',
       assetType: 'algorithm',
       algorithmProperties: {
         primitive: 'combiner',
         algorithmFamily: 'ML-KEM',
-        parameterSetIdentifier: '768',
+        parameterSetIdentifier: is1024 ? '1024' : '768',
         ellipticCurve: 'other/Curve25519',
         cryptoFunctions: ['encapsulate', 'decapsulate'],
-        classicalSecurityLevel: 128,
-        nistQuantumSecurityLevel: 3,
+        classicalSecurityLevel: is1024 ? 256 : 128,
+        nistQuantumSecurityLevel: is1024 ? 5 : 3,
       },
     };
   }
@@ -1395,6 +1680,17 @@ export function toCycloneDx17CbomJson(report: CbomScanReport): string {
     if (finding.quantumThreat === 'Grover (Key Halving)') {
       properties.push({ name: 'pqc:groverImpacted', value: 'true' });
     }
+    if (finding.tlsRole) {
+      properties.push({ name: 'pqc:tlsRole', value: finding.tlsRole });
+    }
+    if (finding.chainWarning) {
+      properties.push({ name: 'pqc:browserTrustWarning', value: finding.chainWarning.code });
+      properties.push({ name: 'pqc:browserTrustDeadline', value: finding.chainWarning.deadline });
+      properties.push({ name: 'pqc:browserTrustCaRole', value: finding.chainWarning.caRole });
+    }
+    if (/secp256k1/i.test(`${finding.detectedAlgorithm} ${finding.snippet}`)) {
+      properties.push({ name: 'pqc:exposedPublicKeyWarning', value: 'true' });
+    }
 
     return {
       type: 'cryptographic-asset',
@@ -1447,6 +1743,7 @@ export function toCycloneDx17CbomJson(report: CbomScanReport): string {
         { name: 'cbom:safeCount', value: String(report.summary.safeCount) },
         { name: 'cbom:hndlExposedCount', value: String(report.summary.hndlExposedCount) },
         { name: 'cbom:pqcReadinessPercent', value: String(report.summary.pqcReadinessPercent) },
+        { name: 'cbom:caP256WarningCount', value: String(report.summary.caP256WarningCount ?? 0) },
       ],
     },
     components,
@@ -1583,7 +1880,7 @@ export const CBOM_SAMPLE_PRESETS: Array<{
             name: 'quantum-safe-vault',
             version: '2.0.0',
             dependencies: {
-              '@noble/post-quantum': '^0.7.1',
+              '@noble/post-quantum': '^0.8.0',
             },
           },
           null,
@@ -1598,6 +1895,32 @@ export const CBOM_SAMPLE_PRESETS: Array<{
           '',
           '// Hybrid X25519 + ML-KEM-768 key exchange + ML-DSA-65 signatures + AES-256-GCM',
           'export const cipherSuite = "X25519MLKEM768+AES-256-GCM";',
+        ].join('\n'),
+      },
+    ],
+  },
+  {
+    id: 'https_pqc_chain',
+    label: 'Catena HTTPS Ibrida + CA P-256 (Chrome 164)',
+    description: 'Distingue scambio chiavi X25519MLKEM768 dalla firma certificato ECDSA/RSA e avviso CA P-256',
+    files: [
+      {
+        name: 'nginx/https_pqc.conf',
+        content: [
+          'ssl_protocols TLSv1.3;',
+          'ssl_ecdh_curve X25519MLKEM768:X25519; # Key exchange ibrido PQC',
+          '# Certificate signature leaf (CA:FALSE): ECDSA P-256 non fa scattare il blocco Chrome 164',
+          'ssl_certificate_signature sha256WithRSAEncryption; # Firma certificato classica',
+          '# Intermediate CA (CA:TRUE): ECDSA P-256 (blocco Chrome 164 previsto il 15/03/2027)',
+          'ssl_trusted_certificate intermediate-ca-ecdsa-P-256.pem; # Intermediate CA P-256',
+        ].join('\n'),
+      },
+      {
+        name: 'vpn/dausos_profile.conf',
+        content: [
+          'vpn_kem = ML-KEM-1024 + X25519',
+          'vpn_cert_signature = ML-DSA-87',
+          'audit_legacy_wallet_curve = secp256k1',
         ].join('\n'),
       },
     ],

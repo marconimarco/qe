@@ -37,6 +37,8 @@ export interface NoiseVerifyUiPack {
   chkSymmetry: string;
   passLabel: string;
   failLabel: string;
+  qiskitMitigationNoteTitle: string;
+  qiskitMitigationNoteBody: string;
 }
 
 const IT: NoiseVerifyUiPack = {
@@ -76,6 +78,9 @@ const IT: NoiseVerifyUiPack = {
   chkSymmetry: 'Tasso di scarto post-selezione nei limiti',
   passLabel: 'OK',
   failLabel: 'AVVISO',
+  qiskitMitigationNoteTitle: 'Riferimento Python: Qiskit Mitigation 0.3.0 (dicembre 2026)',
+  qiskitMitigationNoteBody:
+    'I flussi SLC in Python non usano più il vecchio import qiskit_addon_slc ma qiskit_mitigation.slc (es. from qiskit_mitigation.slc.bounds import compute_forward_bounds). Nota informativa: nessuna dipendenza esterna aggiunta.',
 };
 
 const EN: NoiseVerifyUiPack = {
@@ -115,6 +120,9 @@ const EN: NoiseVerifyUiPack = {
   chkSymmetry: 'Post-selection discard rate within limit',
   passLabel: 'PASS',
   failLabel: 'WARN',
+  qiskitMitigationNoteTitle: 'Python reference: Qiskit Mitigation 0.3.0 (December 2026)',
+  qiskitMitigationNoteBody:
+    'Python SLC workflows replaced the legacy qiskit_addon_slc import with qiskit_mitigation.slc (e.g., from qiskit_mitigation.slc.bounds import compute_forward_bounds). Informative note: no new dependencies added.',
 };
 
 const ZH: NoiseVerifyUiPack = {
@@ -154,6 +162,9 @@ const ZH: NoiseVerifyUiPack = {
   chkSymmetry: '后选择丢弃率在限制内',
   passLabel: '通过',
   failLabel: '警告',
+  qiskitMitigationNoteTitle: 'Python 参考：Qiskit Mitigation 0.3.0（2026 年 12 月）',
+  qiskitMitigationNoteBody:
+    'Python SLC 工作流已由旧版 qiskit_addon_slc 迁移至 qiskit_mitigation.slc（例如 from qiskit_mitigation.slc.bounds import compute_forward_bounds）。仅作提示，未新增依赖。',
 };
 
 const JA: NoiseVerifyUiPack = {
@@ -193,6 +204,9 @@ const JA: NoiseVerifyUiPack = {
   chkSymmetry: '破棄率が上限以内',
   passLabel: 'OK',
   failLabel: '警告',
+  qiskitMitigationNoteTitle: 'Python リファレンス：Qiskit Mitigation 0.3.0（2026年12月）',
+  qiskitMitigationNoteBody:
+    'Python の SLC ワークフローは旧 qiskit_addon_slc から qiskit_mitigation.slc に移行済みです（例：from qiskit_mitigation.slc.bounds import compute_forward_bounds）。情報提供のみ（新規依存追加なし）。',
 };
 
 const KO: NoiseVerifyUiPack = {
@@ -232,6 +246,9 @@ const KO: NoiseVerifyUiPack = {
   chkSymmetry: '사후 선택 폐기율이 한도 내',
   passLabel: '통과',
   failLabel: '경고',
+  qiskitMitigationNoteTitle: 'Python 참고: Qiskit Mitigation 0.3.0 (2026년 12월)',
+  qiskitMitigationNoteBody:
+    'Python SLC 워크플로는 기존 qiskit_addon_slc 대신 qiskit_mitigation.slc를 사용합니다(예: from qiskit_mitigation.slc.bounds import compute_forward_bounds). 안내용 메모이며 새 의존성은 추가되지 않았습니다.',
 };
 
 const DE: NoiseVerifyUiPack = {
@@ -271,6 +288,9 @@ const DE: NoiseVerifyUiPack = {
   chkSymmetry: 'Verwerfungsrate im Limit',
   passLabel: 'OK',
   failLabel: 'WARN',
+  qiskitMitigationNoteTitle: 'Python-Hinweis: Qiskit Mitigation 0.3.0 (Dezember 2026)',
+  qiskitMitigationNoteBody:
+    'SLC-Workflows in Python nutzen statt qiskit_addon_slc nun qiskit_mitigation.slc (z. B. from qiskit_mitigation.slc.bounds import compute_forward_bounds). Reiner Informationshinweis ohne neue Abhängigkeiten.',
 };
 
 const FR: NoiseVerifyUiPack = {
@@ -310,6 +330,9 @@ const FR: NoiseVerifyUiPack = {
   chkSymmetry: 'Taux de rejet dans la limite',
   passLabel: 'OK',
   failLabel: 'ALERTE',
+  qiskitMitigationNoteTitle: 'Référence Python : Qiskit Mitigation 0.3.0 (décembre 2026)',
+  qiskitMitigationNoteBody:
+    'Les workflows SLC Python remplacent l’ancien import qiskit_addon_slc par qiskit_mitigation.slc (ex. from qiskit_mitigation.slc.bounds import compute_forward_bounds). Note informative sans nouvelle dépendance.',
 };
 
 const ES: NoiseVerifyUiPack = {
@@ -349,6 +372,9 @@ const ES: NoiseVerifyUiPack = {
   chkSymmetry: 'Tasa de descarte dentro del límite',
   passLabel: 'OK',
   failLabel: 'AVISO',
+  qiskitMitigationNoteTitle: 'Referencia Python: Qiskit Mitigation 0.3.0 (diciembre 2026)',
+  qiskitMitigationNoteBody:
+    'Los flujos SLC en Python sustituyen el antiguo qiskit_addon_slc por qiskit_mitigation.slc (ej. from qiskit_mitigation.slc.bounds import compute_forward_bounds). Nota informativa sin nuevas dependencias.',
 };
 
 const RU: NoiseVerifyUiPack = {
@@ -388,6 +414,9 @@ const RU: NoiseVerifyUiPack = {
   chkSymmetry: 'Доля отброса в пределах нормы',
   passLabel: 'OK',
   failLabel: 'ПРЕДУПР.',
+  qiskitMitigationNoteTitle: 'Справка Python: Qiskit Mitigation 0.3.0 (декабрь 2026)',
+  qiskitMitigationNoteBody:
+    'В Python-сценариях SLC устаревший импорт qiskit_addon_slc заменён на qiskit_mitigation.slc (напр. from qiskit_mitigation.slc.bounds import compute_forward_bounds). Информационная заметка без новых зависимостей.',
 };
 
 const UK: NoiseVerifyUiPack = {
@@ -427,6 +456,9 @@ const UK: NoiseVerifyUiPack = {
   chkSymmetry: 'Частка відкидання в межах ліміту',
   passLabel: 'OK',
   failLabel: 'УВАГА',
+  qiskitMitigationNoteTitle: 'Довідка Python: Qiskit Mitigation 0.3.0 (грудень 2026)',
+  qiskitMitigationNoteBody:
+    'У Python-сценаріях SLC застарілий імпорт qiskit_addon_slc замінено на qiskit_mitigation.slc (напр. from qiskit_mitigation.slc.bounds import compute_forward_bounds). Інформаційна нотатка без нових залежностей.',
 };
 
 const PACKS = {

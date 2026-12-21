@@ -21,9 +21,12 @@ import {
 import { exportCyberHubAuditPdf } from '../lib/cyberHubPdfReport';
 import CyberModuleSubPageShell from './cyberHub/CyberModuleSubPageShell';
 import {
+  BitcoinExposedKeysSubPage,
   CodeSigningSubPage,
   CryptoAgilitySubPage,
+  DausosVpnSubPage,
   HndlRiskAnalyzerSubPage,
+  HttpsMagnoliaChrome164SubPage,
   LegacyPaymentsSubPage,
   ModularQuantumProcessorsSubPage,
   QkdNetworkSubPage,
@@ -32,6 +35,8 @@ import {
   AiActGovernanceSubPage,
   CyberInsuranceSubPage,
   DoraNis2TlptSubPage,
+  EuQuantumActProposalSubPage,
+  ItalianTrustServicesEidasSubPage,
   LegalDataLiabilitySubPage,
   RegulatoryReportingSubPage,
 } from './cyberHub/GrcLegalSubPages';
@@ -207,6 +212,16 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
         return <AcademyRecruitingSubPage />;
       case 31:
         return <ModularQuantumProcessorsSubPage />;
+      case 32:
+        return <HttpsMagnoliaChrome164SubPage onNavigateToTool={onNavigateToTool} />;
+      case 33:
+        return <DausosVpnSubPage />;
+      case 34:
+        return <BitcoinExposedKeysSubPage onNavigateToTool={onNavigateToTool} />;
+      case 35:
+        return <EuQuantumActProposalSubPage />;
+      case 36:
+        return <ItalianTrustServicesEidasSubPage />;
       default:
         return null;
     }
