@@ -629,29 +629,10 @@ export async function clientGenerateMlKem768Keypair(params: {
   const hwBytes = new Uint8Array(64);
   globalThis.crypto.getRandomValues(hwBytes);
 
-  let anuBytes: Uint8Array | null = null;
-  let anuLive = false;
-
-  const isBrowserOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
-  if (params.entropySource !== 'hardware_trng' && !isBrowserOffline) {
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 2000);
-      const resp = await fetch('https://qrng.anu.edu.au/API/jsonI.php?length=64&type=uint8', {
-        signal: controller.signal,
-      });
-      clearTimeout(timer);
-      if (resp.ok) {
-        const json = await resp.json();
-        if (json?.success && Array.isArray(json.data) && json.data.length === 64) {
-          anuBytes = new Uint8Array(json.data);
-          anuLive = true;
-        }
-      }
-    } catch {
-      // Graceful fallback to browser WebCrypto CSPRNG when offline or if ANU QRNG is unreachable
-    }
-  }
+  // M1: nessuna chiamata diretta dal browser a server esterni (ANU QRNG).
+  // L'entropia quantum arriva già da /api/pqc/entropy tramite clientEntropyHex.
+  const anuBytes: Uint8Array | null = null;
+  const anuLive = false;
 
   let extraBytes: Uint8Array = new Uint8Array(0);
   if (params.clientEntropyHex && /^[0-9a-fA-F]{32,256}$/.test(params.clientEntropyHex.trim())) {

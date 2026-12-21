@@ -282,6 +282,7 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
       const parsed = typeof rawCounts === 'string' ? parseQpuMeasurementCounts(rawCounts) : rawCounts;
       const extracted = await extractQpuSeedFromCounts(parsed, label);
       setQpuSeed(extracted);
+      setQpuCountsJson('');
       setStatusMessage({
         type: 'info',
         text: `Seed QPU estratto (${extracted.providerLabel}, ${extracted.totalShots} shots, ${extracted.vonNeumannBits} bit Von Neumann -> SHA-512). Premi "Genera Chiavi" per applicarlo.`,
@@ -299,30 +300,17 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
     try {
       let anuLabel = 'Server Hardware CSPRNG + WebCrypto';
       let quantumBytes = new Uint8Array(0);
-      try {
-        const directAnu = await fetch('https://qrng.anu.edu.au/API/jsonI.php?length=64&type=uint8');
-        if (directAnu.ok) {
-          const json = await directAnu.json();
-          if (json?.success && Array.isArray(json.data) && json.data.length > 0) {
-            quantumBytes = new Uint8Array(json.data);
-            anuLabel = 'ANU Optical Quantum Vacuum QRNG';
-          }
+      // M1: sempre via backend (zero chiamate dirette dal browser a server esterni)
+      const resp = await axios.get('/api/pqc/entropy', { timeout: 4000 });
+      const data = resp.data || {};
+      if (data.anuLive) anuLabel = 'ANU Optical Quantum Vacuum QRNG';
+      const sampleClean = String(data.sampleHex || '').replace(/[^0-9a-fA-F]/g, '');
+      if (sampleClean.length >= 2) {
+        const parsedSample = new Uint8Array(Math.floor(sampleClean.length / 2));
+        for (let i = 0; i < parsedSample.length; i++) {
+          parsedSample[i] = parseInt(sampleClean.slice(i * 2, i * 2 + 2), 16);
         }
-      } catch {
-        // Fallback to backend /api/pqc/entropy
-      }
-      if (quantumBytes.length === 0) {
-        const resp = await axios.get('/api/pqc/entropy', { timeout: 4000 });
-        const data = resp.data || {};
-        if (data.anuLive) anuLabel = 'ANU Optical Quantum Vacuum QRNG';
-        const sampleClean = String(data.sampleHex || '').replace(/[^0-9a-fA-F]/g, '');
-        if (sampleClean.length >= 2) {
-          const parsedSample = new Uint8Array(Math.floor(sampleClean.length / 2));
-          for (let i = 0; i < parsedSample.length; i++) {
-            parsedSample[i] = parseInt(sampleClean.slice(i * 2, i * 2 + 2), 16);
-          }
-          quantumBytes = parsedSample;
-        }
+        quantumBytes = parsedSample;
       }
       const localBytes = globalThis.crypto.getRandomValues(new Uint8Array(32));
       const allBytes = new Uint8Array(quantumBytes.length + localBytes.length);

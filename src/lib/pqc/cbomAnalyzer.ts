@@ -1559,7 +1559,7 @@ export function toCycloneDx16CbomJson(report: CbomScanReport): string {
                 recommendedReplacement: f.recommendedPqc,
               }
             : {
-                primitive: f.category,
+                // M8: in CycloneDX 1.6 'primitive' deve essere canonico o omesso.
                 quantumThreat: f.quantumThreat,
                 recommendedReplacement: f.recommendedPqc,
               },
