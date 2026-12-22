@@ -50,10 +50,32 @@ import {
   QpuSeedExtractionResult,
 } from '../../lib/pqc/qpuEntropySeed';
 import PqcSignatureSuitePanel from './PqcSignatureSuitePanel';
+import PqcGuidedWizard, { WizardChoiceStep, WizardSummaryRow } from './PqcGuidedWizard';
+import { getPqcWizardUi } from '../../lib/pqc/pqcWizardTranslations';
+import type { PqcSignatureAlgorithmId } from '../../lib/pqc/pqcSignatureSuite';
+
+type KeygenModuleChoice = 'kem' | 'sign' | null;
+type KeygenKemAction = 'kem' | 'unlock';
+type KeygenWizardEntropy = EntropySourceType | 'qpu_seed';
+type KeygenWizardBackup = 'protected' | 'plain';
 
 export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolean) => void }) {
   const { t, language } = useTranslation();
   const kdfUi = getPqcKdfPack(language);
+  const wizardUi = getPqcWizardUi(language);
+
+  // Module chooser & dedicated per-module guided wizard state
+  const [activeModule, setActiveModule] = useState<KeygenModuleChoice>(null);
+  const [wizKemAction, setWizKemAction] = useState<KeygenKemAction>('kem');
+  const [wizScheme, setWizScheme] = useState<PqcCryptoMode>('hybrid_x25519_mlkem768');
+  const [wizEntropy, setWizEntropy] = useState<KeygenWizardEntropy>('hybrid_nist');
+  const [wizBackup, setWizBackup] = useState<KeygenWizardBackup>('protected');
+  const [wizSigAlgo, setWizSigAlgo] = useState<PqcSignatureAlgorithmId>('ml_dsa_65');
+  const [kemWizAppliedMsg, setKemWizAppliedMsg] = useState<string | null>(null);
+  const [signWizAppliedMsg, setSignWizAppliedMsg] = useState<string | null>(null);
+  const [sigExternalAlgo, setSigExternalAlgo] = useState<PqcSignatureAlgorithmId | undefined>(undefined);
+  const [sigExternalNonce, setSigExternalNonce] = useState(0);
+  const keyPasswordInputRef = useRef<HTMLInputElement>(null);
 
   const [isGenerating, setIsGenerating] = useState(false);
   const [entropySource, setEntropySource] = useState<EntropySourceType>('hybrid_nist');
@@ -402,6 +424,207 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
     }
   };
 
+  const kemWizardSteps: WizardChoiceStep[] = (() => {
+    const actionStep: WizardChoiceStep = {
+      id: 'kem-action',
+      stepLabel: wizardUi.keygenStepGoalLabel,
+      title: wizardUi.keygenKemStepActionTitle,
+      selectedValue: wizKemAction,
+      onSelect: (v) => setWizKemAction(v as KeygenKemAction),
+      options: [
+        { id: 'kem', text: wizardUi.keygenKemActionNew, recommended: true },
+        { id: 'unlock', text: wizardUi.keygenKemActionUnlock },
+      ],
+    };
+
+    if (wizKemAction === 'unlock') {
+      return [actionStep];
+    }
+
+    return [
+      actionStep,
+      {
+        id: 'scheme',
+        stepLabel: wizardUi.keygenStepSchemeLabel,
+        title: wizardUi.keygenStepSchemeTitle,
+        selectedValue: wizScheme,
+        onSelect: (v) => setWizScheme(v as PqcCryptoMode),
+        options: [
+          { id: 'hybrid_x25519_mlkem768', text: wizardUi.keygenSchemeHybrid, recommended: true },
+          { id: 'pqc_only', text: wizardUi.keygenSchemePqcOnly },
+        ],
+      },
+      {
+        id: 'entropy',
+        stepLabel: wizardUi.keygenStepEntropyLabel,
+        title: wizardUi.keygenStepEntropyTitle,
+        selectedValue: wizEntropy,
+        onSelect: (v) => setWizEntropy(v as KeygenWizardEntropy),
+        options: [
+          { id: 'hybrid_nist', text: wizardUi.keygenEntropyHybrid, recommended: true },
+          { id: 'quantum_vacuum', text: wizardUi.keygenEntropyVacuum },
+          { id: 'hardware_trng', text: wizardUi.keygenEntropyHardware },
+          { id: 'qpu_seed', text: wizardUi.keygenEntropyQpu },
+        ],
+      },
+      {
+        id: 'backup',
+        stepLabel: wizardUi.keygenStepBackupLabel,
+        title: wizardUi.keygenStepBackupTitle,
+        selectedValue: wizBackup,
+        onSelect: (v) => setWizBackup(v as KeygenWizardBackup),
+        options: [
+          { id: 'protected', text: wizardUi.keygenBackupProtected, recommended: true },
+          { id: 'plain', text: wizardUi.keygenBackupPlain },
+        ],
+      },
+    ];
+  })();
+
+  const kemSummaryRows: WizardSummaryRow[] = (() => {
+    if (wizKemAction === 'unlock') {
+      return [{ label: wizardUi.keygenStepGoalLabel, value: wizardUi.keygenKemActionUnlock.title }];
+    }
+    const schemeLabel =
+      wizScheme === 'hybrid_x25519_mlkem768'
+        ? wizardUi.keygenSchemeHybrid.title
+        : wizardUi.keygenSchemePqcOnly.title;
+    const entropyLabel =
+      wizEntropy === 'hybrid_nist'
+        ? wizardUi.keygenEntropyHybrid.title
+        : wizEntropy === 'quantum_vacuum'
+        ? wizardUi.keygenEntropyVacuum.title
+        : wizEntropy === 'hardware_trng'
+        ? wizardUi.keygenEntropyHardware.title
+        : wizardUi.keygenEntropyQpu.title;
+    return [
+      { label: wizardUi.keygenStepGoalLabel, value: wizardUi.keygenKemActionNew.title },
+      { label: wizardUi.keygenStepSchemeLabel, value: schemeLabel },
+      { label: wizardUi.keygenStepEntropyLabel, value: entropyLabel },
+      {
+        label: wizardUi.keygenStepBackupLabel,
+        value:
+          wizBackup === 'protected'
+            ? wizardUi.keygenBackupProtected.title
+            : wizardUi.keygenBackupPlain.title,
+      },
+    ];
+  })();
+
+  const signWizardSteps: WizardChoiceStep[] = [
+    {
+      id: 'sig-algo',
+      stepLabel: wizardUi.keygenStepSigAlgoLabel,
+      title: wizardUi.keygenStepSigAlgoTitle,
+      selectedValue: wizSigAlgo,
+      onSelect: (v) => setWizSigAlgo(v as PqcSignatureAlgorithmId),
+      options: [
+        { id: 'ml_dsa_65', text: wizardUi.keygenSigMlDsa65, recommended: true },
+        { id: 'slh_dsa_shake_128s', text: wizardUi.keygenSigSlh128s },
+        { id: 'slh_dsa_shake_192s', text: wizardUi.keygenSigSlh192s },
+      ],
+    },
+  ];
+
+  const signSummaryRows: WizardSummaryRow[] = [
+    {
+      label: wizardUi.keygenStepSigAlgoLabel,
+      value:
+        wizSigAlgo === 'ml_dsa_65'
+          ? 'ML-DSA-65 (FIPS 204)'
+          : wizSigAlgo === 'slh_dsa_shake_128s'
+          ? 'SLH-DSA-SHAKE-128s (FIPS 205)'
+          : 'SLH-DSA-SHAKE-192s (FIPS 205)',
+    },
+  ];
+
+  const handleApplyKemWizard = () => {
+    if (wizKemAction === 'unlock') {
+      setIsUnlockBackupOpen(true);
+      setKemWizAppliedMsg(wizardUi.keygenAppliedUnlockMsg);
+      setTimeout(() => {
+        document.getElementById('keygen-unlock-backup-toggle')?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        });
+      }, 80);
+      return;
+    }
+
+    setCryptoMode(wizScheme);
+    setProtectBackupJson(wizBackup === 'protected');
+    if (wizEntropy === 'qpu_seed') {
+      setEntropySource('hybrid_nist');
+      setIsQpuSeedOpen(true);
+      setIsAdvancedOpen(true);
+      setKemWizAppliedMsg(
+        wizardUi.keygenAppliedKemMsg(
+          wizScheme === 'hybrid_x25519_mlkem768' ? 'X25519 + ML-KEM-768' : 'ML-KEM-768',
+          'Seed QPU (IBM / CINECA)'
+        )
+      );
+      setTimeout(() => {
+        document.getElementById('keygen-qpu-seed-panel')?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        });
+      }, 80);
+      return;
+    }
+
+    setEntropySource(wizEntropy);
+    setIsAdvancedOpen(true);
+    const entShort =
+      wizEntropy === 'hybrid_nist'
+        ? 'Hybrid NIST'
+        : wizEntropy === 'quantum_vacuum'
+        ? 'ANU QRNG'
+        : 'Hardware CSPRNG';
+    setKemWizAppliedMsg(
+      wizardUi.keygenAppliedKemMsg(
+        wizScheme === 'hybrid_x25519_mlkem768' ? 'X25519 + ML-KEM-768' : 'ML-KEM-768',
+        entShort
+      )
+    );
+    setTimeout(() => {
+      if (wizBackup === 'protected') {
+        keyPasswordInputRef.current?.focus();
+      }
+      keyPasswordInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 60);
+  };
+
+  const handleApplySignWizard = () => {
+    setSigExternalAlgo(wizSigAlgo);
+    setSigExternalNonce((n) => n + 1);
+    const label =
+      wizSigAlgo === 'ml_dsa_65'
+        ? 'ML-DSA-65'
+        : wizSigAlgo === 'slh_dsa_shake_128s'
+        ? 'SLH-DSA-SHAKE-128s'
+        : 'SLH-DSA-SHAKE-192s';
+    setSignWizAppliedMsg(wizardUi.keygenAppliedSignMsg(label));
+    setTimeout(() => {
+      document.getElementById('pqc-signature-suite-panel')?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      });
+    }, 60);
+  };
+
+  const handleResetKemWizard = () => {
+    setWizKemAction('kem');
+    setWizScheme('hybrid_x25519_mlkem768');
+    setWizEntropy('hybrid_nist');
+    setWizBackup('protected');
+    setKemWizAppliedMsg(null);
+  };
+
+  const handleResetSignWizard = () => {
+    setWizSigAlgo('ml_dsa_65');
+    setSignWizAppliedMsg(null);
+  };
+
   return (
     <div className="max-w-4xl mx-auto space-y-8">
       <div className="text-center space-y-3 sm:space-y-4 px-4">
@@ -415,6 +638,171 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
           {t('keygen_desc')}
         </p>
       </div>
+
+      {/* Step 0: Explicit Module Picker (KEM vs Digital Signature) */}
+      {activeModule === null ? (
+        <section
+          id="keygen-module-picker"
+          aria-label={wizardUi.keygenPickerTitle}
+          className="mx-4 sm:mx-0 rounded-2xl border border-white/12 bg-black/55 p-5 sm:p-7 space-y-5"
+        >
+          <div className="space-y-1.5">
+            <div className="text-xs font-mono text-quantum-primary">
+              {wizardUi.keygenStepGoalLabel}
+            </div>
+            <h3 className="text-lg sm:text-xl font-display font-bold text-white">
+              {wizardUi.keygenPickerTitle}
+            </h3>
+            <p className="text-xs sm:text-sm font-sans text-gray-400 leading-relaxed max-w-2xl">
+              {wizardUi.keygenPickerSubtitle}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 items-stretch">
+            <button
+              id="keygen-choose-kem-btn"
+              type="button"
+              onClick={() => setActiveModule('kem')}
+              className="group min-h-[168px] text-left p-5 rounded-xl border border-white/12 bg-white/[0.025] hover:bg-quantum-primary/[0.08] hover:border-quantum-primary/60 transition-colors flex flex-col justify-between gap-4 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-quantum-primary/60"
+            >
+              <div className="space-y-2">
+                <div className="flex items-center gap-2.5 text-white">
+                  <KeyRound className="w-5 h-5 text-quantum-primary shrink-0" />
+                  <span className="text-base font-display font-bold">
+                    {wizardUi.keygenModuleKemTitle}
+                  </span>
+                </div>
+                <p className="text-xs sm:text-sm font-sans text-gray-300 leading-relaxed">
+                  {wizardUi.keygenModuleKemDesc}
+                </p>
+                <div className="text-[11px] font-mono text-gray-400">
+                  {wizardUi.keygenModuleKemMeta}
+                </div>
+              </div>
+              <div className="text-xs font-mono font-bold text-quantum-primary group-hover:translate-x-0.5 transition-transform">
+                {wizardUi.keygenModuleKemCta} →
+              </div>
+            </button>
+
+            <button
+              id="keygen-choose-sign-btn"
+              type="button"
+              onClick={() => setActiveModule('sign')}
+              className="group min-h-[168px] text-left p-5 rounded-xl border border-white/12 bg-white/[0.025] hover:bg-cyan-500/[0.08] hover:border-cyan-400/60 transition-colors flex flex-col justify-between gap-4 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60"
+            >
+              <div className="space-y-2">
+                <div className="flex items-center gap-2.5 text-white">
+                  <ShieldCheck className="w-5 h-5 text-cyan-300 shrink-0" />
+                  <span className="text-base font-display font-bold">
+                    {wizardUi.keygenModuleSignTitle}
+                  </span>
+                </div>
+                <p className="text-xs sm:text-sm font-sans text-gray-300 leading-relaxed">
+                  {wizardUi.keygenModuleSignDesc}
+                </p>
+                <div className="text-[11px] font-mono text-gray-400">
+                  {wizardUi.keygenModuleSignMeta}
+                </div>
+              </div>
+              <div className="text-xs font-mono font-bold text-cyan-300 group-hover:translate-x-0.5 transition-transform">
+                {wizardUi.keygenModuleSignCta} →
+              </div>
+            </button>
+          </div>
+
+          <p className="text-xs font-sans text-gray-400 pt-3 border-t border-white/10">
+            {wizardUi.keygenPickerNote}
+          </p>
+        </section>
+      ) : (
+        <>
+          {/* Compact Module Switcher Bar */}
+          <div className="mx-4 sm:mx-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-1.5 rounded-xl bg-black/55 border border-white/10">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5 flex-1">
+              <button
+                id="keygen-tab-kem"
+                type="button"
+                aria-pressed={activeModule === 'kem'}
+                onClick={() => setActiveModule('kem')}
+                className={`min-h-[40px] flex-1 px-4 py-2 rounded-lg text-xs font-mono font-bold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-quantum-primary/60 ${
+                  activeModule === 'kem'
+                    ? 'bg-quantum-primary text-black'
+                    : 'text-gray-300 hover:text-white hover:bg-white/[0.06]'
+                }`}
+              >
+                {wizardUi.keygenTabKem}
+              </button>
+              <button
+                id="keygen-tab-sign"
+                type="button"
+                aria-pressed={activeModule === 'sign'}
+                onClick={() => setActiveModule('sign')}
+                className={`min-h-[40px] flex-1 px-4 py-2 rounded-lg text-xs font-mono font-bold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 ${
+                  activeModule === 'sign'
+                    ? 'bg-cyan-400 text-black'
+                    : 'text-gray-300 hover:text-white hover:bg-white/[0.06]'
+                }`}
+              >
+                {wizardUi.keygenTabSign}
+              </button>
+            </div>
+            <button
+              id="keygen-change-module-btn"
+              type="button"
+              onClick={() => setActiveModule(null)}
+              className="min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-mono text-gray-400 hover:text-white hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+            >
+              {wizardUi.keygenChangeModuleBtn}
+            </button>
+          </div>
+
+          {/* Dedicated Wizard for the Chosen Module */}
+          <div className="mx-4 sm:mx-0">
+            {activeModule === 'kem' ? (
+              <div key="keygen-kem-wizard">
+                <PqcGuidedWizard
+                  id="keygen-guided-wizard"
+                  storageKey="qe_pqc_wizard_keygen_kem"
+                  title={wizardUi.keygenKemWizardTitle}
+                  subtitle={wizardUi.keygenKemWizardSubtitle}
+                  steps={kemWizardSteps}
+                  summaryStepLabel={wizardUi.keygenStepSummaryLabel}
+                  summaryRows={kemSummaryRows}
+                  applyButtonLabel={
+                    wizKemAction === 'unlock'
+                      ? wizardUi.keygenApplyUnlockBtn
+                      : wizardUi.keygenApplyKemBtn
+                  }
+                  appliedMessage={kemWizAppliedMsg}
+                  ui={wizardUi}
+                  onApply={handleApplyKemWizard}
+                  onReset={handleResetKemWizard}
+                />
+              </div>
+            ) : (
+              <div key="keygen-sign-wizard">
+                <PqcGuidedWizard
+                  id="keygen-sign-guided-wizard"
+                  storageKey="qe_pqc_wizard_keygen_sign"
+                  title={wizardUi.keygenSignWizardTitle}
+                  subtitle={wizardUi.keygenSignWizardSubtitle}
+                  steps={signWizardSteps}
+                  summaryStepLabel={wizardUi.keygenStepSummaryLabel}
+                  summaryRows={signSummaryRows}
+                  applyButtonLabel={wizardUi.keygenApplySignBtn}
+                  appliedMessage={signWizAppliedMsg}
+                  ui={wizardUi}
+                  onApply={handleApplySignWizard}
+                  onReset={handleResetSignWizard}
+                />
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {activeModule === 'kem' && (
+        <>
 
       {/* Password Key Derivation Box */}
       <div className="quantum-card bg-emerald-950/15 border border-emerald-500/25 p-5 rounded-2xl space-y-3 mx-4 sm:mx-0">
@@ -430,6 +818,7 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
 
         <div className="relative flex items-center">
           <input
+            ref={keyPasswordInputRef}
             type={showKeyPassword ? 'text' : 'password'}
             value={keyPassword}
             onChange={(e) => setKeyPassword(e.target.value)}
@@ -1063,9 +1452,6 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
         </div>
       </div>
 
-      {/* PQC Digital Signature Suite: ML-DSA-65 (FIPS 204) & SLH-DSA (FIPS 205) */}
-      <PqcSignatureSuitePanel />
-
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4">
         <div className="p-4 bg-white/5 border border-white/10 rounded-2xl flex items-start gap-4">
           <Fingerprint className="w-5 h-5 text-quantum-primary shrink-0" />
@@ -1091,6 +1477,16 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
           </div>
         </div>
       </div>
+        </>
+      )}
+
+      {/* PQC Digital Signature Suite: ML-DSA-65 (FIPS 204) & SLH-DSA (FIPS 205) */}
+      {activeModule === 'sign' && (
+        <PqcSignatureSuitePanel
+          externalAlgo={sigExternalAlgo}
+          externalAlgoNonce={sigExternalNonce}
+        />
+      )}
     </div>
   );
 }

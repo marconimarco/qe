@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -31,7 +31,15 @@ const ALGO_ORDER: PqcSignatureAlgorithmId[] = [
   'slh_dsa_shake_192s',
 ];
 
-export default function PqcSignatureSuitePanel() {
+export interface PqcSignatureSuitePanelProps {
+  externalAlgo?: PqcSignatureAlgorithmId;
+  externalAlgoNonce?: number;
+}
+
+export default function PqcSignatureSuitePanel({
+  externalAlgo,
+  externalAlgoNonce,
+}: PqcSignatureSuitePanelProps = {}) {
   const { language } = useTranslation();
   const ui = getPqcSignatureUi(language);
 
@@ -54,6 +62,12 @@ export default function PqcSignatureSuitePanel() {
     setVerifyResult(null);
     setErrorText(null);
   };
+
+  useEffect(() => {
+    if (externalAlgo && externalAlgoNonce) {
+      handleSelectAlgo(externalAlgo);
+    }
+  }, [externalAlgo, externalAlgoNonce]);
 
   const handleGenerateKeys = async () => {
     setBusyAction('keygen');

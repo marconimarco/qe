@@ -37,6 +37,13 @@ import {
 } from '../../lib/pqc/passwordKdf';
 import { getPqcKdfPack } from '../../lib/pqc/pqcKdfTranslations';
 import { getPwaUi } from '../../lib/pwa/pwaTranslations';
+import PqcGuidedWizard, { WizardChoiceStep, WizardSummaryRow } from './PqcGuidedWizard';
+import { getPqcWizardUi } from '../../lib/pqc/pqcWizardTranslations';
+
+type LockerContentChoice = 'text' | 'file' | 'both';
+type LockerPwChoice = 'yes' | 'no';
+type LockerDecryptSource = 'last' | 'file' | 'paste';
+type LockerDecryptPwChoice = 'yes' | 'no' | 'unsure';
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   const buf = new ArrayBuffer(bytes.byteLength);
@@ -54,7 +61,17 @@ function formatFileSize(bytes?: number): string {
 export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolean) => void }) {
   const { t, language } = useTranslation();
   const kdfUi = getPqcKdfPack(language);
+  const wizardUi = getPqcWizardUi(language);
   const [activeMode, setActiveMode] = useState<'encrypt' | 'decrypt'>('encrypt');
+
+  // Guided wizard state
+  const [wizAction, setWizAction] = useState<'encrypt' | 'decrypt'>('encrypt');
+  const [wizContent, setWizContent] = useState<LockerContentChoice>('text');
+  const [wizScheme, setWizScheme] = useState<PqcCryptoMode>('hybrid_x25519_mlkem768');
+  const [wizEncPw, setWizEncPw] = useState<LockerPwChoice>('yes');
+  const [wizDecSource, setWizDecSource] = useState<LockerDecryptSource>('file');
+  const [wizDecPw, setWizDecPw] = useState<LockerDecryptPwChoice>('unsure');
+  const [wizAppliedMsg, setWizAppliedMsg] = useState<string | null>(null);
 
   // Encryption state
   const [cryptoMode, setCryptoMode] = useState<PqcCryptoMode>('pqc_only');
@@ -356,6 +373,210 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
     URL.revokeObjectURL(url);
   };
 
+  const lockerWizardSteps: WizardChoiceStep[] = (() => {
+    const actionStep: WizardChoiceStep = {
+      id: 'action',
+      stepLabel: wizardUi.lockerStepActionLabel,
+      title: wizardUi.lockerStepActionTitle,
+      selectedValue: wizAction,
+      onSelect: (v) => {
+        const next = v as 'encrypt' | 'decrypt';
+        setWizAction(next);
+        if (next === 'decrypt' && result) {
+          setWizDecSource('last');
+        }
+      },
+      options: [
+        { id: 'encrypt', text: wizardUi.lockerActionEncrypt, recommended: true },
+        { id: 'decrypt', text: wizardUi.lockerActionDecrypt },
+      ],
+    };
+
+    if (wizAction === 'decrypt') {
+      return [
+        actionStep,
+        {
+          id: 'source',
+          stepLabel: wizardUi.lockerStepSourceLabel,
+          title: wizardUi.lockerStepSourceTitle,
+          selectedValue: wizDecSource === 'last' && !result ? 'file' : wizDecSource,
+          onSelect: (v) => setWizDecSource(v as LockerDecryptSource),
+          options: [
+            { id: 'last', text: wizardUi.lockerSourceLast, disabled: !result, recommended: Boolean(result) },
+            { id: 'file', text: wizardUi.lockerSourceFile, recommended: !result },
+            { id: 'paste', text: wizardUi.lockerSourcePaste },
+          ],
+        },
+        {
+          id: 'dec-pw',
+          stepLabel: wizardUi.lockerStepDecPwLabel,
+          title: wizardUi.lockerStepDecPwTitle,
+          selectedValue: wizDecPw,
+          onSelect: (v) => setWizDecPw(v as LockerDecryptPwChoice),
+          options: [
+            { id: 'yes', text: wizardUi.lockerDecPwYes },
+            { id: 'no', text: wizardUi.lockerDecPwNo },
+            { id: 'unsure', text: wizardUi.lockerDecPwUnsure, recommended: true },
+          ],
+        },
+      ];
+    }
+
+    return [
+      actionStep,
+      {
+        id: 'content',
+        stepLabel: wizardUi.lockerStepContentLabel,
+        title: wizardUi.lockerStepContentTitle,
+        selectedValue: wizContent,
+        onSelect: (v) => setWizContent(v as LockerContentChoice),
+        options: [
+          { id: 'text', text: wizardUi.lockerContentText },
+          { id: 'file', text: wizardUi.lockerContentFile },
+          { id: 'both', text: wizardUi.lockerContentBoth },
+        ],
+      },
+      {
+        id: 'scheme',
+        stepLabel: wizardUi.lockerStepSchemeLabel,
+        title: wizardUi.lockerStepSchemeTitle,
+        selectedValue: wizScheme,
+        onSelect: (v) => setWizScheme(v as PqcCryptoMode),
+        options: [
+          { id: 'hybrid_x25519_mlkem768', text: wizardUi.lockerSchemeHybrid, recommended: true },
+          { id: 'pqc_only', text: wizardUi.lockerSchemePqcOnly },
+        ],
+      },
+      {
+        id: 'enc-pw',
+        stepLabel: wizardUi.lockerStepPasswordLabel,
+        title: wizardUi.lockerStepPasswordTitle,
+        selectedValue: wizEncPw,
+        onSelect: (v) => setWizEncPw(v as LockerPwChoice),
+        options: [
+          { id: 'yes', text: wizardUi.lockerPwYes, recommended: true },
+          { id: 'no', text: wizardUi.lockerPwNo },
+        ],
+      },
+    ];
+  })();
+
+  const lockerSummaryRows: WizardSummaryRow[] = (() => {
+    if (wizAction === 'decrypt') {
+      const effectiveSource = wizDecSource === 'last' && !result ? 'file' : wizDecSource;
+      return [
+        { label: wizardUi.lockerStepActionLabel, value: wizardUi.lockerActionDecrypt.title },
+        {
+          label: wizardUi.lockerStepSourceLabel,
+          value:
+            effectiveSource === 'last'
+              ? wizardUi.lockerSourceLast.title
+              : effectiveSource === 'file'
+              ? wizardUi.lockerSourceFile.title
+              : wizardUi.lockerSourcePaste.title,
+        },
+        {
+          label: wizardUi.lockerStepDecPwLabel,
+          value:
+            wizDecPw === 'yes'
+              ? wizardUi.lockerDecPwYes.title
+              : wizDecPw === 'no'
+              ? wizardUi.lockerDecPwNo.title
+              : wizardUi.lockerDecPwUnsure.title,
+        },
+      ];
+    }
+
+    return [
+      { label: wizardUi.lockerStepActionLabel, value: wizardUi.lockerActionEncrypt.title },
+      {
+        label: wizardUi.lockerStepContentLabel,
+        value:
+          wizContent === 'text'
+            ? wizardUi.lockerContentText.title
+            : wizContent === 'file'
+            ? wizardUi.lockerContentFile.title
+            : wizardUi.lockerContentBoth.title,
+      },
+      {
+        label: wizardUi.lockerStepSchemeLabel,
+        value:
+          wizScheme === 'hybrid_x25519_mlkem768'
+            ? wizardUi.lockerSchemeHybrid.title
+            : wizardUi.lockerSchemePqcOnly.title,
+      },
+      {
+        label: wizardUi.lockerStepPasswordLabel,
+        value: wizEncPw === 'yes' ? wizardUi.lockerPwYes.title : wizardUi.lockerPwNo.title,
+      },
+    ];
+  })();
+
+  const handleApplyLockerWizard = () => {
+    if (wizAction === 'decrypt') {
+      handleModeSwitch('decrypt');
+      const effectiveSource = wizDecSource === 'last' && !result ? 'file' : wizDecSource;
+      if (effectiveSource === 'last' && result) {
+        setDecryptPayload(result.encryptedPayload);
+        setDecryptEncKey(result.encapsulatedKey);
+        setDecryptSecretKey(result.unlockKey);
+        setDecryptPassword('');
+      }
+      setWizAppliedMsg(wizardUi.lockerAppliedDecryptMsg);
+      setTimeout(() => {
+        if (effectiveSource === 'file') {
+          decryptFileInputRef.current?.click();
+          document.getElementById('pqc-decrypt-payload-input')?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'center',
+          });
+        } else if (effectiveSource === 'paste') {
+          const el = document.getElementById('pqc-decrypt-payload-input');
+          el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el?.focus();
+        } else if (wizDecPw === 'yes') {
+          const pwEl = document.getElementById('pqc-decrypt-password-input');
+          pwEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          pwEl?.focus();
+        }
+      }, 80);
+      return;
+    }
+
+    handleModeSwitch('encrypt');
+    setCryptoMode(wizScheme);
+    setWizAppliedMsg(wizardUi.lockerAppliedEncryptMsg(resolvePqcSchemeLabel(wizScheme)));
+    setTimeout(() => {
+      if (wizContent === 'file') {
+        document.getElementById('pqc-file-upload-box')?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        });
+        fileInputRef.current?.click();
+      } else if (wizContent === 'text' || wizContent === 'both') {
+        const el = document.getElementById('pqc-encrypt-input-text');
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el?.focus();
+      }
+      if (wizEncPw === 'yes' && wizContent === 'file') {
+        document.getElementById('pqc-encrypt-password-input')?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        });
+      }
+    }, 80);
+  };
+
+  const handleResetLockerWizard = () => {
+    setWizAction('encrypt');
+    setWizContent('text');
+    setWizScheme('hybrid_x25519_mlkem768');
+    setWizEncPw('yes');
+    setWizDecSource(result ? 'last' : 'file');
+    setWizDecPw('unsure');
+    setWizAppliedMsg(null);
+  };
+
   return (
     <div className="max-w-5xl mx-auto space-y-6 sm:space-y-8 py-4 sm:py-6 animate-in fade-in slide-in-from-bottom-6 duration-700">
       {/* Top Header & Tab Toggle */}
@@ -418,6 +639,24 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
           </button>
         </div>
       </div>
+
+      {/* Guided Selection Wizard */}
+      <PqcGuidedWizard
+        id="locker-guided-wizard"
+        storageKey="qe_pqc_wizard_locker"
+        title={wizardUi.lockerTitle}
+        subtitle={wizardUi.lockerSubtitle}
+        steps={lockerWizardSteps}
+        summaryStepLabel={wizardUi.lockerStepSummaryLabel}
+        summaryRows={lockerSummaryRows}
+        applyButtonLabel={
+          wizAction === 'decrypt' ? wizardUi.lockerApplyDecryptBtn : wizardUi.lockerApplyEncryptBtn
+        }
+        appliedMessage={wizAppliedMsg}
+        ui={wizardUi}
+        onApply={handleApplyLockerWizard}
+        onReset={handleResetLockerWizard}
+      />
 
       {/* Main Grid: Inputs on the Left, Results on the Right */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-stretch">

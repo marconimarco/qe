@@ -24,6 +24,12 @@ import {
 } from '../../lib/pqc/cbomAnalyzer';
 import { useTranslation } from '../../lib/TranslationContext';
 import { getCbomUi } from '../../lib/pqc/cbomTranslations';
+import PqcGuidedWizard, { WizardChoiceStep, WizardSummaryRow } from './PqcGuidedWizard';
+import { getPqcWizardUi } from '../../lib/pqc/pqcWizardTranslations';
+
+type CbomWizardSource = 'upload' | 'paste' | 'preset';
+type CbomWizardFocus = 'all' | 'critical' | 'https';
+type CbomWizardPasteFile = 'package.json' | 'cert.pem' | 'tls.conf' | 'crypto.ts';
 
 interface LoadedSourceFile {
   name: string;
@@ -40,6 +46,7 @@ const RISK_ORDER: Record<CbomRiskLevel, number> = {
 export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?: boolean) => void }) {
   const { language } = useTranslation();
   const ui = getCbomUi(language);
+  const wizardUi = getPqcWizardUi(language);
 
   const [loadedFiles, setLoadedFiles] = useState<LoadedSourceFile[]>([]);
   const [pasteFileName, setPasteFileName] = useState('package.json');
@@ -50,6 +57,14 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
   const [exportFormat, setExportFormat] = useState<CycloneDxSpecVersion>('1.7');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Guided wizard state
+  const [wizSource, setWizSource] = useState<CbomWizardSource>('upload');
+  const [wizFocus, setWizFocus] = useState<CbomWizardFocus>('all');
+  const [wizPasteType, setWizPasteType] = useState<CbomWizardPasteFile>('package.json');
+  const [wizPresetId, setWizPresetId] = useState<string>('legacy_node');
+  const [wizExportFormat, setWizExportFormat] = useState<CycloneDxSpecVersion>('1.7');
+  const [wizAppliedMsg, setWizAppliedMsg] = useState<string | null>(null);
 
   const report: CbomScanReport | null = useMemo(() => {
     if (loadedFiles.length === 0) return null;
@@ -139,6 +154,166 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
     setSearchQuery('');
     setRiskFilter('all');
     setErrorMsg(null);
+  };
+
+  const cbomPresetTextMap: Record<string, string> = {
+    legacy_node: wizardUi.cbomPresetLegacy.title,
+    tls_pem: wizardUi.cbomPresetTlsPem.title,
+    vendor_ma: wizardUi.cbomPresetVendor.title,
+    pqc_ready: wizardUi.cbomPresetPqcReady.title,
+    https_pqc_chain: wizardUi.cbomPresetHttpsChain.title,
+  };
+
+  const cbomWizardSteps: WizardChoiceStep[] = (() => {
+    const sourceStep: WizardChoiceStep = {
+      id: 'source',
+      stepLabel: wizardUi.cbomStepInputLabel,
+      title: wizardUi.cbomStepInputTitle,
+      selectedValue: wizSource,
+      onSelect: (v) => setWizSource(v as CbomWizardSource),
+      options: [
+        { id: 'upload', text: wizardUi.cbomInputUpload, recommended: true },
+        { id: 'paste', text: wizardUi.cbomInputPaste },
+        { id: 'preset', text: wizardUi.cbomInputPreset },
+      ],
+    };
+
+    const middleStep: WizardChoiceStep =
+      wizSource === 'upload'
+        ? {
+            id: 'focus',
+            stepLabel: wizardUi.cbomStepFocusLabel,
+            title: wizardUi.cbomStepFocusTitle,
+            selectedValue: wizFocus,
+            onSelect: (v) => setWizFocus(v as CbomWizardFocus),
+            options: [
+              { id: 'all', text: wizardUi.cbomFocusAll, recommended: true },
+              { id: 'critical', text: wizardUi.cbomFocusCritical },
+              { id: 'https', text: wizardUi.cbomFocusHttps },
+            ],
+          }
+        : wizSource === 'paste'
+        ? {
+            id: 'paste-type',
+            stepLabel: wizardUi.cbomStepPasteTypeLabel,
+            title: wizardUi.cbomStepPasteTypeTitle,
+            selectedValue: wizPasteType,
+            onSelect: (v) => setWizPasteType(v as CbomWizardPasteFile),
+            options: [
+              { id: 'package.json', text: wizardUi.cbomPastePackage },
+              { id: 'cert.pem', text: wizardUi.cbomPastePem },
+              { id: 'tls.conf', text: wizardUi.cbomPasteTls },
+              { id: 'crypto.ts', text: wizardUi.cbomPasteCode },
+            ],
+          }
+        : {
+            id: 'preset',
+            stepLabel: wizardUi.cbomStepPresetLabel,
+            title: wizardUi.cbomStepPresetTitle,
+            selectedValue: wizPresetId,
+            onSelect: (v) => setWizPresetId(v),
+            options: [
+              { id: 'legacy_node', text: wizardUi.cbomPresetLegacy },
+              { id: 'tls_pem', text: wizardUi.cbomPresetTlsPem },
+              { id: 'vendor_ma', text: wizardUi.cbomPresetVendor },
+              { id: 'pqc_ready', text: wizardUi.cbomPresetPqcReady },
+              { id: 'https_pqc_chain', text: wizardUi.cbomPresetHttpsChain },
+            ],
+          };
+
+    const exportStep: WizardChoiceStep = {
+      id: 'export',
+      stepLabel: wizardUi.cbomStepExportLabel,
+      title: wizardUi.cbomStepExportTitle,
+      selectedValue: wizExportFormat,
+      onSelect: (v) => setWizExportFormat(v as CycloneDxSpecVersion),
+      options: [
+        { id: '1.7', text: wizardUi.cbomExport17, recommended: true },
+        { id: '1.6', text: wizardUi.cbomExport16 },
+      ],
+    };
+
+    return [sourceStep, middleStep, exportStep];
+  })();
+
+  const cbomSummaryRows: WizardSummaryRow[] = [
+    {
+      label: wizardUi.cbomStepInputLabel,
+      value:
+        wizSource === 'upload'
+          ? wizardUi.cbomInputUpload.title
+          : wizSource === 'paste'
+          ? wizardUi.cbomInputPaste.title
+          : wizardUi.cbomInputPreset.title,
+    },
+    wizSource === 'upload'
+      ? {
+          label: wizardUi.cbomStepFocusLabel,
+          value:
+            wizFocus === 'all'
+              ? wizardUi.cbomFocusAll.title
+              : wizFocus === 'critical'
+              ? wizardUi.cbomFocusCritical.title
+              : wizardUi.cbomFocusHttps.title,
+        }
+      : wizSource === 'paste'
+      ? { label: wizardUi.cbomStepPasteTypeLabel, value: wizPasteType }
+      : {
+          label: wizardUi.cbomStepPresetLabel,
+          value: cbomPresetTextMap[wizPresetId] || wizPresetId,
+        },
+    {
+      label: wizardUi.cbomStepExportLabel,
+      value: wizExportFormat === '1.7' ? wizardUi.cbomExport17.title : wizardUi.cbomExport16.title,
+    },
+  ];
+
+  const handleApplyCbomWizard = () => {
+    setExportFormat(wizExportFormat);
+    setErrorMsg(null);
+    setSearchQuery('');
+
+    if (wizSource === 'preset') {
+      handleLoadPreset(wizPresetId);
+      setWizAppliedMsg(
+        wizardUi.cbomAppliedPresetMsg(cbomPresetTextMap[wizPresetId] || wizPresetId, wizExportFormat)
+      );
+      setTimeout(() => {
+        const targetId =
+          wizPresetId === 'https_pqc_chain' ? 'cbom-https-split-panel' : 'cbom-export-json-btn';
+        document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 90);
+      return;
+    }
+
+    if (wizSource === 'paste') {
+      setInputMode('paste');
+      setPasteFileName(wizPasteType);
+      setRiskFilter('all');
+      setWizAppliedMsg(wizardUi.cbomAppliedPasteMsg(wizPasteType, wizExportFormat));
+      setTimeout(() => {
+        const el = document.getElementById('cbom-paste-textarea');
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el?.focus();
+      }, 80);
+      return;
+    }
+
+    setInputMode('upload');
+    setRiskFilter(wizFocus === 'critical' ? 'critical' : 'all');
+    setWizAppliedMsg(wizardUi.cbomAppliedUploadMsg(wizExportFormat));
+    setTimeout(() => {
+      fileInputRef.current?.click();
+    }, 60);
+  };
+
+  const handleResetCbomWizard = () => {
+    setWizSource('upload');
+    setWizFocus('all');
+    setWizPasteType('package.json');
+    setWizPresetId('legacy_node');
+    setWizExportFormat('1.7');
+    setWizAppliedMsg(null);
   };
 
   return (
@@ -255,6 +430,28 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
           </p>
         </div>
       </div>
+
+      {/* Guided Selection Wizard */}
+      <PqcGuidedWizard
+        id="cbom-guided-wizard"
+        storageKey="qe_pqc_wizard_cbom"
+        title={wizardUi.cbomTitle}
+        subtitle={wizardUi.cbomSubtitle}
+        steps={cbomWizardSteps}
+        summaryStepLabel={wizardUi.cbomStepSummaryLabel}
+        summaryRows={cbomSummaryRows}
+        applyButtonLabel={
+          wizSource === 'preset'
+            ? wizardUi.cbomApplyPresetBtn
+            : wizSource === 'paste'
+            ? wizardUi.cbomApplyPasteBtn
+            : wizardUi.cbomApplyUploadBtn
+        }
+        appliedMessage={wizAppliedMsg}
+        ui={wizardUi}
+        onApply={handleApplyCbomWizard}
+        onReset={handleResetCbomWizard}
+      />
 
       {/* Input Workbench: Upload / Paste + 1-Click Presets */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
