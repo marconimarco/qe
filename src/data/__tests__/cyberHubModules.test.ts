@@ -4,9 +4,10 @@ import { CYBER_HUB_MODULES, CYBER_HUB_TABS } from '../cyberHubModules';
 import { getCyberHubUi } from '../../lib/cyberHubTranslations';
 import { buildCyberHubReportModel, sanitizeForPdf } from '../../lib/cyberHubPdfReport';
 import { LanguageCode } from '../../types';
+import { computeBcgPqcBudget } from '../../components/cyberHub/BcgPqcCostSubPage';
 
-test('CYBER IN QUANTUM HUB dataset matches exact 48-module counts, zero duplicates, action plans, and tab totals', () => {
-  assert.equal(CYBER_HUB_MODULES.length, 48);
+test('CYBER IN QUANTUM HUB dataset matches exact 49-module counts, zero duplicates, action plans, and tab totals', () => {
+  assert.equal(CYBER_HUB_MODULES.length, 49);
 
   const uniqueIds = new Set(CYBER_HUB_MODULES.map((m) => m.id));
   const uniqueCodes = new Set(CYBER_HUB_MODULES.map((m) => m.code));
@@ -17,12 +18,12 @@ test('CYBER IN QUANTUM HUB dataset matches exact 48-module counts, zero duplicat
   const mid = CYBER_HUB_MODULES.filter((m) => m.urgency === 'Prossimi 2–4 Anni');
   const longTerm = CYBER_HUB_MODULES.filter((m) => m.urgency === 'Medio-Lungo Termine');
 
-  assert.equal(urgent.length, 17);
+  assert.equal(urgent.length, 18);
   assert.equal(mid.length, 20);
   assert.equal(longTerm.length, 11);
 
   const countByTab = (tab: string) => CYBER_HUB_MODULES.filter((m) => m.tab === tab).length;
-  assert.equal(countByTab('quantum_crypto'), 19);
+  assert.equal(countByTab('quantum_crypto'), 20);
   assert.equal(countByTab('grc_legal'), 11);
   assert.equal(countByTab('soc_antifrode'), 9);
   assert.equal(countByTab('identity_pay'), 4);
@@ -44,14 +45,15 @@ test('CYBER IN QUANTUM HUB dataset matches exact 48-module counts, zero duplicat
   assert.deepEqual(existingIds, [1, 3, 4, 5, 10, 11, 13, 18, 20, 23, 27]);
   assert.deepEqual(
     subpageIds,
-    [2, 6, 7, 8, 9, 12, 14, 15, 16, 17, 19, 21, 22, 24, 25, 26, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48]
+    [2, 6, 7, 8, 9, 12, 14, 15, 16, 17, 19, 21, 22, 24, 25, 26, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49]
   );
 
-  // Verify the 4 targeted cards (QC-06 updated active; QC-18, QC-19, GRC-11 created)
+  // Verify the targeted cards (QC-06 active; QC-18, QC-19, GRC-11, QC-20 created)
   const qc06 = CYBER_HUB_MODULES.find((m) => m.code === 'QC-06');
   const qc18 = CYBER_HUB_MODULES.find((m) => m.code === 'QC-18');
   const qc19 = CYBER_HUB_MODULES.find((m) => m.code === 'QC-19');
   const grc11 = CYBER_HUB_MODULES.find((m) => m.code === 'GRC-11');
+  const qc20 = CYBER_HUB_MODULES.find((m) => m.code === 'QC-20');
   assert.equal(qc06?.status, 'ATTIVO');
   assert.equal(qc18?.urgency, 'Urgente Adesso');
   assert.equal(qc18?.status, 'ATTIVO');
@@ -59,8 +61,22 @@ test('CYBER IN QUANTUM HUB dataset matches exact 48-module counts, zero duplicat
   assert.equal(qc19?.status, 'ATTIVO');
   assert.equal(grc11?.urgency, 'Prossimi 2–4 Anni');
   assert.equal(grc11?.status, 'ATTIVO');
+  assert.equal(qc20?.urgency, 'Urgente Adesso');
+  assert.equal(qc20?.status, 'ATTIVO');
+  assert.deepEqual(qc20?.regulations, ['DORA & TIBER', 'NIS2 / ISO 27001']);
 
-  // Every module has a complete 4-field action plan; new cards 37-48 and QC-06 also explain riskIfSkipped
+  // Verify budget calculator math for €100,000 IT spend
+  const calc = computeBcgPqcBudget(100000);
+  assert.deepEqual(calc, {
+    annualLow: 2500,
+    annualHigh: 5000,
+    fiveYearLow: 12500,
+    fiveYearHigh: 25000,
+  });
+  assert.equal(computeBcgPqcBudget(0), null);
+  assert.equal(computeBcgPqcBudget(-100), null);
+
+  // Every module has a complete 4-field action plan; new cards 37-49 and QC-06 also explain riskIfSkipped
   for (const mod of CYBER_HUB_MODULES) {
     assert.ok(mod.actionPlan.whatToDo.trim().length > 0, `Missing whatToDo on ${mod.code}`);
     assert.ok(mod.actionPlan.deadline.trim().length > 0, `Missing deadline on ${mod.code}`);
@@ -99,11 +115,11 @@ test('Cyber Hub UI translations cover all 10 languages and PDF report model expo
 
   assert.equal(model.isDemoValues, true);
   assert.equal(model.kpiSourceBadge, 'Valori dimostrativi');
-  assert.equal(model.counts.total, 48);
-  assert.equal(model.counts.active, 21);
-  assert.equal(model.counts.urgentActive, 7);
+  assert.equal(model.counts.total, 49);
+  assert.equal(model.counts.active, 22);
+  assert.equal(model.counts.urgentActive, 8);
   assert.equal(model.counts.urgentInactive, 10);
-  assert.equal(model.counts.newModulesIncluded, 18);
+  assert.equal(model.counts.newModulesIncluded, 19);
   assert.equal(model.nextActions.length, 5);
   assert.ok(model.guideBoxBody.startsWith('Guida informativa.'));
 });

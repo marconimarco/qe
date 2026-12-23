@@ -10,6 +10,7 @@ import {
 } from '../data/cyberHubModuleTranslationsZhJaKo';
 import { CYBER_HUB_MODULES_RU, CYBER_HUB_MODULES_UK } from '../data/cyberHubModuleTranslationsRuUk';
 import { CYBER_HUB_MODULES_DEC2026B } from '../data/cyberHubModuleTranslationsDec2026b';
+import { CYBER_HUB_MODULES_BCG } from '../data/cyberHubModuleTranslationsBcg';
 
 const MODULE_TRANSLATIONS_BY_LANG: Partial<Record<LanguageCode, CyberModuleTranslationMap>> = {
   en: CYBER_HUB_MODULES_EN,
@@ -1192,6 +1193,8 @@ export function localizeCyberModule(mod: CyberHubModule, language: LanguageCode)
   if (language === 'it') return mod;
   const map = MODULE_TRANSLATIONS_BY_LANG[language] ?? CYBER_HUB_MODULES_EN;
   const localized =
+    CYBER_HUB_MODULES_BCG[language]?.[mod.id] ??
+    CYBER_HUB_MODULES_BCG.en?.[mod.id] ??
     CYBER_HUB_MODULES_DEC2026B[language]?.[mod.id] ??
     CYBER_HUB_MODULES_DEC2026B.en?.[mod.id] ??
     map[mod.id] ??

@@ -73,6 +73,7 @@ import {
   CyberSolidarityActSubPage,
   DompePharmaCaseStudySubPage,
 } from './cyberHub/Dec2026HubSubPages';
+import { BcgPqcCostSubPage } from './cyberHub/BcgPqcCostSubPage';
 import { D26B } from './cyberHub/subpageStringsDec2026b';
 import { EXPECTED_DATE_I18N } from './cyberHub/subpageStringsMeta';
 import { pick10 } from '../lib/cyberHubSubpageI18n';
@@ -374,6 +375,16 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
       case 48:
         return (
           <CyberSolidarityActSubPage
+            onOpenModuleById={(id) => {
+              setActiveSubPageId(id);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        );
+      case 49:
+        return (
+          <BcgPqcCostSubPage
+            onNavigateToTool={onNavigateToTool}
             onOpenModuleById={(id) => {
               setActiveSubPageId(id);
               window.scrollTo({ top: 0, behavior: 'smooth' });

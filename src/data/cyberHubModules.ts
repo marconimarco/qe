@@ -56,7 +56,7 @@ export interface CyberHubModule {
 
 export const CYBER_HUB_TABS: Array<{ id: CyberTabId; label: string; count?: number }> = [
   { id: 'panoramica', label: 'Panoramica' },
-  { id: 'quantum_crypto', label: 'Quantum & Crypto', count: 19 },
+  { id: 'quantum_crypto', label: 'Quantum & Crypto', count: 20 },
   { id: 'grc_legal', label: 'GRC & Legal', count: 11 },
   { id: 'soc_antifrode', label: 'SOC & Antifrode', count: 9 },
   { id: 'identity_pay', label: 'Identity & Pay', count: 4 },
@@ -576,6 +576,38 @@ export const CYBER_HUB_MODULES: CyberHubModule[] = [
         'Documento di benchmark comparativo quantum vs classico con metriche omogenee, stima costi end-to-end e distinzione tra risultati di ricerca e uso in produzione.',
       riskIfSkipped:
         'Investimenti sovradimensionati basati su aspettative non dimostrate, confusione tra emulazione e vantaggio reale su hardware e mancato confronto con alternative classiche già mature.',
+    },
+  },
+  {
+    id: 49,
+    code: 'QC-20',
+    title: 'QUANTO COSTA MIGRARE ALLA CRITTOGRAFIA POST-QUANTISTICA (STIME BCG)',
+    tab: 'quantum_crypto',
+    urgency: 'Urgente Adesso',
+    status: 'ATTIVO',
+    regulations: ['DORA & TIBER', 'NIS2 / ISO 27001'],
+    node: 'Crittografia PQC → Scanner CBOM / Crypto-Agility (QC-06)',
+    description:
+      'Stime di consulenza Boston Consulting Group (su oltre 200 grandi aziende, non obblighi di legge) sul mercato quantistico e sul costo della transizione PQC: 2,5%–5% della spesa IT annuale (1,1–2,2 mld € in Italia in 5–7 anni). Include mini-calcolatore di budget solo nel browser.',
+    acronyms: ['BCG', 'Budget PQC', '2,5%–5% IT', '2030/2035', 'Italia'],
+    routeKind: 'subpage',
+    technicalScope:
+      'Sintesi informativa dello studio Boston Consulting Group (stima di consulenza, non obbligo normativo) su oltre 200 grandi aziende: mercato computer quantistici (550 mln $ nel 2025, possibile 2,5 mld $ nel 2030 e fino a 5 mld $ con accelerazione), spesa imprese superiore a università e governi, adozione per settore (92% finanza/assicurazioni, 56% sanità/biofarmaceutica, 52% industria), quota algoritmi/software dal 21% al 40% (2022–2024), valore economico stimato di lungo periodo 450–850 mld $ entro il 2040. Costi di migrazione PQC stimati al 2,5%–5% della spesa IT annuale e 1,1–2,2 mld € in Italia in 5–7 anni. Collegamenti incrociati a Scanner CBOM e QC-06 (Crypto-Agility) senza duplicarne i contenuti.',
+    deliverables: [
+      'Sintesi indicatori e adozione settoriale (fonte: stima BCG)',
+      'Intervalli indicativi di costo PQC e stima Italia (5–7 anni)',
+      'Mini-calcolatore di budget locale nel browser (nessun dato inviato)',
+    ],
+    actionPlan: {
+      whatToDo:
+        'Usa la stima BCG (2,5%–5% del budget IT annuo) come punto di partenza per una prima riserva di budget pluriennale, abbinala all’inventario reale con Scanner CBOM e ai requisiti di Crypto-Agility (QC-06) e verifica ogni voce con fornitori e team tecnici interni.',
+      deadline:
+        'Raccomandazione BCG (non obbligo di legge): sistemi con dati critici adeguati entro il 2030, migrazione degli altri completata entro il 2035. Scadenze normative effettive da verificare con consulente/audit',
+      owner: 'CFO / CIO / CISO / Responsabile Budget IT',
+      evidence:
+        'Nota budget pluriennale approvata con ipotesi esplicitate (fonte stima BCG), export inventario CBOM datato e piano di priorità basato sui sistemi effettivi.',
+      riskIfSkipped:
+        'Sottostima dei costi pluriennali di migrazione, ritardi nell’avvio dei progetti su dati critici e interventi d’emergenza più costosi rispetto a una transizione pianificata.',
     },
   },
 
