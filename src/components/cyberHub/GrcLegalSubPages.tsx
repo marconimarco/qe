@@ -8,6 +8,8 @@ import {
   Scale,
   ShieldCheck,
 } from 'lucide-react';
+import { useSubpageLang } from '../../lib/cyberHubSubpageI18n';
+import { GRC } from './subpageStringsGrc';
 
 async function copyTextSafely(text: string): Promise<boolean> {
   try {
@@ -37,6 +39,7 @@ async function copyTextSafely(text: string): Promise<boolean> {
  * 12. CONFORMITÀ DORA, NIS2 & TLPT
  * ========================================================================== */
 export function DoraNis2TlptSubPage() {
+  const { t10 } = useSubpageLang();
   const [checks, setChecks] = useState<Record<string, boolean>>({
     ict_rmf: true,
     cbom_map: true,
@@ -48,24 +51,24 @@ export function DoraNis2TlptSubPage() {
   const [exportedMsg, setExportedMsg] = useState<string | null>(null);
 
   const items = [
-    { id: 'ict_rmf', label: 'Quadro gestione rischi ICT (DORA Art. 6) con classificazione asset' },
-    { id: 'cbom_map', label: 'Inventario crittografico CBOM & mappatura dipendenze RSA/ECC' },
-    { id: 'hybrid_tls', label: 'Cifratura ibrida ML-KEM-768 + AES-256-GCM conforme NIS2 Art. 21' },
-    { id: 'incident_24h', label: 'Playbook notifica incidenti gravi entro 24h (NIS2 / DORA)' },
-    { id: 'tlpt_scope', label: 'Definizione perimetro TLPT / TIBER-EU e threat intelligence' },
-    { id: 'vendor_exit', label: 'Piani di uscita e continuità su fornitori terze parti critici' },
+    { id: 'ict_rmf', label: t10(GRC.d_c1) },
+    { id: 'cbom_map', label: t10(GRC.d_c2) },
+    { id: 'hybrid_tls', label: t10(GRC.d_c3) },
+    { id: 'incident_24h', label: t10(GRC.d_c4) },
+    { id: 'tlpt_scope', label: t10(GRC.d_c5) },
+    { id: 'vendor_exit', label: t10(GRC.d_c6) },
   ];
 
   const vendors = [
-    { name: 'Core Banking Cloud Italia', service: 'Core Ledger & Pagamenti', criticality: 'Critico ICT', pqcStatus: 'Ibrido Pianificato' },
-    { name: 'CINECA DAMA / HPC Node', service: 'Calcolo & Analisi AI / QPU', criticality: 'Strategico', pqcStatus: 'Conforme' },
-    { name: 'Gateway Interbancario SEPA', service: 'Clearing & VoP', criticality: 'Critico ICT', pqcStatus: 'Audit CBOM Attivo' },
+    { name: 'Core Banking Cloud Italia', service: 'Core Ledger & Payments', criticality: 'ICT Critical', pqcStatus: t10(GRC.d_st_plan) },
+    { name: 'CINECA DAMA / HPC Node', service: 'HPC / AI / QPU', criticality: 'Strategic', pqcStatus: t10(GRC.d_st_comp) },
+    { name: 'SEPA Interbank Gateway', service: 'Clearing & VoP', criticality: 'ICT Critical', pqcStatus: t10(GRC.d_st_cbom) },
   ];
 
   const tlptTests = [
-    { phase: 'Ricognizione & Threat Intel', target: 'API Open Banking PSD3', status: 'Completata' },
-    { phase: 'Red Team Adversary Emulation', target: 'Canali VPN & KMS Core', status: 'In Preparazione' },
-    { phase: 'Purple Team & Remediation', target: 'SOC & Risposta Incidenti', status: 'Pianificata Q3' },
+    { phase: t10(GRC.d_t1), target: 'API Open Banking PSD3', status: t10(GRC.d_ts1) },
+    { phase: t10(GRC.d_t2), target: 'VPN & KMS Core', status: t10(GRC.d_ts2) },
+    { phase: t10(GRC.d_t3), target: 'SOC & Incident Response', status: t10(GRC.d_ts3) },
   ];
 
   const progress = Math.round(
@@ -89,10 +92,10 @@ export function DoraNis2TlptSubPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `DORA_NIS2_TLPT_Evidenze_${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `DORA_NIS2_TLPT_Evidence_${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    setExportedMsg('Pacchetto evidenze audit DORA/NIS2/TLPT esportato in JSON.');
+    setExportedMsg(t10(GRC.d_exported));
   };
 
   return (
@@ -102,10 +105,10 @@ export function DoraNis2TlptSubPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-mono font-bold uppercase text-white">
-              1. Checklist Requisiti Tecnici DORA &amp; NIS2
+              {t10(GRC.d_title)}
             </h2>
             <p className="text-xs text-slate-400">
-              Avanzamento conformità: <strong className="text-[#00E676] tabular-nums">{progress}%</strong>
+              {t10(GRC.d_prog)} <strong className="text-[#00E676] tabular-nums">{progress}%</strong>
             </p>
           </div>
           <button
@@ -115,7 +118,7 @@ export function DoraNis2TlptSubPage() {
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#06B6D4] hover:bg-cyan-400 text-[#06090E] text-xs font-mono font-bold cursor-pointer"
           >
             <Download className="w-4 h-4" />
-            <span>Esporta Evidenze Audit</span>
+            <span>{t10(GRC.d_export)}</span>
           </button>
         </div>
 
@@ -153,7 +156,7 @@ export function DoraNis2TlptSubPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div className="bg-[#0E1621] border border-slate-800 rounded-xl p-5 space-y-3">
           <h3 className="text-xs font-mono font-bold uppercase text-[#06B6D4]">
-            2. Registro Fornitori ICT Critici (RoI DORA)
+            {t10(GRC.d_vendorsT)}
           </h3>
           <div className="divide-y divide-slate-800 text-xs">
             {vendors.map((v) => (
@@ -170,7 +173,7 @@ export function DoraNis2TlptSubPage() {
 
         <div className="bg-[#0E1621] border border-slate-800 rounded-xl p-5 space-y-3">
           <h3 className="text-xs font-mono font-bold uppercase text-[#F59E0B]">
-            3. Preparazione Test TLPT / TIBER-EU
+            {t10(GRC.d_tlptT)}
           </h3>
           <div className="divide-y divide-slate-800 text-xs">
             {tlptTests.map((t) => (
@@ -193,10 +196,11 @@ export function DoraNis2TlptSubPage() {
  * 14. GOVERNANCE AI (AI ACT)
  * ========================================================================== */
 export function AiActGovernanceSubPage() {
+  const { t10 } = useSubpageLang();
   const [models, setModels] = useState([
-    { name: 'CreditRisk Scorer v3', role: 'Valutazione merito creditizio retail', tier: 'Alto Rischio' },
-    { name: 'AML Graph Detector', role: 'Segnalazione operazioni sospette', tier: 'Alto Rischio' },
-    { name: 'Assistente Documentale Interno', role: 'Ricerca policy interne', tier: 'Rischio Limitato' },
+    { name: 'CreditRisk Scorer v3', role: 'Credit scoring retail', tier: 'Alto Rischio' as const },
+    { name: 'AML Graph Detector', role: 'Suspicious transaction alerts', tier: 'Alto Rischio' as const },
+    { name: 'Internal Policy Assistant', role: 'Internal policy search', tier: 'Rischio Limitato' as const },
   ]);
   const [newName, setNewName] = useState('');
   const [newRole, setNewRole] = useState('');
@@ -225,36 +229,36 @@ export function AiActGovernanceSubPage() {
         className="bg-[#0E1621] border border-slate-800 rounded-xl p-5 grid grid-cols-1 md:grid-cols-12 gap-3 items-end"
       >
         <div className="md:col-span-4 space-y-1">
-          <label className="text-[11px] font-mono text-slate-400 block">Nome Modello AI</label>
+          <label className="text-[11px] font-mono text-slate-400 block">{t10(GRC.ai_name)}</label>
           <input
             type="text"
             required
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
-            placeholder="es. FraudVoice Guard"
+            placeholder={t10(GRC.ai_namePh)}
             className="w-full bg-[#06090E] border border-slate-700 rounded-lg px-3 py-2 text-xs text-white outline-none focus:border-[#06B6D4]"
           />
         </div>
         <div className="md:col-span-4 space-y-1">
-          <label className="text-[11px] font-mono text-slate-400 block">Funzione in Banca</label>
+          <label className="text-[11px] font-mono text-slate-400 block">{t10(GRC.ai_role)}</label>
           <input
             type="text"
             required
             value={newRole}
             onChange={(e) => setNewRole(e.target.value)}
-            placeholder="es. Antifrode onboarding video"
+            placeholder={t10(GRC.ai_rolePh)}
             className="w-full bg-[#06090E] border border-slate-700 rounded-lg px-3 py-2 text-xs text-white outline-none focus:border-[#06B6D4]"
           />
         </div>
         <div className="md:col-span-2 space-y-1">
-          <label className="text-[11px] font-mono text-slate-400 block">Classe AI Act</label>
+          <label className="text-[11px] font-mono text-slate-400 block">{t10(GRC.ai_tier)}</label>
           <select
             value={newTier}
             onChange={(e) => setNewTier(e.target.value as 'Alto Rischio' | 'Rischio Limitato')}
             className="w-full bg-[#06090E] border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono text-white outline-none"
           >
-            <option value="Alto Rischio">Alto Rischio</option>
-            <option value="Rischio Limitato">Rischio Limitato</option>
+            <option value="Alto Rischio">{t10(GRC.ai_high)}</option>
+            <option value="Rischio Limitato">{t10(GRC.ai_lim)}</option>
           </select>
         </div>
         <div className="md:col-span-2">
@@ -263,7 +267,7 @@ export function AiActGovernanceSubPage() {
             className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#06B6D4] text-[#06090E] text-xs font-mono font-bold cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Aggiungi</span>
+            <span>{t10(GRC.ai_add)}</span>
           </button>
         </div>
       </form>
@@ -273,9 +277,9 @@ export function AiActGovernanceSubPage() {
           <table className="w-full text-left text-xs">
             <thead className="bg-[#0B111A] text-slate-400 font-mono uppercase text-[10px]">
               <tr>
-                <th className="py-3 px-4">Modello</th>
-                <th className="py-3 px-4">Funzione Bancaria</th>
-                <th className="py-3 px-4">Classe AI Act</th>
+                <th className="py-3 px-4">{t10(GRC.ai_thM)}</th>
+                <th className="py-3 px-4">{t10(GRC.ai_thF)}</th>
+                <th className="py-3 px-4">{t10(GRC.ai_tier)}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800">
@@ -288,7 +292,7 @@ export function AiActGovernanceSubPage() {
                       m.tier === 'Alto Rischio' ? 'text-[#F59E0B]' : 'text-[#06B6D4]'
                     }`}
                   >
-                    {m.tier}
+                    {m.tier === 'Alto Rischio' ? t10(GRC.ai_high) : t10(GRC.ai_lim)}
                   </td>
                 </tr>
               ))}
@@ -298,12 +302,12 @@ export function AiActGovernanceSubPage() {
 
         <div className="lg:col-span-4 bg-[#0E1621] border border-slate-800 rounded-xl p-4 space-y-2.5">
           <h3 className="text-xs font-mono font-bold uppercase text-[#06B6D4]">
-            Checklist Spiegabilità (Art. 13-14)
+            {t10(GRC.ai_expT)}
           </h3>
           {[
-            { id: 'shap', label: 'Tracciabilità feature importance / motivazione esito' },
-            { id: 'human', label: 'Supervisione umana (Human-in-the-loop) su decisioni credito' },
-            { id: 'bias', label: 'Audit periodico fairness e deriva dei dataset' },
+            { id: 'shap', label: t10(GRC.ai_e1) },
+            { id: 'human', label: t10(GRC.ai_e2) },
+            { id: 'bias', label: t10(GRC.ai_e3) },
           ].map((c) => (
             <label key={c.id} className="flex items-start gap-2 text-xs text-slate-300 cursor-pointer">
               <input
@@ -327,6 +331,7 @@ export function AiActGovernanceSubPage() {
  * 15. REPORTING REGOLAMENTARE
  * ========================================================================== */
 export function RegulatoryReportingSubPage() {
+  const { t10 } = useSubpageLang();
   const [audience, setAudience] = useState<'Banca d’Italia' | 'BCE (SSM)' | 'CDA / Comitato Rischi'>(
     'Banca d’Italia'
   );
@@ -403,7 +408,7 @@ export function RegulatoryReportingSubPage() {
                   : 'bg-[#06090E] border-slate-700 text-slate-300'
               }`}
             >
-              {target}
+              {target === 'Banca d’Italia' ? t10(GRC.rr_bdi) : target === 'BCE (SSM)' ? t10(GRC.rr_bce) : t10(GRC.rr_cda)}
             </button>
           ))}
         </div>
@@ -414,7 +419,7 @@ export function RegulatoryReportingSubPage() {
           className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#06B6D4] text-[#06090E] text-xs font-mono font-bold cursor-pointer"
         >
           <Download className="w-4 h-4" />
-          <span>Scarica Anteprima Report</span>
+          <span>{t10(GRC.rr_dl)}</span>
         </button>
       </div>
 
@@ -429,6 +434,7 @@ export function RegulatoryReportingSubPage() {
  * 16. CYBER INSURANCE SPECIALIZZATA
  * ========================================================================== */
 export function CyberInsuranceSubPage() {
+  const { t10 } = useSubpageLang();
   const [measures, setMeasures] = useState<Record<string, boolean>>({
     cbom: true,
     hybridPqc: false,
@@ -437,10 +443,10 @@ export function CyberInsuranceSubPage() {
   });
 
   const controls = [
-    { id: 'cbom', label: 'Inventario CBOM continuo & monitoraggio HNDL', pts: 20, disc: 6 },
-    { id: 'hybridPqc', label: 'Crittografia ibrida PQC (ML-KEM-768) su backup e canali', pts: 30, disc: 12 },
-    { id: 'mfaPhishing', label: 'MFA FIDO2 / Passkey anti-phishing per utenti & admin', pts: 25, disc: 9 },
-    { id: 'doraComp', label: 'Conformità DORA / NIS2 & playbook risposta 24h', pts: 25, disc: 8 },
+    { id: 'cbom', label: t10(GRC.ci_c1), pts: 20, disc: 6 },
+    { id: 'hybridPqc', label: t10(GRC.ci_c2), pts: 30, disc: 12 },
+    { id: 'mfaPhishing', label: t10(GRC.ci_c3), pts: 25, disc: 9 },
+    { id: 'doraComp', label: t10(GRC.ci_c4), pts: 25, disc: 8 },
   ];
 
   const { score, discount } = useMemo(() => {
@@ -459,7 +465,7 @@ export function CyberInsuranceSubPage() {
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
       <div className="lg:col-span-7 bg-[#0E1621] border border-slate-800 rounded-xl p-5 space-y-3">
         <h2 className="text-sm font-mono font-bold uppercase text-[#06B6D4]">
-          Misure di Sicurezza Attive (Underwriting Cyber)
+          {t10(GRC.ci_title)}
         </h2>
         {controls.map((c) => (
           <label
@@ -477,27 +483,27 @@ export function CyberInsuranceSubPage() {
               />
               <span>{c.label}</span>
             </span>
-            <span className="font-mono text-[#00E676] shrink-0 tabular-nums">-{c.disc}% premio</span>
+            <span className="font-mono text-[#00E676] shrink-0 tabular-nums">-{c.disc}% {t10(GRC.ci_prem)}</span>
           </label>
         ))}
       </div>
 
       <div className="lg:col-span-5 bg-[#0E1621] border border-[#10B981]/40 rounded-xl p-5 flex flex-col justify-center gap-4">
         <div>
-          <span className="text-xs font-mono uppercase text-slate-400">Score di Assicurabilità</span>
+          <span className="text-xs font-mono uppercase text-slate-400">{t10(GRC.ci_score)}</span>
           <p className="text-3xl font-mono font-bold text-[#00E676] tabular-nums mt-1">{score} / 100</p>
         </div>
         <div>
           <span className="text-xs font-mono uppercase text-slate-400">
-            Scontistica Stimata Premio Cyber
+            {t10(GRC.ci_disc)}
           </span>
           <p className="text-2xl font-mono font-bold text-[#06B6D4] tabular-nums mt-1">
-            -{discount}% annuo
+            -{discount}% {t10(GRC.ci_yr)}
           </p>
         </div>
         <p className="text-xs text-slate-400 leading-relaxed">
           <ShieldCheck className="w-4 h-4 text-[#10B981] inline mr-1" />
-          Copertura estesa ai sinistri derivanti da esfiltrazione HNDL e frodi AI generative.
+          {t10(GRC.ci_note)}
         </p>
       </div>
     </div>
@@ -508,6 +514,7 @@ export function CyberInsuranceSubPage() {
  * 17. RESPONSABILITÀ LEGALE & DATI
  * ========================================================================== */
 export function LegalDataLiabilitySubPage() {
+  const { t10 } = useSubpageLang();
   const [contractType, setContractType] = useState<'software' | 'cloud' | 'outsourcing'>(
     'software'
   );
@@ -543,9 +550,9 @@ export function LegalDataLiabilitySubPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
           {[
-            { id: 'software', label: 'Fornitore Software' },
-            { id: 'cloud', label: 'Cloud Provider' },
-            { id: 'outsourcing', label: 'Outsourcing Bancario' },
+            { id: 'software', label: t10(GRC.ll_sw) },
+            { id: 'cloud', label: t10(GRC.ll_cl) },
+            { id: 'outsourcing', label: t10(GRC.ll_out) },
           ].map((c) => (
             <button
               key={c.id}
@@ -573,7 +580,7 @@ export function LegalDataLiabilitySubPage() {
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#10B981]/20 border border-[#10B981]/50 text-[#00E676] text-xs font-mono font-bold cursor-pointer"
         >
           {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-          <span>{copied ? 'Clausola Copiata' : 'Copia Clausola'}</span>
+          <span>{copied ? t10(GRC.ll_copied) : t10(GRC.ll_copy)}</span>
         </button>
       </div>
 
@@ -589,32 +596,30 @@ export function LegalDataLiabilitySubPage() {
  * 35. QUANTUM ACT EUROPEO (PROPOSTA, NOVEMBRE 2026)
  * ========================================================================== */
 export function EuQuantumActProposalSubPage() {
+  const { t10 } = useSubpageLang();
   return (
     <div className="space-y-5">
       <div className="bg-[#0E1621] border border-[#06B6D4]/40 rounded-xl p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-[#06B6D4]">
-            Quantum Act Europeo · Proposta Normativa (Novembre 2026)
+            {t10(GRC.qa_title)}
           </h2>
           <span className="text-[11px] font-mono text-amber-300">
-            Proposta — NON legge in vigore
+            {t10(GRC.qa_badge)}
           </span>
         </div>
         <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-          La proposta europea pubblicata nel <strong>novembre 2026</strong> introduce orientamenti sugli{' '}
-          <strong>appalti pubblici</strong> relativi a tecnologie e infrastrutture quantistiche. Trattandosi di una{' '}
-          <strong>proposta legislativa</strong> (e non di una legge già in vigore), <strong>non modifica</strong> il
-          funzionamento operativo di Quantum Engine né impone oggi obblighi immediati ai clienti privati.
+          {t10(GRC.qa_body)}
         </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
           <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
-            <span className="font-mono font-bold text-[#06B6D4] block">Interoperabilità &amp; Ciclo di Vita</span>
-            <span className="text-slate-300">Requisiti proposti per garantire standard aperti, portabilità e supporto tecnico lungo tutto il ciclo di vita degli appalti.</span>
+            <span className="font-mono font-bold text-[#06B6D4] block">{t10(GRC.qa_c1t)}</span>
+            <span className="text-slate-300">{t10(GRC.qa_c1d)}</span>
           </div>
           <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
-            <span className="font-mono font-bold text-[#06B6D4] block">Sicurezza Supply Chain &amp; Accesso</span>
-            <span className="text-slate-300">Criteri di sicurezza della catena di fornitura con accesso ristretto a entità controllate UE o ammesse da trattati pertinenti.</span>
+            <span className="font-mono font-bold text-[#06B6D4] block">{t10(GRC.qa_c2t)}</span>
+            <span className="text-slate-300">{t10(GRC.qa_c2d)}</span>
           </div>
         </div>
       </div>
@@ -626,55 +631,52 @@ export function EuQuantumActProposalSubPage() {
  * 36. SERVIZI FIDUCIARI ITALIANI, EIDAS & EUCC VERSO PQC
  * ========================================================================== */
 export function ItalianTrustServicesEidasSubPage() {
+  const { t10 } = useSubpageLang();
   return (
     <div className="space-y-5">
       <div className="bg-[#0E1621] border border-[#06B6D4]/40 rounded-xl p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-[#06B6D4]">
-            Servizi Fiduciari Italiani, eIDAS &amp; EUCC verso PQC
+            {t10(GRC.ts_title)}
           </h2>
           <span className="text-[11px] font-mono text-slate-400">
-            CERT-AgID &amp; ENISA/ECCG · dic 2026
+            CERT-AgID &amp; ENISA/ECCG · 12/2026
           </span>
         </div>
         <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-          Nel <strong>dicembre 2026</strong> il rapporto <strong>CERT-AgID</strong> evidenzia la scala della
-          transizione italiana verso la crittografia post-quantistica nei servizi fiduciari qualificati sotto{' '}
-          <strong>eIDAS</strong>. Nello stesso mese, il <strong>3 dicembre 2026</strong>, <strong>ENISA/ECCG</strong>{' '}
-          ha pubblicato l’aggiornamento dell’elenco dei meccanismi crittografici <strong>EUCC</strong> introducendo
-          meccanismi PQC.
+          {t10(GRC.ts_body)}
         </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono text-xs tabular-nums">
           <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
-            <span className="text-[10px] uppercase text-slate-500 block">Certificati qualificati attivi (IT)</span>
+            <span className="text-[10px] uppercase text-slate-500 block">{t10(GRC.ts_k1t)}</span>
             <span className="text-xl font-bold text-[#00E676]">&gt; 33 M</span>
-            <span className="text-[11px] text-slate-400 block">Al 30 giugno 2026 · 80,65% firma remota</span>
+            <span className="text-[11px] text-slate-400 block">{t10(GRC.ts_k1s)}</span>
           </div>
           <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
-            <span className="text-[10px] uppercase text-slate-500 block">Firme remote (S2 2025)</span>
-            <span className="text-xl font-bold text-[#06B6D4]">&gt; 3,8 mld</span>
-            <span className="text-[11px] text-slate-400 block">Fonte: CERT-AgID (dicembre 2026)</span>
+            <span className="text-[10px] uppercase text-slate-500 block">{t10(GRC.ts_k2t)}</span>
+            <span className="text-xl font-bold text-[#06B6D4]">&gt; 3,8 B</span>
+            <span className="text-[11px] text-slate-400 block">{t10(GRC.ts_k2s)}</span>
           </div>
           <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
-            <span className="text-[10px] uppercase text-slate-500 block">Elenco EUCC (ENISA/ECCG)</span>
-            <span className="text-xl font-bold text-white">3 dic 2026</span>
-            <span className="text-[11px] text-slate-400 block">Nuovi meccanismi PQC introdotti</span>
+            <span className="text-[10px] uppercase text-slate-500 block">{t10(GRC.ts_k3t)}</span>
+            <span className="text-xl font-bold text-white">2026-12-03</span>
+            <span className="text-[11px] text-slate-400 block">{t10(GRC.ts_k3s)}</span>
           </div>
         </div>
       </div>
 
       <div className="bg-[#0E1621] border border-slate-800 rounded-xl p-5 space-y-2.5">
         <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-white">
-          Ambiti di transizione RSA/ECDSA → ML-DSA / SLH-DSA
+          {t10(GRC.ts_listT)}
         </h3>
         <ul className="space-y-1.5 text-xs text-slate-300 leading-relaxed list-disc pl-4">
-          <li><strong>Certificazione qualificata:</strong> profili X.509, CA emittenti e validità cross-border eIDAS.</li>
-          <li><strong>Dispositivi di firma:</strong> HSM e smart card con supporto hardware FIPS 204/205.</li>
-          <li><strong>Verifica &amp; conservazione a norma:</strong> validazione nel tempo e marcatura temporale su archivi a lunga durata.</li>
+          <li>{t10(GRC.ts_l1)}</li>
+          <li>{t10(GRC.ts_l2)}</li>
+          <li>{t10(GRC.ts_l3)}</li>
         </ul>
         <p className="text-[11px] font-mono text-amber-200 pt-1">
-          Chiarimento normativo: l’aggiornamento EUCC e i report CERT-AgID <strong>non</strong> rappresentano un obbligo di sostituzione immediata per i clienti.
+          {t10(GRC.ts_note)}
         </p>
       </div>
     </div>

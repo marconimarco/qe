@@ -571,13 +571,13 @@ function AppContent({
             </span>
           </div>
 
-          {/* Compact PWA Install Button in Header (auto-hidden when standalone/installed or disabled by admin) */}
-          {isHomePage && (
+          {/* Header PWA Install Button intentionally hidden per user request */}
+          {/* {isHomePage && (
             <PWAInstallButton
               variant="header"
               canInstall={isLocalAppAllowedForUser(currentUser)}
             />
-          )}
+          )} */}
 
           {/* Language Selector (Always visible and synced across all pages) */}
           <LanguageSelector 

@@ -10,7 +10,6 @@ import {
   Fingerprint,
   Layers,
   Database,
-  Activity,
   ShieldCheck,
   Zap,
   Download,
@@ -20,8 +19,6 @@ import {
   EyeOff,
   Upload,
   Unlock,
-  ChevronDown,
-  SlidersHorizontal,
   Atom,
   FileBadge,
 } from 'lucide-react';
@@ -67,14 +64,15 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
   // Module chooser & dedicated per-module guided wizard state
   const [activeModule, setActiveModule] = useState<KeygenModuleChoice>(null);
   const [wizKemAction, setWizKemAction] = useState<KeygenKemAction>('kem');
-  const [wizScheme, setWizScheme] = useState<PqcCryptoMode>('hybrid_x25519_mlkem768');
   const [wizEntropy, setWizEntropy] = useState<KeygenWizardEntropy>('hybrid_nist');
   const [wizBackup, setWizBackup] = useState<KeygenWizardBackup>('protected');
   const [wizSigAlgo, setWizSigAlgo] = useState<PqcSignatureAlgorithmId>('ml_dsa_65');
   const [kemWizAppliedMsg, setKemWizAppliedMsg] = useState<string | null>(null);
   const [signWizAppliedMsg, setSignWizAppliedMsg] = useState<string | null>(null);
-  const [sigExternalAlgo, setSigExternalAlgo] = useState<PqcSignatureAlgorithmId | undefined>(undefined);
+  const [sigExternalAlgo, setSigExternalAlgo] = useState<PqcSignatureAlgorithmId | undefined>('ml_dsa_65');
   const [sigExternalNonce, setSigExternalNonce] = useState(0);
+  const [kemStepIndex, setKemStepIndex] = useState(0);
+  const [signStepIndex, setSignStepIndex] = useState(0);
   const keyPasswordInputRef = useRef<HTMLInputElement>(null);
 
   const [isGenerating, setIsGenerating] = useState(false);
@@ -83,9 +81,6 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
   const [keyPassword, setKeyPassword] = useState('');
   const [showKeyPassword, setShowKeyPassword] = useState(false);
   const [protectBackupJson, setProtectBackupJson] = useState(true);
-  const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
-  const [isUnlockBackupOpen, setIsUnlockBackupOpen] = useState(false);
-  const [isQpuSeedOpen, setIsQpuSeedOpen] = useState(false);
   const [qpuSeed, setQpuSeed] = useState<QpuSeedExtractionResult | null>(null);
   const [qpuCountsJson, setQpuCountsJson] = useState('');
   const [isExtractingQpuSeed, setIsExtractingQpuSeed] = useState(false);
@@ -418,11 +413,457 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
       });
       setUnlockedPrivateKey(decryptedHex);
     } catch (err: any) {
-      setUnlockError(err?.message || 'Password errata.');
+      setUnlockError(err?.message || wizardUi.keygenWrongPassword);
     } finally {
       setIsUnlockingJson(false);
     }
   };
+
+  const qpuSeedPanelNode = (
+    <div
+      id="keygen-qpu-seed-panel"
+      className="p-4 sm:p-5 rounded-xl bg-black/55 border border-cyan-500/30 space-y-3.5"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/10">
+        <div className="flex items-center gap-2">
+          <Atom className="w-4 h-4 text-cyan-300" />
+          <span className="text-xs font-mono font-bold uppercase tracking-wider text-white">
+            Estrazione Seed da QPU Reale (IBM / CINECA / ANU QRNG)
+          </span>
+        </div>
+        {qpuSeed && (
+          <button
+            type="button"
+            onClick={() => setQpuSeed(null)}
+            className="text-[10px] font-mono text-red-300 hover:underline cursor-pointer"
+          >
+            Rimuovi Seed QPU
+          </button>
+        )}
+      </div>
+
+      {qpuSeed && (
+        <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-400/35 text-[11px] font-mono text-emerald-200">
+          Seed QPU attivo: <strong>{qpuSeed.providerLabel}</strong> · {qpuSeed.totalShots} shots ·{' '}
+          {qpuSeed.vonNeumannBits} bit Von Neumann
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          disabled={isLoadingIbmJobs}
+          onClick={handleLoadIbmJobsForSeed}
+          className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-quantum-primary/15 border border-white/15 text-[10px] font-mono font-bold text-cyan-300 cursor-pointer"
+        >
+          {isLoadingIbmJobs ? 'Caricamento job IBM...' : 'Leggi Job IBM Completati'}
+        </button>
+        <button
+          type="button"
+          onClick={() => qpuFileInputRef.current?.click()}
+          className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/15 text-[10px] font-mono font-bold text-gray-200 cursor-pointer"
+        >
+          Importa JSON Conteggi (qrmi_results.json)
+        </button>
+        <input
+          ref={qpuFileInputRef}
+          type="file"
+          accept=".json,.txt"
+          onChange={handleUploadQpuCountsFile}
+          className="hidden"
+        />
+        <button
+          type="button"
+          disabled={isExtractingQpuSeed}
+          onClick={handleCaptureAnuQrngSeed}
+          className="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-[10px] font-mono font-bold text-emerald-300 cursor-pointer"
+        >
+          Cattura ANU Quantum Vacuum QRNG
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            navigator.clipboard.writeText(buildHadamardQrngOpenQasm(8));
+            setCopiedQrngCircuit('qasm');
+            setTimeout(() => setCopiedQrngCircuit(null), 2000);
+          }}
+          className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[10px] font-mono text-gray-300 cursor-pointer"
+        >
+          {copiedQrngCircuit === 'qasm' ? 'Copiato OpenQASM IBM!' : 'Copia Circuito IBM (OpenQASM)'}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            navigator.clipboard.writeText(buildHadamardQrngCinecaSnippet(8));
+            setCopiedQrngCircuit('cineca');
+            setTimeout(() => setCopiedQrngCircuit(null), 2000);
+          }}
+          className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[10px] font-mono text-gray-300 cursor-pointer"
+        >
+          {copiedQrngCircuit === 'cineca' ? 'Copiato Snippet CINECA!' : 'Copia Circuito CINECA (Qiskit)'}
+        </button>
+      </div>
+
+      {ibmSavedJobs.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {ibmSavedJobs.map((job) => (
+            <button
+              key={job.jobId}
+              type="button"
+              onClick={() =>
+                job.counts &&
+                void handleExtractSeedFromCounts(job.counts, `IBM QPU (${job.backend})`)
+              }
+              className="px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-400/35 text-[10px] font-mono text-cyan-200 hover:bg-cyan-500/25 cursor-pointer"
+            >
+              Usa {job.backend} · {job.jobId.slice(0, 8)}...
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+        <div className="sm:col-span-9">
+          <input
+            type="text"
+            value={qpuCountsJson}
+            onChange={(e) => setQpuCountsJson(e.target.value)}
+            placeholder='Incolla conteggi reali IBM / CINECA es. {"01011010": 512, "10100101": 512}'
+            className="w-full bg-black/70 border border-white/15 rounded-xl px-3 py-2 text-[11px] font-mono text-white placeholder:text-gray-600 outline-none focus:border-cyan-400"
+          />
+        </div>
+        <div className="sm:col-span-3">
+          <button
+            type="button"
+            disabled={!qpuCountsJson.trim() || isExtractingQpuSeed}
+            onClick={() => void handleExtractSeedFromCounts(qpuCountsJson, 'QPU Esterna (IBM/CINECA)')}
+            className="w-full py-2 px-3 rounded-xl bg-quantum-primary text-black text-[10px] font-black uppercase tracking-wider disabled:opacity-35 cursor-pointer"
+          >
+            Estrai Seed SHA-512
+          </button>
+        </div>
+      </div>
+
+      <p className="text-[10px] font-mono text-gray-400">
+        Debiasing Von Neumann + SHA-512 miscelato con WebCrypto CSPRNG via HKDF-SHA512.
+      </p>
+
+      {qpuError && (
+        <p className="text-[11px] font-mono text-amber-300 flex items-center gap-1.5">
+          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+          <span>{qpuError}</span>
+        </p>
+      )}
+    </div>
+  );
+
+  const backupPasswordPanelNode = (
+    <div className="bg-emerald-950/15 border border-emerald-500/25 p-4 sm:p-5 rounded-xl space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label className="text-xs font-mono font-bold text-emerald-300 uppercase tracking-wider flex items-center gap-2">
+          <KeyRound className="w-4 h-4" />
+          {kdfUi.keygenPasswordTitle}
+        </label>
+        <span className="text-[10px] font-mono text-emerald-300/90 bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 rounded">
+          {kdfUi.kdfBadge}
+        </span>
+      </div>
+
+      <div className="relative flex items-center">
+        <input
+          ref={keyPasswordInputRef}
+          type={showKeyPassword ? 'text' : 'password'}
+          value={keyPassword}
+          onChange={(e) => setKeyPassword(e.target.value)}
+          placeholder={kdfUi.keygenPasswordPlaceholder}
+          className="w-full bg-black/60 border border-white/15 rounded-xl pl-4 pr-24 py-3 text-xs text-white font-mono placeholder:text-gray-600 focus:ring-2 focus:ring-emerald-400/40 outline-none"
+        />
+        <button
+          type="button"
+          onClick={() => setShowKeyPassword((v) => !v)}
+          className="absolute right-3 text-[10px] font-mono text-gray-400 hover:text-white flex items-center gap-1 cursor-pointer"
+        >
+          {showKeyPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+          <span>{showKeyPassword ? kdfUi.hidePassword : kdfUi.showPassword}</span>
+        </button>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <label className="flex items-center gap-2 text-xs text-gray-200 font-sans cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={protectBackupJson}
+            onChange={(e) => setProtectBackupJson(e.target.checked)}
+            className="w-4 h-4 accent-emerald-400 rounded cursor-pointer"
+          />
+          <span>{kdfUi.keygenProtectBackupLabel}</span>
+        </label>
+        {keyPassword && (
+          <span className={`text-[11px] font-mono font-bold ${strengthColor}`}>
+            {kdfUi.strengthLabel}: {strengthLabelText}
+          </span>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10px] font-mono text-gray-400">
+        <span>{kdfUi.keygenPasswordDesc}</span>
+        <label className="flex items-center gap-1.5 shrink-0">
+          <span>PKI CN:</span>
+          <input
+            type="text"
+            value={certSubjectCn}
+            onChange={(e) => setCertSubjectCn(e.target.value)}
+            className="bg-black/60 border border-white/15 rounded px-2 py-0.5 text-[10px] text-white w-44 outline-none"
+          />
+        </label>
+      </div>
+    </div>
+  );
+
+  const unlockBackupPanelNode = (
+    <div id="keygen-unlock-backup-panel" className="p-4 sm:p-5 rounded-xl bg-black/50 border border-cyan-500/25 space-y-4">
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        <h4 className="text-[11px] font-mono font-bold text-gray-200 uppercase tracking-wider flex items-center gap-2">
+          <Unlock className="w-4 h-4 text-cyan-300" />
+          <span>{kdfUi.keygenUnlockTestTitle}</span>
+        </h4>
+        {loadedBackupName && (
+          <span className="text-[10px] font-mono text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded">
+            {loadedBackupName} {loadedBackup?.scheme ? `(${loadedBackup.scheme})` : ''}
+          </span>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+        <div className="sm:col-span-4">
+          <input
+            ref={jsonFileInputRef}
+            type="file"
+            accept=".json"
+            onChange={handleLoadBackupJson}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={() => jsonFileInputRef.current?.click()}
+            className="w-full py-2.5 px-3 bg-white/5 hover:bg-white/10 border border-white/15 rounded-xl text-xs font-mono text-gray-200 flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Upload className="w-3.5 h-3.5 text-quantum-primary" />
+            <span>{kdfUi.keygenUnlockUploadLabel}</span>
+          </button>
+        </div>
+
+        <div className="sm:col-span-5 relative flex items-center">
+          <input
+            type={showUnlockPassword ? 'text' : 'password'}
+            value={unlockPassword}
+            onChange={(e) => setUnlockPassword(e.target.value)}
+            placeholder={kdfUi.keygenUnlockPasswordPlaceholder}
+            className="w-full bg-black/60 border border-white/15 rounded-xl pl-3.5 pr-12 py-2.5 text-xs text-white font-mono placeholder:text-gray-600 outline-none"
+          />
+          <button
+            type="button"
+            onClick={() => setShowUnlockPassword((v) => !v)}
+            className="absolute right-2.5 text-[10px] font-mono text-gray-400 hover:text-white cursor-pointer"
+          >
+            {showUnlockPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+          </button>
+        </div>
+
+        <div className="sm:col-span-3">
+          <button
+            type="button"
+            disabled={!loadedBackup || !unlockPassword || isUnlockingJson}
+            onClick={handleUnlockBackup}
+            className="w-full py-2.5 px-4 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-black font-black uppercase text-[11px] rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            {isUnlockingJson ? <RefreshCcw className="w-3.5 h-3.5 animate-spin" /> : <Unlock className="w-3.5 h-3.5" />}
+            <span>{kdfUi.keygenUnlockBtn}</span>
+          </button>
+        </div>
+      </div>
+
+      {unlockError && (
+        <div className="p-2.5 bg-red-500/10 border border-red-500/30 rounded-xl text-xs font-mono text-red-300 flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>{unlockError}</span>
+        </div>
+      )}
+
+      {unlockedPrivateKey && (
+        <div className="p-3 bg-emerald-950/30 border border-emerald-500/30 rounded-xl space-y-2">
+          <div className="flex items-center justify-between text-[11px] font-mono text-emerald-300">
+            <span>{kdfUi.keygenUnlockSuccess}</span>
+            <button
+              type="button"
+              onClick={() => copyToClipboard(unlockedPrivateKey, 'unlocked')}
+              className="flex items-center gap-1 text-emerald-200 hover:underline cursor-pointer"
+            >
+              {copiedType === 'unlocked' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{t('keygen_copy')}</span>
+            </button>
+          </div>
+          <div className="text-[10px] font-mono text-emerald-100/80 break-all max-h-24 overflow-y-auto">
+            {unlockedPrivateKey}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  const kemResultsNode = (
+    <div className="space-y-4">
+      <div className="flex flex-col sm:flex-row flex-wrap items-center gap-3">
+        <button
+          id="keygen-generate-now-btn"
+          onClick={generateKeys}
+          disabled={isGenerating}
+          className="w-full sm:w-auto px-6 py-3.5 bg-quantum-primary hover:bg-cyan-300 text-black font-black uppercase tracking-[0.15em] text-xs rounded-xl transition-all disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
+        >
+          {isGenerating ? <RefreshCcw className="w-4 h-4 animate-spin" /> : <Cpu className="w-4 h-4" />}
+          {isGenerating ? t('keygen_btn_computing') : t('keygen_btn_generate')}
+        </button>
+
+        {keys && (
+          <>
+            <button
+              onClick={downloadKeyPairJson}
+              className="w-full sm:w-auto px-4 py-3 bg-white/5 hover:bg-white/10 border border-white/15 text-quantum-primary font-mono text-[11px] font-bold uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              {keyPassword && protectBackupJson ? kdfUi.keygenDownloadProtectedJson : wizardUi.keygenDownloadJson}
+            </button>
+            <button
+              id="keygen-export-pki-btn"
+              type="button"
+              onClick={downloadPkiCertificate}
+              className="w-full sm:w-auto px-4 py-3 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-300 font-mono text-[11px] font-bold uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <FileBadge className="w-3.5 h-3.5" />
+              <span>{wizardUi.keygenExportPkiPem}</span>
+            </button>
+            <button
+              onClick={handleManualPurge}
+              className="w-full sm:w-auto px-4 py-3 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 font-mono text-[11px] font-bold uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <ShieldAlert className="w-3.5 h-3.5" />
+              {t('keygen_purge_btn')}
+            </button>
+          </>
+        )}
+      </div>
+
+      {statusMessage && (
+        <div
+          className={`p-3 rounded-xl border text-xs font-mono flex items-center gap-2.5 ${
+            statusMessage.type === 'error'
+              ? 'bg-red-500/10 border-red-500/30 text-red-300'
+              : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+          }`}
+        >
+          {statusMessage.type === 'error' ? (
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+          ) : (
+            <ShieldCheck className="w-4 h-4 shrink-0" />
+          )}
+          <span>{statusMessage.text}</span>
+        </div>
+      )}
+
+      {(keys?.entropyTelemetry || liveEntropy) && (
+        <motion.div
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="p-3 bg-quantum-primary/[0.04] border border-quantum-primary/20 rounded-xl flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono"
+        >
+          <div className="flex items-center gap-2 text-gray-300">
+            <Zap className="w-3.5 h-3.5 text-quantum-primary shrink-0" />
+            <span>{t('keygen_harvester')}</span>
+            <span className="text-quantum-primary font-bold">
+              {keys?.entropyTelemetry?.source || liveEntropy?.sourceName}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {keys?.passwordKdfMixed && (
+              <span className="flex items-center gap-1 text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded border border-emerald-400/30">
+                <KeyRound className="w-3 h-3" /> {kdfUi.hybridModeActive}
+              </span>
+            )}
+            {keys?.entropyTelemetry?.bytesMixed && (
+              <span className="text-gray-400">
+                Seed HKDF-SHA512: <strong className="text-white">{keys.entropyTelemetry.bytesMixed} B</strong>
+              </span>
+            )}
+            {keys?.verifiedRoundTrip && (
+              <span className="flex items-center gap-1 text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                <ShieldCheck className="w-3 h-3" /> {keys.scheme || 'ML-KEM-768'} OK
+              </span>
+            )}
+          </div>
+        </motion.div>
+      )}
+
+      <AnimatePresence>
+        {keys && (
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="grid grid-cols-1 md:grid-cols-2 gap-4"
+          >
+            <div className="quantum-card bg-black/60 border-quantum-primary/20 hover:border-quantum-primary/40 transition-colors p-4 rounded-xl">
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <Database className="w-4 h-4 text-quantum-primary" />
+                  <h3 className="text-white font-display font-bold uppercase tracking-widest text-[10px]">
+                    {t('keygen_public_key_title')}
+                  </h3>
+                </div>
+                <span className="text-[9px] font-mono text-gray-400">
+                  {keys.scheme || 'ML-KEM-768'} • {keys.publicKey.length / 2} B
+                </span>
+              </div>
+              <div className="relative">
+                <div className="w-full bg-white/[0.03] border border-white/5 rounded-xl p-3 font-mono text-[9px] text-gray-400 break-all h-36 overflow-y-auto scrollbar-hide">
+                  {keys.publicKey}
+                </div>
+                <button
+                  onClick={() => copyToClipboard(keys.publicKey, 'pub')}
+                  className="absolute bottom-2.5 right-2.5 p-2 bg-black/70 hover:bg-quantum-primary border border-white/10 rounded-lg text-gray-300 hover:text-black transition-all cursor-pointer"
+                >
+                  {copiedType === 'pub' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+            </div>
+
+            <div className="quantum-card bg-black/60 border-quantum-secondary/20 hover:border-quantum-secondary/40 transition-colors p-4 rounded-xl">
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <ShieldAlert className="w-4 h-4 text-quantum-secondary" />
+                  <h3 className="text-white font-display font-bold uppercase tracking-widest text-[10px]">
+                    {t('keygen_private_key_title')}
+                  </h3>
+                </div>
+                <span className="text-[9px] font-mono text-gray-400">
+                  {keys.cryptoMode === 'hybrid_x25519_mlkem768' ? 'Hybrid Seed' : 'ML-KEM SK'} • {keys.privateKey.length / 2} B
+                </span>
+              </div>
+              <div className="relative">
+                <div className="w-full bg-white/[0.03] border border-red-500/10 rounded-xl p-3 font-mono text-[9px] text-quantum-secondary/80 break-all h-36 overflow-y-auto scrollbar-hide blur-[2px] hover:blur-0 transition-all duration-300">
+                  {keys.privateKey}
+                </div>
+                <button
+                  onClick={() => copyToClipboard(keys.privateKey, 'priv')}
+                  className="absolute bottom-2.5 right-2.5 p-2 bg-black/70 hover:bg-quantum-secondary border border-white/10 rounded-lg text-gray-300 hover:text-white transition-all cursor-pointer"
+                >
+                  {copiedType === 'priv' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
 
   const kemWizardSteps: WizardChoiceStep[] = (() => {
     const actionStep: WizardChoiceStep = {
@@ -430,7 +871,10 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
       stepLabel: wizardUi.keygenStepGoalLabel,
       title: wizardUi.keygenKemStepActionTitle,
       selectedValue: wizKemAction,
-      onSelect: (v) => setWizKemAction(v as KeygenKemAction),
+      onSelect: (v) => {
+        setWizKemAction(v as KeygenKemAction);
+        setKemWizAppliedMsg(null);
+      },
       options: [
         { id: 'kem', text: wizardUi.keygenKemActionNew, recommended: true },
         { id: 'unlock', text: wizardUi.keygenKemActionUnlock },
@@ -447,8 +891,8 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
         id: 'scheme',
         stepLabel: wizardUi.keygenStepSchemeLabel,
         title: wizardUi.keygenStepSchemeTitle,
-        selectedValue: wizScheme,
-        onSelect: (v) => setWizScheme(v as PqcCryptoMode),
+        selectedValue: cryptoMode,
+        onSelect: (v) => setCryptoMode(v as PqcCryptoMode),
         options: [
           { id: 'hybrid_x25519_mlkem768', text: wizardUi.keygenSchemeHybrid, recommended: true },
           { id: 'pqc_only', text: wizardUi.keygenSchemePqcOnly },
@@ -459,24 +903,38 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
         stepLabel: wizardUi.keygenStepEntropyLabel,
         title: wizardUi.keygenStepEntropyTitle,
         selectedValue: wizEntropy,
-        onSelect: (v) => setWizEntropy(v as KeygenWizardEntropy),
+        onSelect: (v) => {
+          const next = v as KeygenWizardEntropy;
+          setWizEntropy(next);
+          if (next === 'qpu_seed') {
+            setEntropySource('hybrid_nist');
+          } else {
+            setEntropySource(next);
+          }
+        },
         options: [
           { id: 'hybrid_nist', text: wizardUi.keygenEntropyHybrid, recommended: true },
           { id: 'quantum_vacuum', text: wizardUi.keygenEntropyVacuum },
           { id: 'hardware_trng', text: wizardUi.keygenEntropyHardware },
           { id: 'qpu_seed', text: wizardUi.keygenEntropyQpu },
         ],
+        renderBody: () => (wizEntropy === 'qpu_seed' ? qpuSeedPanelNode : null),
       },
       {
         id: 'backup',
         stepLabel: wizardUi.keygenStepBackupLabel,
         title: wizardUi.keygenStepBackupTitle,
         selectedValue: wizBackup,
-        onSelect: (v) => setWizBackup(v as KeygenWizardBackup),
+        onSelect: (v) => {
+          const next = v as KeygenWizardBackup;
+          setWizBackup(next);
+          setProtectBackupJson(next === 'protected');
+        },
         options: [
           { id: 'protected', text: wizardUi.keygenBackupProtected, recommended: true },
           { id: 'plain', text: wizardUi.keygenBackupPlain },
         ],
+        renderBody: () => (wizBackup === 'protected' ? backupPasswordPanelNode : null),
       },
     ];
   })();
@@ -486,7 +944,7 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
       return [{ label: wizardUi.keygenStepGoalLabel, value: wizardUi.keygenKemActionUnlock.title }];
     }
     const schemeLabel =
-      wizScheme === 'hybrid_x25519_mlkem768'
+      cryptoMode === 'hybrid_x25519_mlkem768'
         ? wizardUi.keygenSchemeHybrid.title
         : wizardUi.keygenSchemePqcOnly.title;
     const entropyLabel =
@@ -496,6 +954,8 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
         ? wizardUi.keygenEntropyVacuum.title
         : wizEntropy === 'hardware_trng'
         ? wizardUi.keygenEntropyHardware.title
+        : qpuSeed
+        ? `${wizardUi.keygenEntropyQpu.title} (${qpuSeed.providerLabel})`
         : wizardUi.keygenEntropyQpu.title;
     return [
       { label: wizardUi.keygenStepGoalLabel, value: wizardUi.keygenKemActionNew.title },
@@ -505,7 +965,7 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
         label: wizardUi.keygenStepBackupLabel,
         value:
           wizBackup === 'protected'
-            ? wizardUi.keygenBackupProtected.title
+            ? `${wizardUi.keygenBackupProtected.title}${keyPassword ? ' ✓' : ''}`
             : wizardUi.keygenBackupPlain.title,
       },
     ];
@@ -517,7 +977,12 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
       stepLabel: wizardUi.keygenStepSigAlgoLabel,
       title: wizardUi.keygenStepSigAlgoTitle,
       selectedValue: wizSigAlgo,
-      onSelect: (v) => setWizSigAlgo(v as PqcSignatureAlgorithmId),
+      onSelect: (v) => {
+        const algo = v as PqcSignatureAlgorithmId;
+        setWizSigAlgo(algo);
+        setSigExternalAlgo(algo);
+        setSigExternalNonce((n) => n + 1);
+      },
       options: [
         { id: 'ml_dsa_65', text: wizardUi.keygenSigMlDsa65, recommended: true },
         { id: 'slh_dsa_shake_128s', text: wizardUi.keygenSigSlh128s },
@@ -538,91 +1003,26 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
     },
   ];
 
-  const handleApplyKemWizard = () => {
-    if (wizKemAction === 'unlock') {
-      setIsUnlockBackupOpen(true);
-      setKemWizAppliedMsg(wizardUi.keygenAppliedUnlockMsg);
-      setTimeout(() => {
-        document.getElementById('keygen-unlock-backup-toggle')?.scrollIntoView({
-          behavior: 'smooth',
-          block: 'center',
-        });
-      }, 80);
-      return;
-    }
-
-    setCryptoMode(wizScheme);
-    setProtectBackupJson(wizBackup === 'protected');
-    if (wizEntropy === 'qpu_seed') {
-      setEntropySource('hybrid_nist');
-      setIsQpuSeedOpen(true);
-      setIsAdvancedOpen(true);
-      setKemWizAppliedMsg(
-        wizardUi.keygenAppliedKemMsg(
-          wizScheme === 'hybrid_x25519_mlkem768' ? 'X25519 + ML-KEM-768' : 'ML-KEM-768',
-          'Seed QPU (IBM / CINECA)'
-        )
-      );
-      setTimeout(() => {
-        document.getElementById('keygen-qpu-seed-panel')?.scrollIntoView({
-          behavior: 'smooth',
-          block: 'center',
-        });
-      }, 80);
-      return;
-    }
-
-    setEntropySource(wizEntropy);
-    setIsAdvancedOpen(true);
-    const entShort =
-      wizEntropy === 'hybrid_nist'
-        ? 'Hybrid NIST'
-        : wizEntropy === 'quantum_vacuum'
-        ? 'ANU QRNG'
-        : 'Hardware CSPRNG';
-    setKemWizAppliedMsg(
-      wizardUi.keygenAppliedKemMsg(
-        wizScheme === 'hybrid_x25519_mlkem768' ? 'X25519 + ML-KEM-768' : 'ML-KEM-768',
-        entShort
-      )
-    );
-    setTimeout(() => {
-      if (wizBackup === 'protected') {
-        keyPasswordInputRef.current?.focus();
-      }
-      keyPasswordInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 60);
-  };
-
-  const handleApplySignWizard = () => {
-    setSigExternalAlgo(wizSigAlgo);
-    setSigExternalNonce((n) => n + 1);
-    const label =
-      wizSigAlgo === 'ml_dsa_65'
-        ? 'ML-DSA-65'
-        : wizSigAlgo === 'slh_dsa_shake_128s'
-        ? 'SLH-DSA-SHAKE-128s'
-        : 'SLH-DSA-SHAKE-192s';
-    setSignWizAppliedMsg(wizardUi.keygenAppliedSignMsg(label));
-    setTimeout(() => {
-      document.getElementById('pqc-signature-suite-panel')?.scrollIntoView({
-        behavior: 'smooth',
-        block: 'start',
-      });
-    }, 60);
-  };
-
   const handleResetKemWizard = () => {
     setWizKemAction('kem');
-    setWizScheme('hybrid_x25519_mlkem768');
+    setCryptoMode('hybrid_x25519_mlkem768');
     setWizEntropy('hybrid_nist');
+    setEntropySource('hybrid_nist');
     setWizBackup('protected');
+    setProtectBackupJson(true);
     setKemWizAppliedMsg(null);
+    setKemStepIndex(0);
+    setKeys(null);
+    setUnlockedPrivateKey(null);
+    setStatusMessage(null);
   };
 
   const handleResetSignWizard = () => {
     setWizSigAlgo('ml_dsa_65');
+    setSigExternalAlgo('ml_dsa_65');
+    setSigExternalNonce((n) => n + 1);
     setSignWizAppliedMsg(null);
+    setSignStepIndex(0);
   };
 
   return (
@@ -756,7 +1156,7 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
             </button>
           </div>
 
-          {/* Dedicated Wizard for the Chosen Module */}
+          {/* Dedicated Wizard for the Chosen Module (All interactive inputs live INSIDE the wizard) */}
           <div className="mx-4 sm:mx-0">
             {activeModule === 'kem' ? (
               <div key="keygen-kem-wizard">
@@ -766,8 +1166,16 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
                   title={wizardUi.keygenKemWizardTitle}
                   subtitle={wizardUi.keygenKemWizardSubtitle}
                   steps={kemWizardSteps}
-                  summaryStepLabel={wizardUi.keygenStepSummaryLabel}
+                  summaryStepLabel={
+                    wizKemAction === 'unlock'
+                      ? wizardUi.keygenKemActionUnlock.title
+                      : wizardUi.keygenStepSummaryLabel
+                  }
                   summaryRows={kemSummaryRows}
+                  summaryCustomBody={
+                    wizKemAction === 'unlock' ? unlockBackupPanelNode : kemResultsNode
+                  }
+                  hideApplyButton
                   applyButtonLabel={
                     wizKemAction === 'unlock'
                       ? wizardUi.keygenApplyUnlockBtn
@@ -775,7 +1183,9 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
                   }
                   appliedMessage={kemWizAppliedMsg}
                   ui={wizardUi}
-                  onApply={handleApplyKemWizard}
+                  controlledIndex={kemStepIndex}
+                  onIndexChange={setKemStepIndex}
+                  onApply={() => {}}
                   onReset={handleResetKemWizard}
                 />
               </div>
@@ -789,10 +1199,19 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
                   steps={signWizardSteps}
                   summaryStepLabel={wizardUi.keygenStepSummaryLabel}
                   summaryRows={signSummaryRows}
+                  summaryCustomBody={
+                    <PqcSignatureSuitePanel
+                      externalAlgo={sigExternalAlgo}
+                      externalAlgoNonce={sigExternalNonce}
+                    />
+                  }
+                  hideApplyButton
                   applyButtonLabel={wizardUi.keygenApplySignBtn}
                   appliedMessage={signWizAppliedMsg}
                   ui={wizardUi}
-                  onApply={handleApplySignWizard}
+                  controlledIndex={signStepIndex}
+                  onIndexChange={setSignStepIndex}
+                  onApply={() => {}}
                   onReset={handleResetSignWizard}
                 />
               </div>
@@ -801,691 +1220,33 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
         </>
       )}
 
+      {/* Subtle architectural footnotes */}
       {activeModule === 'kem' && (
-        <>
-
-      {/* Password Key Derivation Box */}
-      <div className="quantum-card bg-emerald-950/15 border border-emerald-500/25 p-5 rounded-2xl space-y-3 mx-4 sm:mx-0">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <label className="text-xs font-mono font-bold text-emerald-300 uppercase tracking-wider flex items-center gap-2">
-            <KeyRound className="w-4 h-4" />
-            {kdfUi.keygenPasswordTitle}
-          </label>
-          <span className="text-[10px] font-mono text-emerald-300/90 bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 rounded">
-            {kdfUi.kdfBadge}
-          </span>
-        </div>
-
-        <div className="relative flex items-center">
-          <input
-            ref={keyPasswordInputRef}
-            type={showKeyPassword ? 'text' : 'password'}
-            value={keyPassword}
-            onChange={(e) => setKeyPassword(e.target.value)}
-            placeholder={kdfUi.keygenPasswordPlaceholder}
-            className="w-full bg-black/60 border border-white/15 rounded-xl pl-4 pr-24 py-3 text-xs text-white font-mono placeholder:text-gray-600 focus:ring-2 focus:ring-emerald-400/40 outline-none"
-          />
-          <button
-            type="button"
-            onClick={() => setShowKeyPassword((v) => !v)}
-            className="absolute right-3 text-[10px] font-mono text-gray-400 hover:text-white flex items-center gap-1 cursor-pointer"
-          >
-            {showKeyPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-            <span>{showKeyPassword ? kdfUi.hidePassword : kdfUi.showPassword}</span>
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <label className="flex items-center gap-2 text-xs text-gray-200 font-sans cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={protectBackupJson}
-              onChange={(e) => setProtectBackupJson(e.target.checked)}
-              className="w-4 h-4 accent-emerald-400 rounded cursor-pointer"
-            />
-            <span>{kdfUi.keygenProtectBackupLabel}</span>
-          </label>
-          {keyPassword && (
-            <span className={`text-[11px] font-mono font-bold ${strengthColor}`}>
-              {kdfUi.strengthLabel}: {strengthLabelText}
-            </span>
-          )}
-        </div>
-
-        <p className="text-[11px] text-gray-400 font-sans leading-relaxed">{kdfUi.keygenPasswordDesc}</p>
-      </div>
-
-      <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-3 px-4">
-        <button
-          onClick={generateKeys}
-          disabled={isGenerating}
-          className="relative group w-full sm:w-auto px-6 sm:px-10 py-4 sm:py-5 bg-quantum-primary text-black font-black uppercase tracking-[0.2em] sm:tracking-[0.25em] text-[10px] sm:text-xs rounded-xl sm:rounded-2xl transition-all hover:scale-105 active:scale-95 shadow-[0_0_50px_rgba(0,242,255,0.2)] hover:shadow-[0_0_60px_rgba(0,242,255,0.4)] disabled:opacity-50 cursor-pointer"
-        >
-          <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity rounded-xl sm:rounded-2xl" />
-          <div className="flex items-center justify-center gap-2 sm:gap-3">
-            {isGenerating ? <RefreshCcw className="w-4 h-4 sm:w-5 h-5 animate-spin" /> : <Cpu className="w-4 h-4 sm:w-5 h-5" />}
-            {isGenerating ? t('keygen_btn_computing') : t('keygen_btn_generate')}
-          </div>
-        </button>
-
-        <button
-          id="keygen-qpu-seed-toggle-btn"
-          type="button"
-          onClick={() => setIsQpuSeedOpen((prev) => !prev)}
-          className={`w-full sm:w-auto px-4 py-3.5 rounded-xl font-mono text-[10px] font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer border ${
-            qpuSeed
-              ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-300'
-              : 'bg-white/5 hover:bg-quantum-primary/10 border-white/15 hover:border-quantum-primary/40 text-cyan-300'
-          }`}
-        >
-          <Atom className="w-4 h-4" />
-          <span>{qpuSeed ? 'Seed QPU Attivo' : 'Genera seed da QPU (IBM / CINECA)'}</span>
-        </button>
-
-        {keys && (
-          <>
-            <button
-              onClick={downloadKeyPairJson}
-              className="w-full sm:w-auto px-4 py-3 bg-white/5 hover:bg-white/10 border border-white/15 text-quantum-primary font-mono text-[9px] font-bold uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              {keyPassword && protectBackupJson ? kdfUi.keygenDownloadProtectedJson : 'Scarica JSON'}
-            </button>
-            <button
-              id="keygen-export-pki-btn"
-              type="button"
-              onClick={downloadPkiCertificate}
-              className="w-full sm:w-auto px-4 py-3 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-300 font-mono text-[9px] font-bold uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <FileBadge className="w-3.5 h-3.5" />
-              <span>Esporta Certificato / PKI (.pem)</span>
-            </button>
-            <button
-              onClick={handleManualPurge}
-              className="w-full sm:w-auto px-4 py-3 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 font-mono text-[9px] font-bold uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <ShieldAlert className="w-3.5 h-3.5" />
-              {t('keygen_purge_btn')}
-            </button>
-          </>
-        )}
-      </div>
-
-      {/* Compact inline panel for QPU Seed Extraction (IBM / CINECA / ANU QRNG) & PKI Subject CN */}
-      {isQpuSeedOpen && (
-        <div
-          id="keygen-qpu-seed-panel"
-          className="mx-4 sm:mx-0 p-4 sm:p-5 rounded-2xl bg-black/65 border border-cyan-500/30 space-y-3.5"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/10">
-            <div className="flex items-center gap-2">
-              <Atom className="w-4 h-4 text-cyan-300" />
-              <span className="text-xs font-mono font-bold uppercase tracking-wider text-white">
-                Estrazione Seed da QPU Reale (IBM / CINECA / ANU QRNG)
-              </span>
-            </div>
-            {qpuSeed && (
-              <button
-                type="button"
-                onClick={() => setQpuSeed(null)}
-                className="text-[10px] font-mono text-red-300 hover:underline cursor-pointer"
-              >
-                Rimuovi Seed QPU
-              </button>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={isLoadingIbmJobs}
-              onClick={handleLoadIbmJobsForSeed}
-              className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-quantum-primary/15 border border-white/15 text-[10px] font-mono font-bold text-cyan-300 cursor-pointer"
-            >
-              {isLoadingIbmJobs ? 'Caricamento job IBM...' : 'Leggi Job IBM Completati'}
-            </button>
-            <button
-              type="button"
-              onClick={() => qpuFileInputRef.current?.click()}
-              className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/15 text-[10px] font-mono font-bold text-gray-200 cursor-pointer"
-            >
-              Importa JSON Conteggi (qrmi_results.json)
-            </button>
-            <input
-              ref={qpuFileInputRef}
-              type="file"
-              accept=".json,.txt"
-              onChange={handleUploadQpuCountsFile}
-              className="hidden"
-            />
-            <button
-              type="button"
-              disabled={isExtractingQpuSeed}
-              onClick={handleCaptureAnuQrngSeed}
-              className="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-[10px] font-mono font-bold text-emerald-300 cursor-pointer"
-            >
-              Cattura ANU Quantum Vacuum QRNG
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                navigator.clipboard.writeText(buildHadamardQrngOpenQasm(8));
-                setCopiedQrngCircuit('qasm');
-                setTimeout(() => setCopiedQrngCircuit(null), 2000);
-              }}
-              className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[10px] font-mono text-gray-300 cursor-pointer"
-            >
-              {copiedQrngCircuit === 'qasm' ? 'Copiato OpenQASM IBM!' : 'Copia Circuito IBM (OpenQASM)'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                navigator.clipboard.writeText(buildHadamardQrngCinecaSnippet(8));
-                setCopiedQrngCircuit('cineca');
-                setTimeout(() => setCopiedQrngCircuit(null), 2000);
-              }}
-              className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[10px] font-mono text-gray-300 cursor-pointer"
-            >
-              {copiedQrngCircuit === 'cineca' ? 'Copiato Snippet CINECA!' : 'Copia Circuito CINECA (Qiskit)'}
-            </button>
-          </div>
-
-          {ibmSavedJobs.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {ibmSavedJobs.map((job) => (
-                <button
-                  key={job.jobId}
-                  type="button"
-                  onClick={() =>
-                    job.counts &&
-                    void handleExtractSeedFromCounts(job.counts, `IBM QPU (${job.backend})`)
-                  }
-                  className="px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-400/35 text-[10px] font-mono text-cyan-200 hover:bg-cyan-500/25 cursor-pointer"
-                >
-                  Usa {job.backend} · {job.jobId.slice(0, 8)}...
-                </button>
-              ))}
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
-            <div className="sm:col-span-9">
-              <input
-                type="text"
-                value={qpuCountsJson}
-                onChange={(e) => setQpuCountsJson(e.target.value)}
-                placeholder='Incolla conteggi reali IBM / CINECA es. {"01011010": 512, "10100101": 512}'
-                className="w-full bg-black/70 border border-white/15 rounded-xl px-3 py-2 text-[11px] font-mono text-white placeholder:text-gray-600 outline-none focus:border-cyan-400"
-              />
-            </div>
-            <div className="sm:col-span-3">
-              <button
-                type="button"
-                disabled={!qpuCountsJson.trim() || isExtractingQpuSeed}
-                onClick={() => void handleExtractSeedFromCounts(qpuCountsJson, 'QPU Esterna (IBM/CINECA)')}
-                className="w-full py-2 px-3 rounded-xl bg-quantum-primary text-black text-[10px] font-black uppercase tracking-wider disabled:opacity-35 cursor-pointer"
-              >
-                Estrai Seed SHA-512
-              </button>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 mx-4 sm:mx-0">
+          <div className="p-4 bg-white/[0.03] border border-white/10 rounded-2xl flex items-start gap-3">
+            <Fingerprint className="w-5 h-5 text-quantum-primary shrink-0" />
+            <div>
+              <h4 className="text-[10px] font-bold text-white uppercase mb-1">{t('keygen_true_ent_title')}</h4>
+              <p className="text-[9px] text-gray-500 leading-relaxed font-mono uppercase">
+                Condizionamento reale NIST SP 800-90C HKDF-SHA512 tra CSPRNG client/server e ANU Optical Vacuum QRNG.
+              </p>
             </div>
           </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10px] font-mono text-gray-400">
-            <span>Debiasing Von Neumann + SHA-512 miscelato con WebCrypto CSPRNG via HKDF-SHA512.</span>
-            <label className="flex items-center gap-1.5">
-              <span>PKI CN:</span>
-              <input
-                type="text"
-                value={certSubjectCn}
-                onChange={(e) => setCertSubjectCn(e.target.value)}
-                className="bg-black/60 border border-white/15 rounded px-2 py-0.5 text-[10px] text-white w-44 outline-none"
-              />
-            </label>
-          </div>
-
-          {qpuError && (
-            <p className="text-[11px] font-mono text-amber-300 flex items-center gap-1.5">
-              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-              <span>{qpuError}</span>
-            </p>
-          )}
-        </div>
-      )}
-
-      {statusMessage && (
-        <div
-          className={`p-3.5 rounded-xl border text-xs font-mono flex items-center gap-2.5 ${
-            statusMessage.type === 'error'
-              ? 'bg-red-500/10 border-red-500/30 text-red-300'
-              : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-          }`}
-        >
-          {statusMessage.type === 'error' ? (
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-          ) : (
-            <ShieldCheck className="w-4 h-4 shrink-0" />
-          )}
-          <span>{statusMessage.text}</span>
-        </div>
-      )}
-
-      {/* Real-time Conditioning & Verification Strip */}
-      {(keys?.entropyTelemetry || liveEntropy) && (
-        <motion.div
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="p-3.5 bg-quantum-primary/[0.04] border border-quantum-primary/20 rounded-xl flex flex-wrap items-center justify-between gap-2 text-[9px] font-mono"
-        >
-          <div className="flex items-center gap-2 text-gray-300">
-            <Zap className="w-3.5 h-3.5 text-quantum-primary shrink-0" />
-            <span>{t('keygen_harvester')}</span>
-            <span className="text-quantum-primary font-bold">
-              {keys?.entropyTelemetry?.source || liveEntropy?.sourceName}
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {keys?.passwordKdfMixed && (
-              <span className="flex items-center gap-1 text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded border border-emerald-400/30">
-                <KeyRound className="w-3 h-3" /> {kdfUi.hybridModeActive}
-              </span>
-            )}
-            {keys?.entropyTelemetry?.bytesMixed && (
-              <span className="text-gray-400">
-                Seed HKDF-SHA512: <strong className="text-white">{keys.entropyTelemetry.bytesMixed} B</strong>
-              </span>
-            )}
-            {keys?.verifiedRoundTrip && (
-              <span className="flex items-center gap-1 text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-                <ShieldCheck className="w-3 h-3" /> {keys.scheme || 'ML-KEM-768'} Encapsulate/Decapsulate OK
-              </span>
-            )}
-            <span className="flex items-center gap-1 text-cyan-300 bg-cyan-500/10 px-2 py-0.5 rounded border border-cyan-500/20">
-              <ShieldCheck className="w-3 h-3" /> {t('keygen_zt_active')}
-            </span>
-          </div>
-        </motion.div>
-      )}
-
-      <AnimatePresence>
-        {keys && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="grid grid-cols-1 md:grid-cols-2 gap-6"
-          >
-            {/* Public Key Card */}
-            <div className="quantum-card bg-black/60 border-quantum-primary/20 hover:border-quantum-primary/40 transition-colors group">
-              <div className="flex items-center justify-between mb-6">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-quantum-primary/10 border border-quantum-primary/20 flex items-center justify-center">
-                    <Database className="w-4 h-4 text-quantum-primary" />
-                  </div>
-                  <h3 className="text-white font-display font-bold uppercase tracking-widest text-[10px]">
-                    {t('keygen_public_key_title')}
-                  </h3>
-                </div>
-                <span className="text-[8px] font-mono text-gray-400 bg-white/5 px-2 py-0.5 rounded border border-white/10 uppercase">
-                  {keys.scheme || 'ML-KEM-768'} • {keys.publicKey.length / 2} Bytes
-                </span>
-              </div>
-
-              <div className="relative">
-                <div className="w-full bg-white/[0.03] border border-white/5 rounded-xl p-4 font-mono text-[9px] text-gray-400 break-all h-40 overflow-y-auto scrollbar-hide line-height-relaxed">
-                  {keys.publicKey}
-                </div>
-                <button
-                  onClick={() => copyToClipboard(keys.publicKey, 'pub')}
-                  className="absolute bottom-3 right-3 p-2.5 bg-black/60 hover:bg-quantum-primary border border-white/10 hover:border-quantum-primary rounded-lg text-gray-400 hover:text-black transition-all group/btn cursor-pointer"
-                >
-                  {copiedType === 'pub' ? (
-                    <Check className="w-4 h-4" />
-                  ) : (
-                    <div className="flex items-center gap-2">
-                      <Copy className="w-4 h-4" />
-                      <span className="text-[8px] font-bold uppercase tracking-widest opacity-0 group-hover/btn:opacity-100 transition-opacity">
-                        {t('keygen_copy')}
-                      </span>
-                    </div>
-                  )}
-                </button>
-              </div>
+          <div className="p-4 bg-white/[0.03] border border-white/10 rounded-2xl flex items-start gap-3">
+            <Layers className="w-5 h-5 text-quantum-primary shrink-0" />
+            <div>
+              <h4 className="text-[10px] font-bold text-white uppercase mb-1">{t('keygen_lattice_title')}</h4>
+              <p className="text-[9px] text-gray-500 leading-relaxed font-mono uppercase">{t('keygen_lattice_desc')}</p>
             </div>
-
-            {/* Private Key Card */}
-            <div className="quantum-card bg-black/60 border-quantum-secondary/20 hover:border-quantum-secondary/40 transition-colors group">
-              <div className="flex items-center justify-between mb-6">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-quantum-secondary/10 border border-quantum-secondary/20 flex items-center justify-center">
-                    <ShieldAlert className="w-4 h-4 text-quantum-secondary" />
-                  </div>
-                  <h3 className="text-white font-display font-bold uppercase tracking-widest text-[10px]">
-                    {t('keygen_private_key_title')}
-                  </h3>
-                </div>
-                <span className="text-[8px] font-mono text-gray-400 bg-white/5 px-2 py-0.5 rounded border border-white/10 uppercase">
-                  {keys.cryptoMode === 'hybrid_x25519_mlkem768' ? 'Hybrid Seed' : 'ML-KEM Seed/SK'} • {keys.privateKey.length / 2} Bytes
-                </span>
-              </div>
-
-              <div className="relative">
-                <div className="w-full bg-white/[0.03] border border-red-500/5 rounded-xl p-4 font-mono text-[9px] text-quantum-secondary/80 break-all h-40 overflow-y-auto scrollbar-hide line-height-relaxed blur-[2px] hover:blur-0 transition-all duration-300">
-                  {keys.privateKey}
-                </div>
-                <button
-                  onClick={() => copyToClipboard(keys.privateKey, 'priv')}
-                  className="absolute bottom-3 right-3 p-2.5 bg-black/60 hover:bg-quantum-secondary border border-white/10 hover:border-quantum-secondary rounded-lg text-gray-400 hover:text-white transition-all group/btn cursor-pointer"
-                >
-                  {copiedType === 'priv' ? (
-                    <Check className="w-4 h-4" />
-                  ) : (
-                    <div className="flex items-center gap-2">
-                      <Copy className="w-4 h-4" />
-                      <span className="text-[8px] font-bold uppercase tracking-widest opacity-0 group-hover/btn:opacity-100 transition-opacity">
-                        {t('keygen_copy')}
-                      </span>
-                    </div>
-                  )}
-                </button>
-              </div>
+          </div>
+          <div className="p-4 bg-white/[0.03] border border-white/10 rounded-2xl flex items-start gap-3">
+            <RefreshCcw className="w-5 h-5 text-quantum-primary shrink-0" />
+            <div>
+              <h4 className="text-[10px] font-bold text-white uppercase mb-1">{t('keygen_zt_scrub_title')}</h4>
+              <p className="text-[9px] text-gray-500 leading-relaxed font-mono uppercase">{t('keygen_zt_scrub_desc')}</p>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Collapsible Accordions: Opzioni Avanzate + Hai già un backup JSON? */}
-      <div className="space-y-3 mx-4 sm:mx-0">
-        {/* Tendina 1: Opzioni Avanzate (Sorgenti QRNG + Modalità Crittografica) */}
-        <div className="bg-black/45 border border-white/10 rounded-2xl overflow-hidden">
-          <button
-            id="keygen-advanced-toggle"
-            type="button"
-            aria-expanded={isAdvancedOpen}
-            onClick={() => setIsAdvancedOpen((prev) => !prev)}
-            className="w-full px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-white/[0.03] transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <SlidersHorizontal className="w-4 h-4 text-quantum-primary shrink-0" />
-              <span className="text-xs font-mono font-bold text-white uppercase tracking-wider">
-                Opzioni Avanzate
-              </span>
-              <span className="hidden sm:inline-flex items-center text-[10px] font-mono text-gray-400 bg-white/5 border border-white/10 px-2 py-0.5 rounded truncate">
-                {entropySource === 'hybrid_nist'
-                  ? t('keygen_ent_hybrid')
-                  : entropySource === 'quantum_vacuum'
-                  ? t('keygen_ent_vac')
-                  : 'Hardware CSPRNG'}{' '}
-                · {cryptoMode === 'hybrid_x25519_mlkem768' ? 'Modalità Ibrida' : 'Solo ML-KEM-768'}
-              </span>
-            </div>
-            <ChevronDown
-              className={`w-4 h-4 text-gray-400 shrink-0 transition-transform duration-200 ${
-                isAdvancedOpen ? 'rotate-180 text-quantum-primary' : ''
-              }`}
-            />
-          </button>
-
-          <AnimatePresence initial={false}>
-            {isAdvancedOpen && (
-              <motion.div
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: 'auto', opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                transition={{ duration: 0.2 }}
-                className="overflow-hidden border-t border-white/10"
-              >
-                <div className="p-5 space-y-5 bg-black/30">
-                  {/* Real Cryptographic Entropy Source Selector */}
-                  <div className="space-y-2">
-                    <p className="text-[10px] font-mono font-bold text-gray-400 uppercase tracking-wider">
-                      Sorgente Entropia QRNG
-                    </p>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setEntropySource('hybrid_nist')}
-                        className={`px-3 py-1.5 rounded-lg text-[9px] font-mono font-bold uppercase transition-all flex items-center gap-1.5 cursor-pointer ${
-                          entropySource === 'hybrid_nist'
-                            ? 'bg-quantum-primary/20 text-quantum-primary border border-quantum-primary/40 shadow-[0_0_15px_rgba(0,242,255,0.2)]'
-                            : 'bg-white/5 text-gray-400 border border-white/10 hover:border-white/20'
-                        }`}
-                      >
-                        <Zap className="w-3 h-3" />
-                        {t('keygen_ent_hybrid')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEntropySource('quantum_vacuum')}
-                        className={`px-3 py-1.5 rounded-lg text-[9px] font-mono font-bold uppercase transition-all flex items-center gap-1.5 cursor-pointer ${
-                          entropySource === 'quantum_vacuum'
-                            ? 'bg-quantum-primary/20 text-quantum-primary border border-quantum-primary/40 shadow-[0_0_15px_rgba(0,242,255,0.2)]'
-                            : 'bg-white/5 text-gray-400 border border-white/10 hover:border-white/20'
-                        }`}
-                      >
-                        <Activity className="w-3 h-3" />
-                        {t('keygen_ent_vac')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEntropySource('hardware_trng')}
-                        className={`px-3 py-1.5 rounded-lg text-[9px] font-mono font-bold uppercase transition-all flex items-center gap-1.5 cursor-pointer ${
-                          entropySource === 'hardware_trng'
-                            ? 'bg-quantum-primary/20 text-quantum-primary border border-quantum-primary/40 shadow-[0_0_15px_rgba(0,242,255,0.2)]'
-                            : 'bg-white/5 text-gray-400 border border-white/10 hover:border-white/20'
-                        }`}
-                      >
-                        <Cpu className="w-3 h-3" />
-                        Hardware CSPRNG (SP 800-90B)
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Cryptographic Mode Selector: Hybrid X25519 + ML-KEM-768 vs Solo Post-Quantum */}
-                  <div className="space-y-2 pt-2 border-t border-white/5">
-                    <p className="text-[10px] font-mono font-bold text-gray-400 uppercase tracking-wider">
-                      Modalità Crittografica Key-Gen
-                    </p>
-                    <div
-                      role="group"
-                      aria-label="Modalità Crittografica Key-Gen"
-                      className="inline-flex flex-wrap items-center gap-1.5 p-1 bg-black/70 border border-white/15 rounded-xl"
-                    >
-                      <button
-                        id="keygen-mode-hybrid"
-                        type="button"
-                        onClick={() => setCryptoMode('hybrid_x25519_mlkem768')}
-                        className={`px-3.5 py-2 rounded-lg text-[10px] font-mono font-bold uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer ${
-                          cryptoMode === 'hybrid_x25519_mlkem768'
-                            ? 'bg-emerald-400 text-black shadow-[0_0_14px_rgba(52,211,153,0.35)]'
-                            : 'text-gray-400 hover:text-white'
-                        }`}
-                      >
-                        <ShieldCheck className="w-3.5 h-3.5" />
-                        Modalità Ibrida (X25519 + ML-KEM-768)
-                      </button>
-                      <button
-                        id="keygen-mode-pqc-only"
-                        type="button"
-                        onClick={() => setCryptoMode('pqc_only')}
-                        className={`px-3.5 py-2 rounded-lg text-[10px] font-mono font-bold uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer ${
-                          cryptoMode === 'pqc_only'
-                            ? 'bg-quantum-primary text-black shadow-[0_0_14px_rgba(0,242,255,0.3)]'
-                            : 'text-gray-400 hover:text-white'
-                        }`}
-                      >
-                        <Layers className="w-3.5 h-3.5" />
-                        Solo Post-Quantum (ML-KEM-768)
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-gray-400 font-sans">
-                      {cryptoMode === 'hybrid_x25519_mlkem768'
-                        ? 'Doppia protezione (Classica ECDH X25519 + Post-Quantum ML-KEM-768) raccomandata da ENISA, BSI e ANSSI.'
-                        : 'Puro standard post-quantistico NIST FIPS 203 ML-KEM-768 (sicurezza a reticolo MLWE).'}
-                    </p>
-                  </div>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-
-        {/* Tendina 2: Hai già un backup JSON? (Verifica / Sblocca JSON) */}
-        <div className="bg-black/45 border border-white/10 rounded-2xl overflow-hidden">
-          <button
-            id="keygen-unlock-backup-toggle"
-            type="button"
-            aria-expanded={isUnlockBackupOpen}
-            onClick={() => setIsUnlockBackupOpen((prev) => !prev)}
-            className="w-full px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-white/[0.03] transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Unlock className="w-4 h-4 text-cyan-300 shrink-0" />
-              <span className="text-xs font-mono font-bold text-cyan-300 uppercase tracking-wider">
-                Hai già un backup JSON?
-              </span>
-              {loadedBackupName && (
-                <span className="text-[10px] font-mono text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded truncate">
-                  {loadedBackupName} {loadedBackup?.scheme ? `(${loadedBackup.scheme})` : ''}
-                </span>
-              )}
-            </div>
-            <ChevronDown
-              className={`w-4 h-4 text-gray-400 shrink-0 transition-transform duration-200 ${
-                isUnlockBackupOpen ? 'rotate-180 text-cyan-300' : ''
-              }`}
-            />
-          </button>
-
-          <AnimatePresence initial={false}>
-            {isUnlockBackupOpen && (
-              <motion.div
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: 'auto', opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                transition={{ duration: 0.2 }}
-                className="overflow-hidden border-t border-white/10"
-              >
-                <div className="p-5 space-y-4 bg-black/30">
-                  <div className="flex items-center justify-between flex-wrap gap-2">
-                    <h4 className="text-[11px] font-mono font-bold text-gray-300 uppercase tracking-wider flex items-center gap-2">
-                      {kdfUi.keygenUnlockTestTitle}
-                    </h4>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
-                    <div className="sm:col-span-4">
-                      <input
-                        ref={jsonFileInputRef}
-                        type="file"
-                        accept=".json"
-                        onChange={handleLoadBackupJson}
-                        className="hidden"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => jsonFileInputRef.current?.click()}
-                        className="w-full py-2.5 px-3 bg-white/5 hover:bg-white/10 border border-white/15 rounded-xl text-xs font-mono text-gray-200 flex items-center justify-center gap-2 cursor-pointer"
-                      >
-                        <Upload className="w-3.5 h-3.5 text-quantum-primary" />
-                        <span>{kdfUi.keygenUnlockUploadLabel}</span>
-                      </button>
-                    </div>
-
-                    <div className="sm:col-span-5 relative flex items-center">
-                      <input
-                        type={showUnlockPassword ? 'text' : 'password'}
-                        value={unlockPassword}
-                        onChange={(e) => setUnlockPassword(e.target.value)}
-                        placeholder={kdfUi.keygenUnlockPasswordPlaceholder}
-                        className="w-full bg-black/60 border border-white/15 rounded-xl pl-3.5 pr-16 py-2.5 text-xs text-white font-mono placeholder:text-gray-600 outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowUnlockPassword((v) => !v)}
-                        className="absolute right-2.5 text-[10px] font-mono text-gray-400 hover:text-white cursor-pointer"
-                      >
-                        {showUnlockPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                      </button>
-                    </div>
-
-                    <div className="sm:col-span-3">
-                      <button
-                        type="button"
-                        disabled={!loadedBackup || !unlockPassword || isUnlockingJson}
-                        onClick={handleUnlockBackup}
-                        className="w-full py-2.5 px-4 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-black font-black uppercase text-[11px] rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        {isUnlockingJson ? <RefreshCcw className="w-3.5 h-3.5 animate-spin" /> : <Unlock className="w-3.5 h-3.5" />}
-                        <span>{kdfUi.keygenUnlockBtn}</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {unlockError && (
-                    <div className="p-2.5 bg-red-500/10 border border-red-500/30 rounded-xl text-xs font-mono text-red-300 flex items-center gap-2">
-                      <AlertTriangle className="w-4 h-4 shrink-0" />
-                      <span>{unlockError}</span>
-                    </div>
-                  )}
-
-                  {unlockedPrivateKey && (
-                    <div className="p-3 bg-emerald-950/30 border border-emerald-500/30 rounded-xl space-y-2">
-                      <div className="flex items-center justify-between text-[11px] font-mono text-emerald-300">
-                        <span>{kdfUi.keygenUnlockSuccess}</span>
-                        <button
-                          type="button"
-                          onClick={() => copyToClipboard(unlockedPrivateKey, 'unlocked')}
-                          className="flex items-center gap-1 text-emerald-200 hover:underline cursor-pointer"
-                        >
-                          {copiedType === 'unlocked' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                          <span>{t('keygen_copy')}</span>
-                        </button>
-                      </div>
-                      <div className="text-[10px] font-mono text-emerald-100/80 break-all max-h-20 overflow-y-auto">
-                        {unlockedPrivateKey}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4">
-        <div className="p-4 bg-white/5 border border-white/10 rounded-2xl flex items-start gap-4">
-          <Fingerprint className="w-5 h-5 text-quantum-primary shrink-0" />
-          <div>
-            <h4 className="text-[10px] font-bold text-white uppercase mb-1">{t('keygen_true_ent_title')}</h4>
-            <p className="text-[9px] text-gray-500 leading-relaxed font-mono uppercase">
-              Condizionamento reale NIST SP 800-90C HKDF-SHA512 tra CSPRNG client/server e ANU Optical Vacuum QRNG.
-            </p>
           </div>
         </div>
-        <div className="p-4 bg-white/5 border border-white/10 rounded-2xl flex items-start gap-4">
-          <Layers className="w-5 h-5 text-quantum-primary shrink-0" />
-          <div>
-            <h4 className="text-[10px] font-bold text-white uppercase mb-1">{t('keygen_lattice_title')}</h4>
-            <p className="text-[9px] text-gray-500 leading-relaxed font-mono uppercase">{t('keygen_lattice_desc')}</p>
-          </div>
-        </div>
-        <div className="p-4 bg-white/5 border border-white/10 rounded-2xl flex items-start gap-4">
-          <RefreshCcw className="w-5 h-5 text-quantum-primary shrink-0" />
-          <div>
-            <h4 className="text-[10px] font-bold text-white uppercase mb-1">{t('keygen_zt_scrub_title')}</h4>
-            <p className="text-[9px] text-gray-500 leading-relaxed font-mono uppercase">{t('keygen_zt_scrub_desc')}</p>
-          </div>
-        </div>
-      </div>
-        </>
-      )}
-
-      {/* PQC Digital Signature Suite: ML-DSA-65 (FIPS 204) & SLH-DSA (FIPS 205) */}
-      {activeModule === 'sign' && (
-        <PqcSignatureSuitePanel
-          externalAlgo={sigExternalAlgo}
-          externalAlgoNonce={sigExternalNonce}
-        />
       )}
     </div>
   );

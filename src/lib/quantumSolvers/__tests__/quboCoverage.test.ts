@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from './_testHarness';
 import {
   buildCoverageQubo,
   is_valid_coverage,

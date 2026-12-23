@@ -25,6 +25,9 @@ export interface WizardChoiceStep {
   options: WizardChoiceOption[];
   selectedValue: string;
   onSelect: (value: string) => void;
+  hideOptions?: boolean;
+  renderBody?: () => React.ReactNode;
+  canProceed?: boolean;
 }
 
 export interface WizardSummaryRow {
@@ -40,9 +43,14 @@ interface PqcGuidedWizardProps {
   steps: WizardChoiceStep[];
   summaryStepLabel: string;
   summaryRows: WizardSummaryRow[];
+  summaryCustomBody?: React.ReactNode;
   applyButtonLabel: string;
+  applyButtonDisabled?: boolean;
+  hideApplyButton?: boolean;
   appliedMessage: string | null;
   ui: PqcWizardLocalePack;
+  controlledIndex?: number;
+  onIndexChange?: (index: number) => void;
   onApply: () => void;
   onReset: () => void;
 }
@@ -66,17 +74,33 @@ export default function PqcGuidedWizard({
   steps,
   summaryStepLabel,
   summaryRows,
+  summaryCustomBody,
   applyButtonLabel,
+  applyButtonDisabled,
+  hideApplyButton,
   appliedMessage,
   ui,
+  controlledIndex,
+  onIndexChange,
   onApply,
   onReset,
 }: PqcGuidedWizardProps) {
   const [isExpanded, setIsExpanded] = useState<boolean>(() => readStoredExpanded(storageKey));
-  const [activeIndex, setActiveIndex] = useState<number>(0);
+  const [internalIndex, setInternalIndex] = useState<number>(0);
 
-  const totalSteps = steps.length + 1; // Choice steps + confirmation step
-  const safeIndex = Math.min(activeIndex, totalSteps - 1);
+  const activeIndex = controlledIndex !== undefined ? controlledIndex : internalIndex;
+  const setActiveIndex = (nextOrFn: number | ((prev: number) => number)) => {
+    const nextVal = typeof nextOrFn === 'function' ? nextOrFn(activeIndex) : nextOrFn;
+    if (onIndexChange) {
+      onIndexChange(nextVal);
+    }
+    if (controlledIndex === undefined) {
+      setInternalIndex(nextVal);
+    }
+  };
+
+  const totalSteps = steps.length + 1; // Choice steps + confirmation/action step
+  const safeIndex = Math.min(Math.max(0, activeIndex), totalSteps - 1);
   const isSummaryStep = safeIndex === steps.length;
   const currentStep = !isSummaryStep ? steps[safeIndex] : null;
 
@@ -111,6 +135,10 @@ export default function PqcGuidedWizard({
 
   const canProceed =
     currentStep === null
+      ? true
+      : currentStep.canProceed !== undefined
+      ? currentStep.canProceed
+      : currentStep.hideOptions
       ? true
       : currentStep.options.some((o) => o.id === currentStep.selectedValue && !o.disabled);
 
@@ -220,69 +248,77 @@ export default function PqcGuidedWizard({
 
           {/* Step body */}
           {!isSummaryStep && currentStep ? (
-            <div className="space-y-3">
+            <div className="space-y-4">
               <h4 className="text-sm sm:text-base font-sans font-semibold text-white">
                 {currentStep.title}
               </h4>
 
-              <div
-                role="radiogroup"
-                aria-label={currentStep.title}
-                className={`grid grid-cols-1 gap-2.5 ${
-                  currentStep.options.length === 2
-                    ? 'sm:grid-cols-2'
-                    : currentStep.options.length === 3
-                    ? 'md:grid-cols-3'
-                    : 'sm:grid-cols-2'
-                }`}
-              >
-                {currentStep.options.map((opt) => {
-                  const selected = currentStep.selectedValue === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      id={`${id}-opt-${currentStep.id}-${opt.id}`}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      disabled={opt.disabled}
-                      onClick={() => currentStep.onSelect(opt.id)}
-                      className={`min-h-[44px] w-full text-left p-4 rounded-xl border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex flex-col justify-between gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-quantum-primary/60 ${
-                        selected
-                          ? 'bg-quantum-primary/[0.12] border-quantum-primary/70 text-white'
-                          : 'bg-white/[0.025] border-white/10 text-gray-200 hover:bg-white/[0.055] hover:border-white/25'
-                      }`}
-                    >
-                      <div className="space-y-1">
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="text-sm font-sans font-semibold text-white leading-snug">
-                            {opt.text.title}
-                          </span>
-                          {selected && (
-                            <Check className="w-4 h-4 text-quantum-primary shrink-0 mt-0.5" />
-                          )}
+              {!currentStep.hideOptions && currentStep.options.length > 0 && (
+                <div
+                  role="radiogroup"
+                  aria-label={currentStep.title}
+                  className={`grid grid-cols-1 gap-2.5 ${
+                    currentStep.options.length === 2
+                      ? 'sm:grid-cols-2'
+                      : currentStep.options.length === 3
+                      ? 'md:grid-cols-3'
+                      : 'sm:grid-cols-2'
+                  }`}
+                >
+                  {currentStep.options.map((opt) => {
+                    const selected = currentStep.selectedValue === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        id={`${id}-opt-${currentStep.id}-${opt.id}`}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        disabled={opt.disabled}
+                        onClick={() => currentStep.onSelect(opt.id)}
+                        className={`min-h-[44px] w-full text-left p-4 rounded-xl border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex flex-col justify-between gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-quantum-primary/60 ${
+                          selected
+                            ? 'bg-quantum-primary/[0.12] border-quantum-primary/70 text-white'
+                            : 'bg-white/[0.025] border-white/10 text-gray-200 hover:bg-white/[0.055] hover:border-white/25'
+                        }`}
+                      >
+                        <div className="space-y-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="text-sm font-sans font-semibold text-white leading-snug">
+                              {opt.text.title}
+                            </span>
+                            {selected && (
+                              <Check className="w-4 h-4 text-quantum-primary shrink-0 mt-0.5" />
+                            )}
+                          </div>
+                          <p className="text-xs font-sans text-gray-400 leading-relaxed">
+                            {opt.text.desc}
+                          </p>
                         </div>
-                        <p className="text-xs font-sans text-gray-400 leading-relaxed">
-                          {opt.text.desc}
-                        </p>
-                      </div>
 
-                      {opt.text.meta && (
-                        <div
-                          className={`text-[11px] font-mono leading-tight ${
-                            opt.recommended ? 'text-emerald-300' : 'text-gray-400'
-                          }`}
-                        >
-                          {opt.text.meta}
-                        </div>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+                        {opt.text.meta && (
+                          <div
+                            className={`text-[11px] font-mono leading-tight ${
+                              opt.recommended ? 'text-emerald-300' : 'text-gray-400'
+                            }`}
+                          >
+                            {opt.text.meta}
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {currentStep.renderBody && (
+                <div className={currentStep.hideOptions ? '' : 'pt-2 border-t border-white/10'}>
+                  {currentStep.renderBody()}
+                </div>
+              )}
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-4">
               <h4 className="text-sm sm:text-base font-sans font-semibold text-white">
                 {ui.summaryTitle}
               </h4>
@@ -298,6 +334,8 @@ export default function PqcGuidedWizard({
                   </div>
                 ))}
               </dl>
+
+              {summaryCustomBody && <div className="pt-1">{summaryCustomBody}</div>}
             </div>
           )}
 
@@ -336,15 +374,18 @@ export default function PqcGuidedWizard({
                 <ArrowRight className="w-4 h-4" />
               </button>
             ) : (
-              <button
-                id={`${id}-apply-btn`}
-                type="button"
-                onClick={onApply}
-                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-black text-xs font-mono font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-              >
-                <Check className="w-4 h-4" />
-                <span>{applyButtonLabel}</span>
-              </button>
+              !hideApplyButton && (
+                <button
+                  id={`${id}-apply-btn`}
+                  type="button"
+                  disabled={applyButtonDisabled}
+                  onClick={onApply}
+                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 disabled:opacity-40 text-black text-xs font-mono font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>{applyButtonLabel}</span>
+                </button>
+              )
             )}
           </div>
         </div>

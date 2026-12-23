@@ -206,12 +206,7 @@ export default function SectorSelector({
             <span className="font-mono text-[11px] sm:text-xs tracking-widest uppercase font-bold">{t('dash_back_home')}</span>
           </button>
 
-          {activeSubMenu === 'pqc_group' && (
-            <PWAInstallButton
-              variant="pqc-primary"
-              canInstall={isLocalAppAllowedForUser(currentUser)}
-            />
-          )}
+          {/* PWA install button in PQC submenu hidden per user request; PWA config stays intact */}
         </div>
       )}
 

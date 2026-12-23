@@ -1,4 +1,4 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, useEffect } from 'react';
 import {
   FileSearch,
   Upload,
@@ -8,9 +8,7 @@ import {
   ShieldAlert,
   Search,
   Trash2,
-  FileCode2,
   CheckCircle2,
-  Sparkles,
   FileJson,
   Lock,
 } from 'lucide-react';
@@ -27,8 +25,21 @@ import { getCbomUi } from '../../lib/pqc/cbomTranslations';
 import PqcGuidedWizard, { WizardChoiceStep, WizardSummaryRow } from './PqcGuidedWizard';
 import { getPqcWizardUi } from '../../lib/pqc/pqcWizardTranslations';
 
+export const CBOM_LAST_SUMMARY_KEY = 'qe_last_cbom_scan_summary';
+
+export interface StoredCbomScanSummary {
+  totalAssets: number;
+  totalFilesScanned: number;
+  criticalCount: number;
+  highCount: number;
+  mediumCount: number;
+  safeCount: number;
+  hndlExposedCount: number;
+  pqcReadinessPercent: number;
+  scannedAt: string;
+}
+
 type CbomWizardSource = 'upload' | 'paste' | 'preset';
-type CbomWizardFocus = 'all' | 'critical' | 'https';
 type CbomWizardPasteFile = 'package.json' | 'cert.pem' | 'tls.conf' | 'crypto.ts';
 
 interface LoadedSourceFile {
@@ -53,23 +64,41 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
   const [pasteContent, setPasteContent] = useState('');
   const [riskFilter, setRiskFilter] = useState<'all' | 'critical' | 'high_med' | 'safe'>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [inputMode, setInputMode] = useState<'upload' | 'paste'>('upload');
   const [exportFormat, setExportFormat] = useState<CycloneDxSpecVersion>('1.7');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Guided wizard state
   const [wizSource, setWizSource] = useState<CbomWizardSource>('upload');
-  const [wizFocus, setWizFocus] = useState<CbomWizardFocus>('all');
-  const [wizPasteType, setWizPasteType] = useState<CbomWizardPasteFile>('package.json');
+  const [wizStepIndex, setWizStepIndex] = useState<number>(0);
   const [wizPresetId, setWizPresetId] = useState<string>('legacy_node');
-  const [wizExportFormat, setWizExportFormat] = useState<CycloneDxSpecVersion>('1.7');
   const [wizAppliedMsg, setWizAppliedMsg] = useState<string | null>(null);
 
   const report: CbomScanReport | null = useMemo(() => {
     if (loadedFiles.length === 0) return null;
     return scanCbomFiles(loadedFiles);
   }, [loadedFiles]);
+
+  // Persist aggregate summary (no file content, no filenames) so Cyber Quantum Hub can show real user KPIs
+  useEffect(() => {
+    if (!report) return;
+    try {
+      const summary: StoredCbomScanSummary = {
+        totalAssets: report.summary.totalAssets,
+        totalFilesScanned: report.summary.totalFilesScanned,
+        criticalCount: report.summary.criticalCount,
+        highCount: report.summary.highCount,
+        mediumCount: report.summary.mediumCount,
+        safeCount: report.summary.safeCount,
+        hndlExposedCount: report.summary.hndlExposedCount,
+        pqcReadinessPercent: report.summary.pqcReadinessPercent,
+        scannedAt: new Date().toISOString(),
+      };
+      globalThis.localStorage?.setItem(CBOM_LAST_SUMMARY_KEY, JSON.stringify(summary));
+    } catch {
+      // Ignore storage access errors
+    }
+  }, [report]);
 
   const filteredFindings = useMemo(() => {
     if (!report) return [];
@@ -128,6 +157,7 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
   const handleLoadPreset = (presetId: string) => {
     const preset = CBOM_SAMPLE_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
+    setWizPresetId(presetId);
     setErrorMsg(null);
     setRiskFilter('all');
     setSearchQuery('');
@@ -154,6 +184,8 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
     setSearchQuery('');
     setRiskFilter('all');
     setErrorMsg(null);
+    setWizAppliedMsg(null);
+    setWizStepIndex(0);
   };
 
   const cbomPresetTextMap: Record<string, string> = {
@@ -163,6 +195,23 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
     pqc_ready: wizardUi.cbomPresetPqcReady.title,
     https_pqc_chain: wizardUi.cbomPresetHttpsChain.title,
   };
+
+  const loadedChipsNode = loadedFiles.length > 0 && (
+    <div className="flex flex-wrap items-center gap-2 pt-2">
+      <span className="text-[10px] font-mono uppercase text-gray-400">
+        {ui.analyzedFilesLabel(loadedFiles.length)}
+      </span>
+      {loadedFiles.map((f) => (
+        <span
+          key={f.name}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-[11px] font-mono text-gray-200"
+        >
+          <FileJson className="w-3 h-3 text-quantum-primary" />
+          <span>{f.name}</span>
+        </span>
+      ))}
+    </div>
+  );
 
   const cbomWizardSteps: WizardChoiceStep[] = (() => {
     const sourceStep: WizardChoiceStep = {
@@ -178,40 +227,118 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
       ],
     };
 
-    const middleStep: WizardChoiceStep =
+    const inputStep: WizardChoiceStep =
       wizSource === 'upload'
         ? {
-            id: 'focus',
-            stepLabel: wizardUi.cbomStepFocusLabel,
-            title: wizardUi.cbomStepFocusTitle,
-            selectedValue: wizFocus,
-            onSelect: (v) => setWizFocus(v as CbomWizardFocus),
-            options: [
-              { id: 'all', text: wizardUi.cbomFocusAll, recommended: true },
-              { id: 'critical', text: wizardUi.cbomFocusCritical },
-              { id: 'https', text: wizardUi.cbomFocusHttps },
-            ],
+            id: 'input-upload',
+            stepLabel: wizardUi.cbomInputUpload.title,
+            title: ui.dropTitle,
+            selectedValue: 'upload',
+            onSelect: () => {},
+            hideOptions: true,
+            canProceed: loadedFiles.length > 0,
+            renderBody: () => (
+              <div className="space-y-3">
+                <div className="flex items-center justify-end">
+                  <span className="text-[11px] font-mono text-emerald-300 flex items-center gap-1.5">
+                    <Lock className="w-3.5 h-3.5" />
+                    {ui.localRamBadge}
+                  </span>
+                </div>
+                <div
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    void handleFileUpload(e.dataTransfer.files);
+                  }}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="border-2 border-dashed border-white/15 hover:border-quantum-primary/50 hover:bg-quantum-primary/[0.03] rounded-2xl p-7 text-center transition-all cursor-pointer space-y-2.5"
+                >
+                  <input
+                    ref={fileInputRef}
+                    id="cbom-file-input"
+                    type="file"
+                    multiple
+                    accept=".json,.pem,.crt,.cer,.csr,.key,.pub,.ts,.tsx,.js,.jsx,.py,.java,.go,.rs,.yaml,.yml,.conf,.env,.txt"
+                    onChange={(e) => void handleFileUpload(e.target.files)}
+                    className="hidden"
+                  />
+                  <div className="w-12 h-12 mx-auto rounded-xl bg-quantum-primary/10 border border-quantum-primary/25 flex items-center justify-center">
+                    <Upload className="w-6 h-6 text-quantum-primary" />
+                  </div>
+                  <p className="text-sm font-sans font-bold text-white">{ui.dropTitle}</p>
+                  <p className="text-xs font-mono text-gray-400">{ui.dropSubtitle}</p>
+                </div>
+                {errorMsg && (
+                  <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs font-mono text-red-300 flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    <span>{errorMsg}</span>
+                  </div>
+                )}
+                {loadedChipsNode}
+              </div>
+            ),
+            options: [],
           }
         : wizSource === 'paste'
         ? {
-            id: 'paste-type',
-            stepLabel: wizardUi.cbomStepPasteTypeLabel,
+            id: 'input-paste',
+            stepLabel: wizardUi.cbomInputPaste.title,
             title: wizardUi.cbomStepPasteTypeTitle,
-            selectedValue: wizPasteType,
-            onSelect: (v) => setWizPasteType(v as CbomWizardPasteFile),
+            selectedValue: pasteFileName,
+            onSelect: (v) => setPasteFileName(v as CbomWizardPasteFile),
+            canProceed: loadedFiles.length > 0 || pasteContent.trim().length > 0,
             options: [
               { id: 'package.json', text: wizardUi.cbomPastePackage },
               { id: 'cert.pem', text: wizardUi.cbomPastePem },
               { id: 'tls.conf', text: wizardUi.cbomPasteTls },
               { id: 'crypto.ts', text: wizardUi.cbomPasteCode },
             ],
+            renderBody: () => (
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                  <div className="sm:col-span-4">
+                    <label className="text-[10px] font-mono uppercase text-gray-400 block mb-1">
+                      {ui.virtualFileNameLabel}
+                    </label>
+                    <input
+                      type="text"
+                      value={pasteFileName}
+                      onChange={(e) => setPasteFileName(e.target.value)}
+                      placeholder={ui.virtualFileNamePlaceholder}
+                      className="w-full bg-black/70 border border-white/15 rounded-xl px-3 py-2 text-xs font-mono text-white outline-none focus:border-quantum-primary"
+                    />
+                  </div>
+                  <div className="sm:col-span-8 flex items-end justify-end">
+                    <button
+                      id="cbom-scan-pasted-btn"
+                      type="button"
+                      disabled={!pasteContent.trim()}
+                      onClick={handleAnalyzePasted}
+                      className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-quantum-primary hover:bg-cyan-300 disabled:opacity-35 text-black text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2"
+                    >
+                      <FileSearch className="w-4 h-4" />
+                      <span>{ui.startScanBtn}</span>
+                    </button>
+                  </div>
+                </div>
+                <textarea
+                  id="cbom-paste-textarea"
+                  value={pasteContent}
+                  onChange={(e) => setPasteContent(e.target.value)}
+                  placeholder={ui.pastePlaceholder}
+                  className="w-full h-36 bg-black/70 border border-white/15 rounded-xl p-3 text-xs font-mono text-gray-200 placeholder:text-gray-600 outline-none focus:border-quantum-primary resize-none"
+                />
+                {loadedChipsNode}
+              </div>
+            ),
           }
         : {
             id: 'preset',
             stepLabel: wizardUi.cbomStepPresetLabel,
             title: wizardUi.cbomStepPresetTitle,
             selectedValue: wizPresetId,
-            onSelect: (v) => setWizPresetId(v),
+            onSelect: (v) => handleLoadPreset(v),
             options: [
               { id: 'legacy_node', text: wizardUi.cbomPresetLegacy },
               { id: 'tls_pem', text: wizardUi.cbomPresetTlsPem },
@@ -219,21 +346,27 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
               { id: 'pqc_ready', text: wizardUi.cbomPresetPqcReady },
               { id: 'https_pqc_chain', text: wizardUi.cbomPresetHttpsChain },
             ],
+            renderBody: () => loadedChipsNode || null,
           };
 
     const exportStep: WizardChoiceStep = {
       id: 'export',
       stepLabel: wizardUi.cbomStepExportLabel,
       title: wizardUi.cbomStepExportTitle,
-      selectedValue: wizExportFormat,
-      onSelect: (v) => setWizExportFormat(v as CycloneDxSpecVersion),
+      selectedValue: exportFormat,
+      onSelect: (v) => setExportFormat(v as CycloneDxSpecVersion),
       options: [
         { id: '1.7', text: wizardUi.cbomExport17, recommended: true },
         { id: '1.6', text: wizardUi.cbomExport16 },
       ],
+      renderBody: () => (
+        <p className="text-xs font-sans text-gray-300 leading-relaxed">
+          {exportFormat === '1.7' ? ui.exportFormatNote17 : ui.exportFormatNote16}
+        </p>
+      ),
     };
 
-    return [sourceStep, middleStep, exportStep];
+    return [sourceStep, inputStep, exportStep];
   })();
 
   const cbomSummaryRows: WizardSummaryRow[] = [
@@ -246,74 +379,52 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
           ? wizardUi.cbomInputPaste.title
           : wizardUi.cbomInputPreset.title,
     },
-    wizSource === 'upload'
-      ? {
-          label: wizardUi.cbomStepFocusLabel,
-          value:
-            wizFocus === 'all'
-              ? wizardUi.cbomFocusAll.title
-              : wizFocus === 'critical'
-              ? wizardUi.cbomFocusCritical.title
-              : wizardUi.cbomFocusHttps.title,
-        }
-      : wizSource === 'paste'
-      ? { label: wizardUi.cbomStepPasteTypeLabel, value: wizPasteType }
-      : {
-          label: wizardUi.cbomStepPresetLabel,
-          value: cbomPresetTextMap[wizPresetId] || wizPresetId,
-        },
+    {
+      label: ui.analyzedFilesLabel(loadedFiles.length),
+      value: loadedFiles.length > 0 ? loadedFiles.map((f) => f.name).join(', ') : '—',
+    },
     {
       label: wizardUi.cbomStepExportLabel,
-      value: wizExportFormat === '1.7' ? wizardUi.cbomExport17.title : wizardUi.cbomExport16.title,
+      value: exportFormat === '1.7' ? wizardUi.cbomExport17.title : wizardUi.cbomExport16.title,
     },
   ];
 
   const handleApplyCbomWizard = () => {
-    setExportFormat(wizExportFormat);
     setErrorMsg(null);
-    setSearchQuery('');
-
+    if (wizSource === 'paste' && pasteContent.trim() && loadedFiles.length === 0) {
+      handleAnalyzePasted();
+    }
     if (wizSource === 'preset') {
       handleLoadPreset(wizPresetId);
       setWizAppliedMsg(
-        wizardUi.cbomAppliedPresetMsg(cbomPresetTextMap[wizPresetId] || wizPresetId, wizExportFormat)
+        wizardUi.cbomAppliedPresetMsg(cbomPresetTextMap[wizPresetId] || wizPresetId, exportFormat)
       );
-      setTimeout(() => {
-        const targetId =
-          wizPresetId === 'https_pqc_chain' ? 'cbom-https-split-panel' : 'cbom-export-json-btn';
-        document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }, 90);
-      return;
+    } else if (wizSource === 'paste') {
+      setWizAppliedMsg(wizardUi.cbomAppliedPasteMsg(pasteFileName, exportFormat));
+    } else {
+      setWizAppliedMsg(wizardUi.cbomAppliedUploadMsg(exportFormat));
     }
 
-    if (wizSource === 'paste') {
-      setInputMode('paste');
-      setPasteFileName(wizPasteType);
-      setRiskFilter('all');
-      setWizAppliedMsg(wizardUi.cbomAppliedPasteMsg(wizPasteType, wizExportFormat));
-      setTimeout(() => {
-        const el = document.getElementById('cbom-paste-textarea');
-        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        el?.focus();
-      }, 80);
-      return;
-    }
-
-    setInputMode('upload');
-    setRiskFilter(wizFocus === 'critical' ? 'critical' : 'all');
-    setWizAppliedMsg(wizardUi.cbomAppliedUploadMsg(wizExportFormat));
     setTimeout(() => {
-      fileInputRef.current?.click();
-    }, 60);
+      const targetId =
+        wizPresetId === 'https_pqc_chain' && wizSource === 'preset'
+          ? 'cbom-https-split-panel'
+          : 'cbom-results-section';
+      document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 90);
   };
 
   const handleResetCbomWizard = () => {
     setWizSource('upload');
-    setWizFocus('all');
-    setWizPasteType('package.json');
     setWizPresetId('legacy_node');
-    setWizExportFormat('1.7');
+    setExportFormat('1.7');
     setWizAppliedMsg(null);
+    setWizStepIndex(0);
+    setLoadedFiles([]);
+    setPasteContent('');
+    setSearchQuery('');
+    setRiskFilter('all');
+    setErrorMsg(null);
   };
 
   return (
@@ -334,9 +445,7 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
                   {ui.headerBadge(exportFormat)}
                 </span>
               </div>
-              <p className="text-xs text-gray-400 font-sans mt-1">
-                {ui.subtitle}
-              </p>
+              <p className="text-xs text-gray-400 font-sans mt-1">{ui.subtitle}</p>
             </div>
           </div>
 
@@ -364,74 +473,9 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
             )}
           </div>
         </div>
-
-        {/* CycloneDX Export Format Selector (1.7 default recommended / 1.6 compatibility) */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 rounded-xl bg-black/50 border border-white/10 px-4 py-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
-              {ui.exportFormatLabel}:
-            </span>
-            <div
-              role="radiogroup"
-              aria-label={ui.exportFormatLabel}
-              className="inline-flex p-1 rounded-xl bg-white/5 border border-white/10 gap-1"
-            >
-              <button
-                id="cbom-format-17-btn"
-                type="button"
-                role="radio"
-                aria-checked={exportFormat === '1.7'}
-                onClick={() => setExportFormat('1.7')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
-                  exportFormat === '1.7'
-                    ? 'bg-quantum-primary text-black'
-                    : 'text-gray-300 hover:text-white hover:bg-white/5'
-                }`}
-              >
-                <span>{ui.exportFormat17Label}</span>
-                <span
-                  className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${
-                    exportFormat === '1.7'
-                      ? 'bg-black/20 text-black'
-                      : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                  }`}
-                >
-                  {ui.exportFormat17Badge}
-                </span>
-              </button>
-              <button
-                id="cbom-format-16-btn"
-                type="button"
-                role="radio"
-                aria-checked={exportFormat === '1.6'}
-                onClick={() => setExportFormat('1.6')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
-                  exportFormat === '1.6'
-                    ? 'bg-quantum-primary text-black'
-                    : 'text-gray-300 hover:text-white hover:bg-white/5'
-                }`}
-              >
-                <span>{ui.exportFormat16Label}</span>
-                <span
-                  className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${
-                    exportFormat === '1.6'
-                      ? 'bg-black/20 text-black'
-                      : 'bg-white/10 text-gray-300'
-                  }`}
-                >
-                  {ui.exportFormat16Badge}
-                </span>
-              </button>
-            </div>
-          </div>
-
-          <p className="text-[11px] font-sans text-gray-300 leading-snug lg:text-right max-w-xl">
-            {exportFormat === '1.7' ? ui.exportFormatNote17 : ui.exportFormatNote16}
-          </p>
-        </div>
       </div>
 
-      {/* Guided Selection Wizard */}
+      {/* Guided Selection Wizard (Contains Upload / Paste / Preset panels individually inside Step 2) */}
       <PqcGuidedWizard
         id="cbom-guided-wizard"
         storageKey="qe_pqc_wizard_cbom"
@@ -440,6 +484,24 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
         steps={cbomWizardSteps}
         summaryStepLabel={wizardUi.cbomStepSummaryLabel}
         summaryRows={cbomSummaryRows}
+        summaryCustomBody={
+          report ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs font-mono text-emerald-200">
+              <span>
+                {report.summary.totalAssets} asset rilevati in {report.summary.totalFilesScanned} file · PQC Readiness:{' '}
+                <strong className="text-white tabular-nums">{report.summary.pqcReadinessPercent}%</strong>
+              </span>
+              <button
+                type="button"
+                onClick={handleExportCycloneDx}
+                className="px-3.5 py-1.5 rounded-lg bg-quantum-primary hover:bg-cyan-300 text-black font-black text-[11px] uppercase cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>{ui.exportBtn(exportFormat)}</span>
+              </button>
+            </div>
+          ) : null
+        }
         applyButtonLabel={
           wizSource === 'preset'
             ? wizardUi.cbomApplyPresetBtn
@@ -449,191 +511,15 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
         }
         appliedMessage={wizAppliedMsg}
         ui={wizardUi}
+        controlledIndex={wizStepIndex}
+        onIndexChange={setWizStepIndex}
         onApply={handleApplyCbomWizard}
         onReset={handleResetCbomWizard}
       />
 
-      {/* Input Workbench: Upload / Paste + 1-Click Presets */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-8 bg-black/60 border border-white/10 rounded-2xl p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/10">
-            <div className="inline-flex p-1 rounded-xl bg-white/5 border border-white/10">
-              <button
-                type="button"
-                onClick={() => setInputMode('upload')}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                  inputMode === 'upload' ? 'bg-quantum-primary text-black' : 'text-gray-400 hover:text-white'
-                }`}
-              >
-                <Upload className="w-3.5 h-3.5" />
-                <span>{ui.tabUpload}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setInputMode('paste')}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                  inputMode === 'paste' ? 'bg-quantum-primary text-black' : 'text-gray-400 hover:text-white'
-                }`}
-              >
-                <FileCode2 className="w-3.5 h-3.5" />
-                <span>{ui.tabPaste}</span>
-              </button>
-            </div>
-            <span className="text-[11px] font-mono text-emerald-300 flex items-center gap-1.5">
-              <Lock className="w-3.5 h-3.5" />
-              {ui.localRamBadge}
-            </span>
-          </div>
-
-          {inputMode === 'upload' ? (
-            <div
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                void handleFileUpload(e.dataTransfer.files);
-              }}
-              onClick={() => fileInputRef.current?.click()}
-              className="border-2 border-dashed border-white/15 hover:border-quantum-primary/50 hover:bg-quantum-primary/[0.03] rounded-2xl p-7 text-center transition-all cursor-pointer space-y-2.5"
-            >
-              <input
-                ref={fileInputRef}
-                id="cbom-file-input"
-                type="file"
-                multiple
-                accept=".json,.pem,.crt,.cer,.csr,.key,.pub,.ts,.tsx,.js,.jsx,.py,.java,.go,.rs,.yaml,.yml,.conf,.env,.txt"
-                onChange={(e) => void handleFileUpload(e.target.files)}
-                className="hidden"
-              />
-              <div className="w-12 h-12 mx-auto rounded-xl bg-quantum-primary/10 border border-quantum-primary/25 flex items-center justify-center">
-                <Upload className="w-6 h-6 text-quantum-primary" />
-              </div>
-              <p className="text-sm font-sans font-bold text-white">
-                {ui.dropTitle}
-              </p>
-              <p className="text-xs font-mono text-gray-400">
-                {ui.dropSubtitle}
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                <div className="sm:col-span-4">
-                  <label className="text-[10px] font-mono uppercase text-gray-400 block mb-1">
-                    {ui.virtualFileNameLabel}
-                  </label>
-                  <input
-                    type="text"
-                    value={pasteFileName}
-                    onChange={(e) => setPasteFileName(e.target.value)}
-                    placeholder={ui.virtualFileNamePlaceholder}
-                    className="w-full bg-black/70 border border-white/15 rounded-xl px-3 py-2 text-xs font-mono text-white outline-none focus:border-quantum-primary"
-                  />
-                </div>
-                <div className="sm:col-span-8 flex items-end justify-end">
-                  <button
-                    id="cbom-scan-pasted-btn"
-                    type="button"
-                    disabled={!pasteContent.trim()}
-                    onClick={handleAnalyzePasted}
-                    className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-quantum-primary hover:bg-cyan-300 disabled:opacity-35 text-black text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2"
-                  >
-                    <FileSearch className="w-4 h-4" />
-                    <span>{ui.startScanBtn}</span>
-                  </button>
-                </div>
-              </div>
-              <textarea
-                id="cbom-paste-textarea"
-                value={pasteContent}
-                onChange={(e) => setPasteContent(e.target.value)}
-                placeholder={ui.pastePlaceholder}
-                className="w-full h-36 bg-black/70 border border-white/15 rounded-xl p-3 text-xs font-mono text-gray-200 placeholder:text-gray-600 outline-none focus:border-quantum-primary resize-none"
-              />
-            </div>
-          )}
-
-          {errorMsg && (
-            <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs font-mono text-red-300 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>{errorMsg}</span>
-            </div>
-          )}
-
-          {loadedFiles.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <span className="text-[10px] font-mono uppercase text-gray-400">
-                {ui.analyzedFilesLabel(loadedFiles.length)}
-              </span>
-              {loadedFiles.map((f) => (
-                <span
-                  key={f.name}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-[11px] font-mono text-gray-200"
-                >
-                  <FileJson className="w-3 h-3 text-quantum-primary" />
-                  <span>{f.name}</span>
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Sample Presets Sidebar */}
-        <div className="lg:col-span-4 bg-black/60 border border-white/10 rounded-2xl p-5 space-y-3">
-          <div className="flex items-center gap-2 pb-2 border-b border-white/10">
-            <Sparkles className="w-4 h-4 text-quantum-primary" />
-            <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-white">
-              {ui.presetsTitle}
-            </h3>
-          </div>
-          <div className="space-y-2.5">
-            {CBOM_SAMPLE_PRESETS.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => handleLoadPreset(preset.id)}
-                className="w-full text-left p-3 rounded-xl bg-white/[0.03] hover:bg-quantum-primary/10 border border-white/10 hover:border-quantum-primary/40 transition-all cursor-pointer space-y-1"
-              >
-                <div className="text-xs font-sans font-bold text-white">{preset.label}</div>
-                <p className="text-[11px] font-sans text-gray-400 leading-snug">{preset.description}</p>
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Results Section */}
-      {!report ? (
-        <div className="bg-black/45 border border-white/10 rounded-2xl p-10 text-center space-y-4">
-          <div className="w-14 h-14 mx-auto rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center">
-            <FileSearch className="w-7 h-7 text-quantum-primary/70" />
-          </div>
-          <div className="max-w-lg mx-auto space-y-1.5">
-            <h3 className="text-base font-display font-bold text-white uppercase">
-              {ui.emptyTitle}
-            </h3>
-            <p className="text-xs sm:text-sm font-sans text-gray-400 leading-relaxed">
-              {ui.emptyDesc}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="px-4 py-2.5 rounded-xl bg-quantum-primary text-black text-xs font-black uppercase tracking-wider hover:bg-cyan-300 transition-all cursor-pointer"
-            >
-              {ui.emptyLoadBtn}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleLoadPreset('legacy_node')}
-              className="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-white text-xs font-mono font-bold transition-all cursor-pointer"
-            >
-              {ui.emptyPresetBtn}
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-5">
+      {/* Results Section — shown once files/snippet/preset have been loaded */}
+      {report && (
+        <div id="cbom-results-section" className="space-y-5">
           {/* 4 Summary KPI Cards (single elevation, tabular-nums) */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="p-4 rounded-2xl bg-black/60 border border-white/10 space-y-1">

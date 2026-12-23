@@ -12,6 +12,11 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { CyberInternalTarget } from '../../data/cyberHubModules';
+import { useSubpageLang } from '../../lib/cyberHubSubpageI18n';
+import { QC1 } from './subpageStringsQcPart1';
+import { QC2 } from './subpageStringsQcPart2';
+import { QC_LEGACY } from './subpageStringsQcLegacy';
+import { D26B } from './subpageStringsDec2026b';
 
 async function copyTextSafely(text: string): Promise<boolean> {
   try {
@@ -45,6 +50,7 @@ export function HndlRiskAnalyzerSubPage({
 }: {
   onNavigateToTool: (target: CyberInternalTarget) => void;
 }) {
+  const { t10 } = useSubpageLang();
   const [dataType, setDataType] = useState<'mutui' | 'sanitari' | 'industriali'>('mutui');
   const [secrecyYears, setSecrecyYears] = useState<number>(15);
   const [algorithm, setAlgorithm] = useState<'RSA-2048' | 'ECC-256' | 'AES-128'>('RSA-2048');
@@ -69,38 +75,38 @@ export function HndlRiskAnalyzerSubPage({
       level,
       estimatedCrackingWindow:
         algorithm === 'AES-128'
-          ? 'Riduzione sicurezza simmetrica a 64-bit equivalenti (Grover)'
-          : 'Compromissione integrale tramite algoritmo di Shor su QPU FTQC (2029–2033)',
+          ? t10(QC1.hndl_grover)
+          : t10(QC1.hndl_shor),
     };
-  }, [dataType, secrecyYears, algorithm]);
+  }, [dataType, secrecyYears, algorithm, t10]);
 
   const priorityRows = [
     {
-      dataset: 'Archivio Mutui, Garanzie & Contratti Long-Term',
-      retention: '20–30 anni',
+      dataset: t10(QC1.hndl_r1_ds),
+      retention: t10(QC1.hndl_r1_rt),
       currentAlgo: 'RSA-2048 / TLS 1.2',
-      priority: 'P1 — Immediata',
+      priority: t10(QC1.hndl_r1_pr),
       target: 'ML-KEM-768 + AES-256-GCM',
     },
     {
-      dataset: 'Cartelle Cliniche & Dati Sanitari / Polizze Vita',
-      retention: '25+ anni',
+      dataset: t10(QC1.hndl_r2_ds),
+      retention: t10(QC1.hndl_r2_rt),
       currentAlgo: 'ECC P-256 / ECIES',
-      priority: 'P1 — Immediata',
-      target: 'X25519 + ML-KEM-768 Ibrido',
+      priority: t10(QC1.hndl_r1_pr),
+      target: t10(QC1.hndl_r2_tg),
     },
     {
-      dataset: 'Segreti Industriali, Brevetti & Sorgenti R&D',
-      retention: '15–25 anni',
+      dataset: t10(QC1.hndl_r3_ds),
+      retention: t10(QC1.hndl_r3_rt),
       currentAlgo: 'RSA-2048 / S/MIME',
-      priority: 'P2 — Entro 12 mesi',
-      target: 'Cassaforte PQC + Firma ML-DSA-65',
+      priority: t10(QC1.hndl_r3_pr),
+      target: t10(QC1.hndl_r3_tg),
     },
     {
-      dataset: 'Backup Incrementali Data Lake (AES-128)',
-      retention: '7–10 anni',
+      dataset: t10(QC1.hndl_r4_ds),
+      retention: t10(QC1.hndl_r4_rt),
       currentAlgo: 'AES-128-CBC',
-      priority: 'P3 — Upgrade a AES-256',
+      priority: t10(QC1.hndl_r4_pr),
       target: 'AES-256-GCM + Wrapping ML-KEM-768',
     },
   ];
@@ -110,16 +116,16 @@ export function HndlRiskAnalyzerSubPage({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div className="lg:col-span-7 bg-[#0E1621] border border-slate-800 rounded-xl p-5 space-y-4">
           <h2 className="text-sm font-mono uppercase tracking-wider text-[#06B6D4] font-bold">
-            Parametri Esposizione HNDL
+            {t10(QC1.hndl_paramsTitle)}
           </h2>
 
           <div className="space-y-2">
-            <label className="block text-xs font-mono text-slate-400">Tipologia Dati</label>
+            <label className="block text-xs font-mono text-slate-400">{t10(QC1.hndl_dataType)}</label>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               {[
-                { id: 'mutui', label: 'Mutui / Contratti' },
-                { id: 'sanitari', label: 'Dati Sanitari' },
-                { id: 'industriali', label: 'Segreti Industriali' },
+                { id: 'mutui', label: t10(QC1.hndl_dt_mutui) },
+                { id: 'sanitari', label: t10(QC1.hndl_dt_sanitari) },
+                { id: 'industriali', label: t10(QC1.hndl_dt_industriali) },
               ].map((opt) => (
                 <button
                   key={opt.id}
@@ -140,9 +146,9 @@ export function HndlRiskAnalyzerSubPage({
           <div className="space-y-2">
             <div className="flex items-center justify-between text-xs font-mono">
               <label htmlFor="hndl-years-slider" className="text-slate-400">
-                Durata Segretezza Richiesta
+                {t10(QC1.hndl_secrecyLabel)}
               </label>
-              <span className="text-[#F59E0B] font-bold tabular-nums">{secrecyYears} anni</span>
+              <span className="text-[#F59E0B] font-bold tabular-nums">{secrecyYears} {secrecyYears === 1 ? t10(QC1.hndl_year) : t10(QC1.hndl_years)}</span>
             </div>
             <input
               id="hndl-years-slider"
@@ -154,14 +160,14 @@ export function HndlRiskAnalyzerSubPage({
               className="w-full accent-[#06B6D4] cursor-pointer"
             />
             <div className="flex justify-between text-[10px] font-mono text-slate-500 tabular-nums">
-              <span>1 anno</span>
-              <span>15 anni</span>
-              <span>30 anni</span>
+              <span>1 {t10(QC1.hndl_year)}</span>
+              <span>15 {t10(QC1.hndl_years)}</span>
+              <span>30 {t10(QC1.hndl_years)}</span>
             </div>
           </div>
 
           <div className="space-y-2">
-            <label className="block text-xs font-mono text-slate-400">Algoritmo Crittografico Attuale</label>
+            <label className="block text-xs font-mono text-slate-400">{t10(QC1.hndl_algoLabel)}</label>
             <div className="grid grid-cols-3 gap-2">
               {(['RSA-2048', 'ECC-256', 'AES-128'] as const).map((alg) => (
                 <button
@@ -184,7 +190,7 @@ export function HndlRiskAnalyzerSubPage({
         <div className="lg:col-span-5 bg-[#0E1621] border border-[#F59E0B]/40 rounded-xl p-5 flex flex-col justify-between gap-4">
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-mono uppercase text-slate-400">Indice Rischio HNDL</span>
+              <span className="text-xs font-mono uppercase text-slate-400">{t10(QC1.hndl_indexLabel)}</span>
               <span className="text-xs font-mono text-slate-400 tabular-nums">
                 Score {evaluation.score}/100
               </span>
@@ -211,7 +217,7 @@ export function HndlRiskAnalyzerSubPage({
                       : 'text-[#06B6D4]'
                   }`}
                 >
-                  RISCHIO {evaluation.level}
+                  {t10(QC1.hndl_riskPrefix)} {t10(QC1[`hndl_lvl_${evaluation.level}`])}
                 </p>
                 <p className="text-xs text-slate-400 mt-0.5">{evaluation.estimatedCrackingWindow}</p>
               </div>
@@ -224,7 +230,7 @@ export function HndlRiskAnalyzerSubPage({
             onClick={() => onNavigateToTool('pqc_locker')}
             className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#06B6D4] hover:bg-cyan-400 text-[#06090E] text-xs font-mono font-bold cursor-pointer"
           >
-            <span>Apri Crittografia PQC (Ricifra Dati)</span>
+            <span>{t10(QC1.hndl_ctaBtn)}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
@@ -234,18 +240,18 @@ export function HndlRiskAnalyzerSubPage({
       <div className="bg-[#0E1621] border border-slate-800 rounded-xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-800">
           <h3 className="text-xs font-mono uppercase tracking-wider text-white font-bold">
-            Tabella Priorità Dati da Ricifrare (Harvest Now, Decrypt Later)
+            {t10(QC1.hndl_tableTitle)}
           </h3>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-[#0B111A] text-slate-400 font-mono uppercase text-[10px]">
               <tr>
-                <th className="py-3 px-4">Archivio / Dataset</th>
-                <th className="py-3 px-4">Retention</th>
-                <th className="py-3 px-4">Algoritmo Attuale</th>
-                <th className="py-3 px-4">Priorità</th>
-                <th className="py-3 px-4">Target Post-Quantistico</th>
+                <th className="py-3 px-4">{t10(QC1.hndl_th_dataset)}</th>
+                <th className="py-3 px-4">{t10(QC1.hndl_th_ret)}</th>
+                <th className="py-3 px-4">{t10(QC1.hndl_th_algo)}</th>
+                <th className="py-3 px-4">{t10(QC1.hndl_th_prio)}</th>
+                <th className="py-3 px-4">{t10(QC1.hndl_th_target)}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800">
@@ -267,31 +273,31 @@ export function HndlRiskAnalyzerSubPage({
       <div className="bg-[#0E1621] border border-[#06B6D4]/40 rounded-xl p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-xs font-mono uppercase tracking-wider text-[#06B6D4] font-bold">
-            Scadenze Finali NIST IR 8547 (27 ottobre 2026) · FIPS 203 / 204 / 205
+            {t10(QC1.hndl_nistTitle)}
           </h3>
           <span className="text-[11px] font-mono text-slate-400">
             Transition to Post-Quantum Cryptography Standards
           </span>
         </div>
         <p className="text-xs text-slate-300 leading-relaxed">
-          Il rapporto finale <strong>NIST IR 8547</strong> elimina la distinzione della bozza 2024: <strong>tutti</strong> gli algoritmi classici a chiave pubblica vulnerabili a Shor (RSA, ECDSA, EdDSA, Diffie-Hellman — indipendentemente dalla lunghezza chiave, inclusi RSA-3072, P-256 ed Ed25519) seguono le stesse scadenze di transizione verso <strong>ML-KEM (FIPS 203)</strong>, <strong>ML-DSA (FIPS 204)</strong> e <strong>SLH-DSA (FIPS 205)</strong>.
+          {t10(QC1.hndl_nistBody)}
         </p>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs font-mono">
           <div className="p-3 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
-            <span className="text-[#F59E0B] font-bold block">Dopo 31/12/2030 · Deprecati</span>
-            <span className="text-slate-300 font-sans">Algoritmi a chiave pubblica vulnerabili fortemente sconsigliati e considerati rischio accettato.</span>
+            <span className="text-[#F59E0B] font-bold block">{t10(QC1.hndl_nistC1T)}</span>
+            <span className="text-slate-300 font-sans">{t10(QC1.hndl_nistC1D)}</span>
           </div>
           <div className="p-3 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
-            <span className="text-red-400 font-bold block">Dopo 31/12/2035 · Vietati (Disallowed)</span>
-            <span className="text-slate-300 font-sans">Non più approvati per proteggere dati o sistemi conformi NIST (salvo limitati casi storici di decifratura).</span>
+            <span className="text-red-400 font-bold block">{t10(QC1.hndl_nistC2T)}</span>
+            <span className="text-slate-300 font-sans">{t10(QC1.hndl_nistC2D)}</span>
           </div>
           <div className="p-3 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
-            <span className="text-[#00E676] font-bold block">Scadenze Federali USA (EO 14412 / OMB M-26-15)</span>
-            <span className="text-slate-300 font-sans">Sistemi critici/HVA federali USA: key establishment PQC entro fine 2030 e firme PQC entro fine 2031. <strong>Non sono obblighi diretti per i clienti italiani.</strong></span>
+            <span className="text-[#00E676] font-bold block">{t10(QC1.hndl_nistC3T)}</span>
+            <span className="text-slate-300 font-sans">{t10(QC1.hndl_nistC3D)}</span>
           </div>
         </div>
         <p className="text-[11px] text-slate-400 leading-relaxed pt-1">
-          Nota applicabilità: le scadenze 2030/2031 citate nel quadro federale statunitense (NIST IR 8547 / EO 14412 / OMB M-26-15) si applicano ai sistemi federali USA e fungono per le organizzazioni italiane ed europee da riferimento tecnico e di pianificazione (non da obbligo legale diretto).
+          {t10(QC1.hndl_nistNote)}
         </p>
       </div>
     </div>
@@ -301,17 +307,33 @@ export function HndlRiskAnalyzerSubPage({
 /* ============================================================================
  * 6. CRYPTO-AGILITY AS A SERVICE
  * ========================================================================== */
-export function CryptoAgilitySubPage() {
+export function CryptoAgilitySubPage({
+  onNavigateToTool,
+}: {
+  onNavigateToTool?: (target: CyberInternalTarget) => void;
+} = {}) {
+  const { t10 } = useSubpageLang();
+  const [checkedGuide, setCheckedGuide] = useState<Record<string, boolean>>({});
   const [profile, setProfile] = useState<'banking_standard' | 'high_pqc' | 'hybrid_transition'>(
     'hybrid_transition'
   );
   const [format, setFormat] = useState<'json' | 'yaml'>('json');
   const [copied, setCopied] = useState(false);
 
+  const guideItems = [
+    { id: 'p1', text: t10(D26B.ca_p1) },
+    { id: 'p2', text: t10(D26B.ca_p2) },
+    { id: 'p3', text: t10(D26B.ca_p3) },
+    { id: 'p4', text: t10(D26B.ca_p4) },
+    { id: 'p5', text: t10(D26B.ca_p5) },
+    { id: 'p6', text: t10(D26B.ca_p6) },
+  ];
+  const guideDone = guideItems.filter((item) => checkedGuide[item.id]).length;
+
   const policyText = useMemo(() => {
     const configs = {
       banking_standard: {
-        profile: 'Bancario Standard (Transitorio)',
+        profile: t10(QC1.ca_bank),
         kem: 'ECDH-P256',
         signature: 'ECDSA-P256',
         symmetric: 'AES-256-GCM',
@@ -319,7 +341,7 @@ export function CryptoAgilitySubPage() {
         fallbackAllowed: true,
       },
       high_pqc: {
-        profile: 'Alta Sicurezza PQC (Pure NIST FIPS 203/204)',
+        profile: `${t10(QC1.ca_high)} (NIST FIPS 203/204)`,
         kem: 'ML-KEM-768',
         signature: 'ML-DSA-65',
         symmetric: 'AES-256-GCM',
@@ -327,7 +349,7 @@ export function CryptoAgilitySubPage() {
         fallbackAllowed: false,
       },
       hybrid_transition: {
-        profile: 'Ibrido Transizione (BSI / ANSSI / ENISA)',
+        profile: `${t10(QC1.ca_hyb)} (BSI / ANSSI / ENISA)`,
         kem: 'X25519-MLKEM768',
         signature: 'ECDSA-P256+ML-DSA-65',
         symmetric: 'AES-256-GCM',
@@ -369,7 +391,7 @@ export function CryptoAgilitySubPage() {
       `  allowClassicalFallback: ${configs.fallbackAllowed}`,
       '  auditLog: DORA-ICT-IMMUTABLE',
     ].join('\n');
-  }, [profile, format]);
+  }, [profile, format, t10]);
 
   const handleCopy = async () => {
     await copyTextSafely(policyText);
@@ -390,13 +412,73 @@ export function CryptoAgilitySubPage() {
   };
 
   return (
-    <div className="bg-[#0E1621] border border-slate-800 rounded-xl p-5 space-y-5">
+    <div className="space-y-4">
+      <section className="bg-[#0B111A] border border-[#10B981]/45 rounded-xl p-5 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="space-y-1">
+            <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-[#00E676]">
+              {t10(D26B.ca_guideT)}
+            </h3>
+            <p className="text-sm text-slate-300 leading-relaxed max-w-3xl">
+              {t10(D26B.ca_guideB)}
+            </p>
+          </div>
+          <span className="inline-flex items-center px-2.5 py-1 rounded border border-[#F59E0B]/50 bg-[#F59E0B]/10 text-[11px] font-mono font-semibold text-[#FBBF24] whitespace-nowrap">
+            {t10(D26B.ca_consultBadge)}
+          </span>
+        </div>
+
+        <ul className="grid grid-cols-1 md:grid-cols-2 gap-2">
+          {guideItems.map((item) => {
+            const isChecked = !!checkedGuide[item.id];
+            return (
+              <li key={item.id}>
+                <label
+                  className={`flex items-start gap-2.5 p-2.5 rounded-lg border text-xs leading-relaxed cursor-pointer transition-colors ${
+                    isChecked
+                      ? 'bg-[#10B981]/10 border-[#10B981]/50 text-[#00E676]'
+                      : 'bg-[#06090E] border-slate-800 hover:border-slate-600 text-slate-200'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={isChecked}
+                    onChange={() =>
+                      setCheckedGuide((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
+                    }
+                    className="mt-0.5 accent-[#10B981] shrink-0"
+                  />
+                  <span>{item.text}</span>
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <span className="text-xs font-mono text-slate-400 tabular-nums">
+            {guideDone} / {guideItems.length}
+          </span>
+          {onNavigateToTool && (
+            <button
+              type="button"
+              onClick={() => onNavigateToTool('pqc_cbom')}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#06B6D4] hover:bg-cyan-400 text-[#06090E] text-xs font-mono font-bold transition-colors cursor-pointer"
+            >
+              <span>{t10(D26B.ca_openCbom)}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </section>
+
+      <div className="bg-[#0E1621] border border-slate-800 rounded-xl p-5 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
           {[
-            { id: 'banking_standard', label: 'Bancario Standard' },
-            { id: 'high_pqc', label: 'Alta Sicurezza PQC' },
-            { id: 'hybrid_transition', label: 'Ibrido Transizione' },
+            { id: 'banking_standard', label: t10(QC1.ca_bank) },
+            { id: 'high_pqc', label: t10(QC1.ca_high) },
+            { id: 'hybrid_transition', label: t10(QC1.ca_hyb) },
           ].map((p) => (
             <button
               key={p.id}
@@ -434,7 +516,7 @@ export function CryptoAgilitySubPage() {
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#10B981]/20 border border-[#10B981]/50 text-[#00E676] text-xs font-mono font-bold cursor-pointer"
           >
             {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-            <span>{copied ? 'Copiato' : 'Copia Policy'}</span>
+            <span>{copied ? t10(QC1.ca_copied) : t10(QC1.ca_copy)}</span>
           </button>
           <button
             type="button"
@@ -442,7 +524,7 @@ export function CryptoAgilitySubPage() {
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#06B6D4]/20 border border-[#06B6D4]/50 text-[#06B6D4] text-xs font-mono font-bold cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>Scarica .{format}</span>
+            <span>{t10(QC1.ca_dl)} .{format}</span>
           </button>
         </div>
       </div>
@@ -450,6 +532,7 @@ export function CryptoAgilitySubPage() {
       <pre className="bg-[#06090E] border border-slate-800 rounded-xl p-4 text-xs font-mono text-[#06B6D4] overflow-x-auto leading-relaxed">
         {policyText}
       </pre>
+      </div>
     </div>
   );
 }
@@ -458,6 +541,7 @@ export function CryptoAgilitySubPage() {
  * 7. SISTEMI LEGACY & PAGAMENTI
  * ========================================================================== */
 export function LegacyPaymentsSubPage() {
+  const { t10 } = useSubpageLang();
   type InfraId = 'zos' | 'swift' | 'atm' | 'pos';
   const [selectedInfra, setSelectedInfra] = useState<InfraId>('zos');
   const [checkedByInfra, setCheckedByInfra] = useState<Record<InfraId, Record<string, boolean>>>({
@@ -469,47 +553,47 @@ export function LegacyPaymentsSubPage() {
 
   const infraData = {
     zos: {
-      title: 'Mainframe IBM z/OS & ICSF',
-      hsmReq: 'Crypto Express8S / Firmware supporto ML-KEM & Dilithium',
-      plan: '1. Censimento dataset RACF/ICSF · 2. Abilitazione wrapping ibrido · 3. Offload TLS su gateway PQC.',
+      title: t10(QC_LEGACY.zos_title),
+      hsmReq: t10(QC_LEGACY.zos_hsm),
+      plan: t10(QC_LEGACY.zos_plan),
       checklist: [
-        { id: 'hsm_fw', label: 'Verifica Crypto Express8S e microcode ICSF per algoritmi PQC' },
-        { id: 'tls_proxy', label: 'Offload AT-TLS verso gateway ibrido X25519+ML-KEM-768' },
-        { id: 'key_wrap', label: 'Migrazione master key wrapping da 3DES ad AES-256-KWP' },
-        { id: 'firmware_ota', label: 'Test regressione batch CICS/COBOL in finestra DORA' },
+        { id: 'hsm_fw', label: t10(QC_LEGACY.zos_c1) },
+        { id: 'tls_proxy', label: t10(QC_LEGACY.zos_c2) },
+        { id: 'key_wrap', label: t10(QC_LEGACY.zos_c3) },
+        { id: 'firmware_ota', label: t10(QC_LEGACY.zos_c4) },
       ],
     },
     swift: {
-      title: 'Reti Interbancarie SWIFT / SEPA',
-      hsmReq: 'HSM certificati PCI PTS HSM v4 / FIPS 140-3 Level 3',
-      plan: '1. Separazione canali ISO 20022 · 2. Tunneling IPSec/TLS ibrido inter-sede · 3. Test latenza VoP.',
+      title: t10(QC_LEGACY.swift_title),
+      hsmReq: t10(QC_LEGACY.swift_hsm),
+      plan: t10(QC_LEGACY.swift_plan),
       checklist: [
-        { id: 'hsm_fw', label: 'Audit HSM Alliance Gateway / Sagittarius per FIPS 140-3' },
-        { id: 'tls_proxy', label: 'Tunnel IPSec/TLS ibrido su nodi interbancari SWIFTNet' },
-        { id: 'key_wrap', label: 'Rotazione chiavi firma messaggi ISO 20022 & Instant SEPA' },
-        { id: 'firmware_ota', label: 'Validazione latenza Verification of Payee (VoP) con handshake PQC' },
+        { id: 'hsm_fw', label: t10(QC_LEGACY.swift_c1) },
+        { id: 'tls_proxy', label: t10(QC_LEGACY.swift_c2) },
+        { id: 'key_wrap', label: t10(QC_LEGACY.swift_c3) },
+        { id: 'firmware_ota', label: t10(QC_LEGACY.swift_c4) },
       ],
     },
     atm: {
-      title: 'Parco Sportelli ATM',
-      hsmReq: 'EPP (Encrypting Pin Pad) con supporto firma firmware PQC',
-      plan: '1. Audit chiavi RSA-2048 RKL · 2. Aggiornamento middleware XFS · 3. Piano sostituzione EPP datati.',
+      title: t10(QC_LEGACY.atm_title),
+      hsmReq: t10(QC_LEGACY.atm_hsm),
+      plan: t10(QC_LEGACY.atm_plan),
       checklist: [
-        { id: 'hsm_fw', label: 'Inventario moduli EPP e verifica supporto Remote Key Loading PQC' },
-        { id: 'tls_proxy', label: 'Canale VPN ibrido tra concentratore ATM e Host Autorizzativo' },
-        { id: 'key_wrap', label: 'Dismissione chiavi TR-31 legacy a favore di blocchi AES-256' },
-        { id: 'firmware_ota', label: 'Piano sostituzione hardware sportelli fine vita (EoS)' },
+        { id: 'hsm_fw', label: t10(QC_LEGACY.atm_c1) },
+        { id: 'tls_proxy', label: t10(QC_LEGACY.atm_c2) },
+        { id: 'key_wrap', label: t10(QC_LEGACY.atm_c3) },
+        { id: 'firmware_ota', label: t10(QC_LEGACY.atm_c4) },
       ],
     },
     pos: {
-      title: 'Terminali POS & Acquiring',
-      hsmReq: 'Aggiornamento Root CA per download OTA chiavi DUKPT/AES-256',
-      plan: '1. Inventario modelli legacy · 2. Migrazione AES-DUKPT · 3. Firma firmware ML-DSA per terminali next-gen.',
+      title: t10(QC_LEGACY.pos_title),
+      hsmReq: t10(QC_LEGACY.pos_hsm),
+      plan: t10(QC_LEGACY.pos_plan),
       checklist: [
-        { id: 'hsm_fw', label: 'Compatibilità Acquiring HSM con schema AES-DUKPT' },
-        { id: 'tls_proxy', label: 'Gateway TLS ibrido per concentrazione flussi TMS / Acquiring' },
-        { id: 'key_wrap', label: 'Aggiornamento Root CA firma pacchetti OTA con ML-DSA-65' },
-        { id: 'firmware_ota', label: 'Pianificazione rollout firmware su flotta terminali attivi' },
+        { id: 'hsm_fw', label: t10(QC_LEGACY.pos_c1) },
+        { id: 'tls_proxy', label: t10(QC_LEGACY.pos_c2) },
+        { id: 'key_wrap', label: t10(QC_LEGACY.pos_c3) },
+        { id: 'firmware_ota', label: t10(QC_LEGACY.pos_c4) },
       ],
     },
   }[selectedInfra];
@@ -521,10 +605,10 @@ export function LegacyPaymentsSubPage() {
     <div className="space-y-5">
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
-          { id: 'zos', label: 'Mainframe z/OS' },
-          { id: 'swift', label: 'SWIFT / SEPA' },
-          { id: 'atm', label: 'Sportelli ATM' },
-          { id: 'pos', label: 'Terminali POS' },
+          { id: 'zos', label: t10(QC1.lp_zos) },
+          { id: 'swift', label: t10(QC1.lp_swift) },
+          { id: 'atm', label: t10(QC1.lp_atm) },
+          { id: 'pos', label: t10(QC1.lp_pos) },
         ].map((item) => {
           const id = item.id as InfraId;
           const doneCount = Object.values(checkedByInfra[id]).filter(Boolean).length;
@@ -554,7 +638,7 @@ export function LegacyPaymentsSubPage() {
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-mono font-bold text-white">{infraData.title}</h3>
             <span className="text-xs font-mono text-[#00E676] tabular-nums">
-              {completed}/{infraData.checklist.length} verificati
+              {completed}/{infraData.checklist.length} {t10(QC1.lp_verified)}
             </span>
           </div>
           <div className="space-y-2.5 pt-1">
@@ -585,17 +669,17 @@ export function LegacyPaymentsSubPage() {
 
         <div className="lg:col-span-6 bg-[#0E1621] border border-slate-800 rounded-xl p-5 space-y-4">
           <h3 className="text-xs font-mono uppercase tracking-wider text-[#F59E0B] font-bold">
-            Requisito HSM &amp; Piano Hardware / Firmware
+            {t10(QC1.lp_hsmTitle)}
           </h3>
           <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
             <span className="text-[10px] font-mono uppercase text-slate-500 block">
-              Compatibilità HSM Richiesta
+              {t10(QC1.lp_hsmCompat)}
             </span>
             <p className="text-xs font-mono text-[#06B6D4]">{infraData.hsmReq}</p>
           </div>
           <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
             <span className="text-[10px] font-mono uppercase text-slate-500 block">
-              Piano Operativo di Adeguamento
+              {t10(QC1.lp_planLabel)}
             </span>
             <p className="text-xs text-slate-300 leading-relaxed">{infraData.plan}</p>
           </div>
@@ -609,6 +693,7 @@ export function LegacyPaymentsSubPage() {
  * 8. FIRMA CODICE & FIRMWARE (ML-DSA-65)
  * ========================================================================== */
 export function CodeSigningSubPage() {
+  const { t10 } = useSubpageLang();
   const [payload, setPayload] = useState(
     'release: banking-pos-firmware-v4.2.1\nsha256: 8f4e2a9c7d10b4c1f2e3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5'
   );
@@ -657,7 +742,7 @@ export function CodeSigningSubPage() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-mono uppercase tracking-wider text-[#06B6D4] font-bold flex items-center gap-2">
           <FileKey2 className="w-4 h-4" />
-          Simulatore Firma Digitale ML-DSA-65 (NIST FIPS 204)
+          {t10(QC1.cs_title)}
         </span>
       </div>
 
@@ -668,7 +753,7 @@ export function CodeSigningSubPage() {
           setPayload(e.target.value);
           if (signatureBundle) setVerifyState('idle');
         }}
-        placeholder="Incolla manifesto release, codice o hash SHA-256 del firmware..."
+        placeholder={t10(QC1.cs_ph)}
         className="w-full bg-[#06090E] border border-slate-700 focus:border-[#06B6D4] rounded-xl p-3 text-xs font-mono text-white outline-none resize-none"
       />
 
@@ -679,7 +764,7 @@ export function CodeSigningSubPage() {
           onClick={() => void handleSign()}
           className="px-4 py-2 rounded-lg bg-[#06B6D4] hover:bg-cyan-400 disabled:opacity-40 text-[#06090E] text-xs font-mono font-bold cursor-pointer"
         >
-          Genera Firma ML-DSA-65
+          {t10(QC1.cs_signBtn)}
         </button>
         <button
           type="button"
@@ -687,7 +772,7 @@ export function CodeSigningSubPage() {
           onClick={() => void handleVerify()}
           className="px-4 py-2 rounded-lg bg-[#06090E] border border-slate-700 hover:border-[#10B981] disabled:opacity-40 text-xs font-mono font-bold text-slate-200 cursor-pointer"
         >
-          Verifica Integrità Pacchetto
+          {t10(QC1.cs_verifyBtn)}
         </button>
       </div>
 
@@ -697,17 +782,17 @@ export function CodeSigningSubPage() {
             <span className="text-slate-400">Timestamp: {signatureBundle.timestamp}</span>
             {verifyState === 'valid' && (
               <span className="text-[#00E676] font-bold flex items-center gap-1">
-                <CheckCircle2 className="w-4 h-4" /> FIRMA VALIDA · INTEGRITÀ CONFERMATA
+                <CheckCircle2 className="w-4 h-4" /> {t10(QC1.cs_valid)}
               </span>
             )}
             {verifyState === 'tampered' && (
               <span className="text-red-400 font-bold flex items-center gap-1">
-                <AlertTriangle className="w-4 h-4" /> MANOMISSIONE RILEVATA (HASH DIVERSO)
+                <AlertTriangle className="w-4 h-4" /> {t10(QC1.cs_tampered)}
               </span>
             )}
           </div>
           <div className="text-slate-300 break-all">SHA-256 Artifact: {signatureBundle.digest}</div>
-          <div className="text-[#06B6D4] break-all">Firma PQC: {signatureBundle.signature}</div>
+          <div className="text-[#06B6D4] break-all">{t10(QC1.cs_sigLabel)} {signatureBundle.signature}</div>
         </div>
       )}
     </div>
@@ -718,6 +803,7 @@ export function CodeSigningSubPage() {
  * 9. QKD & RETI QUANTISTICHE
  * ========================================================================== */
 export function QkdNetworkSubPage() {
+  const { t10 } = useSubpageLang();
   const [distanceKm, setDistanceKm] = useState<number>(42);
   const [topology, setTopology] = useState<'point_to_point' | 'trusted_node'>('point_to_point');
 
@@ -741,24 +827,24 @@ export function QkdNetworkSubPage() {
       isLinkValid,
       verdict:
         topology === 'point_to_point' && !feasibleDirect
-          ? 'Richiesta architettura a Nodo Fidato (distanza > 85 km in fibra standard)'
+          ? t10(QC1.qkd_vNeed)
           : topology === 'trusted_node'
-          ? `Tratta ottica attiva su ${effectiveNodes} nodo/i fidato/i (${Math.round(hopKm)} km per tratta)`
-          : 'Tratta ottica diretta tecnicamente fattibile con apparati QKD DV/CV',
+          ? `${t10(QC1.qkd_tn)} (${effectiveNodes} · ${Math.round(hopKm)} km)`
+          : t10(QC1.qkd_vDirect),
     };
-  }, [distanceKm, topology]);
+  }, [distanceKm, topology, t10]);
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
       <div className="lg:col-span-6 bg-[#0E1621] border border-slate-800 rounded-xl p-5 space-y-4">
         <h2 className="text-sm font-mono font-bold uppercase text-[#06B6D4] flex items-center gap-2">
-          <Network className="w-4 h-4" /> Configuratore Tratta Ottica QKD
+          <Network className="w-4 h-4" /> {t10(QC1.qkd_title)}
         </h2>
 
         <div className="space-y-2">
           <div className="flex justify-between text-xs font-mono">
             <label htmlFor="qkd-km-slider" className="text-slate-400">
-              Distanza tra Data Center / Sedi (km)
+              {t10(QC1.qkd_distLabel)}
             </label>
             <span className="text-white font-bold tabular-nums">{distanceKm} km</span>
           </div>
@@ -774,11 +860,11 @@ export function QkdNetworkSubPage() {
         </div>
 
         <div className="space-y-2">
-          <label className="text-xs font-mono text-slate-400 block">Topologia di Rete</label>
+          <label className="text-xs font-mono text-slate-400 block">{t10(QC1.qkd_topoLabel)}</label>
           <div className="grid grid-cols-2 gap-2">
             {[
-              { id: 'point_to_point', label: 'Punto-Punto Diretto' },
-              { id: 'trusted_node', label: 'Nodo Fidato Intermedio' },
+              { id: 'point_to_point', label: t10(QC1.qkd_p2p) },
+              { id: 'trusted_node', label: t10(QC1.qkd_tn) },
             ].map((t) => (
               <button
                 key={t.id}
@@ -799,17 +885,17 @@ export function QkdNetworkSubPage() {
 
       <div className="lg:col-span-6 bg-[#0E1621] border border-slate-800 rounded-xl p-5 space-y-3 text-xs font-mono">
         <div className="flex items-center justify-between">
-          <span className="text-slate-400">Attenuazione stimata fibra (0.22 dB/km):</span>
+          <span className="text-slate-400">{t10(QC1.qkd_loss)}</span>
           <span className="text-white font-bold tabular-nums">{analysis.dbLoss} dB</span>
         </div>
         <div className="flex items-center justify-between">
-          <span className="text-slate-400">Nodi fidati necessari:</span>
+          <span className="text-slate-400">{t10(QC1.qkd_nodes)}</span>
           <span className="text-[#F59E0B] font-bold tabular-nums">{analysis.effectiveNodes}</span>
         </div>
         <div className="flex items-center justify-between">
-          <span className="text-slate-400">Key Rate stimato (ETSI 014):</span>
+          <span className="text-slate-400">{t10(QC1.qkd_rate)}</span>
           <span className="text-[#00E676] font-bold tabular-nums">
-            {analysis.keyRateKbps > 0 ? `${analysis.keyRateKbps} kbps` : 'Fuori range link diretto'}
+            {analysis.keyRateKbps > 0 ? `${analysis.keyRateKbps} kbps` : t10(QC1.qkd_oor)}
           </span>
         </div>
         <div
@@ -835,41 +921,38 @@ export function QkdNetworkSubPage() {
  * 31. PROCESSORI QUANTISTICI MODULARI (IBM Nighthawk R1, ottobre 2026)
  * ========================================================================== */
 export function ModularQuantumProcessorsSubPage() {
+  const { t10 } = useSubpageLang();
   return (
     <div className="space-y-5">
       <div className="bg-[#0E1621] border border-[#06B6D4]/40 rounded-xl p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-[#06B6D4] flex items-center gap-2">
             <Network className="w-4 h-4 shrink-0" />
-            Collegamento Modulare tra Chip Quantistici · IBM Nighthawk (Ottobre 2026)
+            {t10(QC2.mod_title)}
           </h2>
           <span className="text-[11px] font-mono text-amber-300">
-            Preprint non ancora revisionato
+            {t10(QC2.mod_badge)}
           </span>
         </div>
         <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-          Nell’ottobre 2026 IBM ha documentato (in un <strong>preprint non ancora revisionato</strong> / non peer-reviewed)
-          il collegamento fisico tra due processori superconduttori <strong>Nighthawk R1 da 120 qubit</strong> tramite
-          interconnessioni coassiali criogeniche in alluminio (<strong>l-coupler</strong>, lunghezza dell’ordine del metro),
-          progettate per scalare i computer quantistici collegando più chip distinti invece di realizzare un singolo chip
-          monolitico sempre più grande.
+          {t10(QC2.mod_body)}
         </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 font-mono text-xs tabular-nums">
           <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
-            <span className="text-[10px] uppercase text-slate-500 block">Fedeltà media trasferimento stato</span>
+            <span className="text-[10px] uppercase text-slate-500 block">{t10(QC2.mod_k1t)}</span>
             <span className="text-xl font-bold text-[#00E676]">99,00%</span>
-            <span className="text-[11px] text-slate-400 block">Picco misurato ~99,29% sui link migliori</span>
+            <span className="text-[11px] text-slate-400 block">{t10(QC2.mod_k1s)}</span>
           </div>
           <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
-            <span className="text-[10px] uppercase text-slate-500 block">Gate CZ inter-chip (medio)</span>
+            <span className="text-[10px] uppercase text-slate-500 block">{t10(QC2.mod_k2t)}</span>
             <span className="text-xl font-bold text-[#06B6D4]">94,75%</span>
-            <span className="text-[11px] text-slate-400 block">Entanglement diretto tra moduli separati</span>
+            <span className="text-[11px] text-slate-400 block">{t10(QC2.mod_k2s)}</span>
           </div>
           <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
-            <span className="text-[10px] uppercase text-slate-500 block">Scala dimostrata (Ott. 2026)</span>
+            <span className="text-[10px] uppercase text-slate-500 block">{t10(QC2.mod_k3t)}</span>
             <span className="text-xl font-bold text-white">2 × 120 q</span>
-            <span className="text-[11px] text-slate-400 block">Preprint non peer-reviewed · verso r3 (2027)</span>
+            <span className="text-[11px] text-slate-400 block">{t10(QC2.mod_k3s)}</span>
           </div>
         </div>
       </div>
@@ -878,43 +961,24 @@ export function ModularQuantumProcessorsSubPage() {
         <div className="bg-[#0E1621] border border-[#10B981]/35 rounded-xl p-5 space-y-2.5">
           <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-[#00E676] flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
-            Cosa significa concretamente
+            {t10(QC2.mod_prosT)}
           </h3>
           <ul className="space-y-2 text-xs text-slate-300 leading-relaxed list-disc pl-4">
-            <li>
-              <strong>Scalabilità modulare credibile:</strong> i collegamenti resistono a più cicli termici
-              criogenici senza rotture, riducendo il collo di bottiglia fisico del singolo wafer.
-            </li>
-            <li>
-              <strong>Entanglement multi-chip reale:</strong> non solo trasferimento passivo dello stato (99,00%),
-              ma anche operazioni a due qubit (gate CZ al 94,75%) attraverso il cavo tra i due moduli.
-            </li>
-            <li>
-              <strong>Pressione strategica sulla migrazione PQC:</strong> i tempi della roadmap hardware
-              rafforzano la necessità di avviare inventario CBOM e transizione FIPS 203/204/205 con orizzonte NIST IR 8547 (2030–2035).
-            </li>
+            <li>{t10(QC2.mod_pros1)}</li>
+            <li>{t10(QC2.mod_pros2)}</li>
+            <li>{t10(QC2.mod_pros3)}</li>
           </ul>
         </div>
 
         <div className="bg-[#0E1621] border border-[#F59E0B]/40 rounded-xl p-5 space-y-2.5">
           <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-[#F59E0B] flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0" />
-            Cosa NON dimostra ancora
+            {t10(QC2.mod_consT)}
           </h3>
           <ul className="space-y-2 text-xs text-slate-300 leading-relaxed list-disc pl-4">
-            <li>
-              <strong>NON è un computer quantistico universale tollerante agli errori (FTQC):</strong> la fedeltà
-              dei gate inter-chip (~94,75%) è ancora inferiore alle soglie richieste per correzione errori scalabile
-              a bassa ridondanza.
-            </li>
-            <li>
-              <strong>Non viola RSA/ECC oggi:</strong> non esegue l’algoritmo di Shor su chiavi crittografiche reali;
-              la minaccia attuale resta principalmente <em>Harvest Now, Decrypt Later</em> (HNDL).
-            </li>
-            <li>
-              <strong>Non elimina l’overhead di correzione errori:</strong> servono comunque codici qLDPC/superficie,
-              controllo classico a bassa latenza e ulteriori miglioramenti dei tassi d’errore.
-            </li>
+            <li>{t10(QC2.mod_cons1)}</li>
+            <li>{t10(QC2.mod_cons2)}</li>
+            <li>{t10(QC2.mod_cons3)}</li>
           </ul>
         </div>
       </div>
@@ -930,39 +994,35 @@ export function HttpsMagnoliaChrome164SubPage({
 }: {
   onNavigateToTool: (target: CyberInternalTarget) => void;
 }) {
+  const { t10 } = useSubpageLang();
   return (
     <div className="space-y-5">
       <div className="bg-[#0E1621] border border-[#F59E0B]/50 rounded-xl p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-[#F59E0B] flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0" />
-            Avviso Chrome 164 · CA con ECDSA P-256 (Blocco 15 marzo 2027)
+            {t10(QC2.ch_title)}
           </h2>
-          <span className="text-[11px] font-mono text-amber-300">Annuncio Chrome: 3 dic 2026</span>
+          <span className="text-[11px] font-mono text-amber-300">{t10(QC2.ch_date)}</span>
         </div>
         <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-          Rischio <strong>operativo browser distinto dalla vulnerabilità quantistica</strong>: Chrome ha annunciato il{' '}
-          <strong>3 dicembre 2026</strong> che dal <strong>15 marzo 2027 (Chrome 164)</strong> prevede di bloccare le
-          catene verso il Chrome Root Store che contengono CA (root, intermedie o cross-cert) con{' '}
-          <strong>ECDSA P-256</strong> (~330 CA subordinate e 3 root al 2 dicembre 2026), indipendentemente dalla data
-          di emissione o scadenza del certificato finale. I certificati da 90 giorni emessi dal{' '}
-          <strong>15 dicembre 2026</strong> rischiano di interrompersi prima della scadenza.
+          {t10(QC2.ch_body)}
         </p>
         <p className="text-xs text-slate-300 leading-relaxed">
-          <strong>Nota importante:</strong> la sola chiave <strong>P-256 del sito (leaf)</strong> non fa scattare questo blocco.
+          {t10(QC2.ch_note)}
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
           <div className="p-3 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
-            <span className="font-mono font-bold text-[#06B6D4] block">1. Ispeziona l’intera catena</span>
-            <span className="text-slate-300">Verifica root, intermedie e cross-cert (non fermarti al certificato leaf).</span>
+            <span className="font-mono font-bold text-[#06B6D4] block">{t10(QC2.ch_s1t)}</span>
+            <span className="text-slate-300">{t10(QC2.ch_s1d)}</span>
           </div>
           <div className="p-3 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
-            <span className="font-mono font-bold text-[#06B6D4] block">2. Chiedi il piano alla CA</span>
-            <span className="text-slate-300">Conferma migrazione della CA verso P-384 o RSA più robusto prima di marzo 2027.</span>
+            <span className="font-mono font-bold text-[#06B6D4] block">{t10(QC2.ch_s2t)}</span>
+            <span className="text-slate-300">{t10(QC2.ch_s2d)}</span>
           </div>
           <div className="p-3 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
-            <span className="font-mono font-bold text-[#06B6D4] block">3. Mantieni ACME/TLS agile</span>
-            <span className="text-slate-300">Automazione ACME pronta a sostituire catene senza interventi manuali.</span>
+            <span className="font-mono font-bold text-[#06B6D4] block">{t10(QC2.ch_s3t)}</span>
+            <span className="text-slate-300">{t10(QC2.ch_s3d)}</span>
           </div>
         </div>
       </div>
@@ -971,34 +1031,29 @@ export function HttpsMagnoliaChrome164SubPage({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-[#06B6D4] flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 shrink-0" />
-            Certificati HTTPS Post-Quantistici, MTC &amp; Geomys Magnolia
+            {t10(QC2.mtc_title)}
           </h2>
-          <span className="text-[11px] font-mono text-slate-400">Roma · Trust atteso 2027</span>
+          <span className="text-[11px] font-mono text-slate-400">Roma · Trust 2027</span>
         </div>
         <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-          Abilitare lo scambio chiavi ibrido <strong>X25519MLKEM768</strong> protegge la riservatezza della sessione da
-          HNDL, ma <strong>non</strong> rende post-quantistica la firma ECDSA o RSA del certificato. Le firme{' '}
-          <strong>ML-DSA-44</strong> sono molto più grandi di ECDSA P-256 (chiave pubblica <strong>1.312 B</strong>,
-          firma <strong>2.420 B</strong> contro ~<strong>70 B</strong> di ECDSA P-256), per cui le{' '}
-          <strong>Merkle Tree Certificates (MTC)</strong> riducono l’intera catena da ~<strong>13,3 KB</strong> a ~
-          <strong>2.300 B</strong>.
+          {t10(QC2.mtc_body)}
         </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono text-xs tabular-nums">
           <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
             <span className="text-[10px] uppercase text-slate-500 block">ML-DSA-44 vs ECDSA P-256</span>
             <span className="text-base font-bold text-[#06B6D4]">PK 1.312 B · Sig 2.420 B</span>
-            <span className="text-[11px] text-slate-400 block">vs ~70 B firma ECDSA P-256</span>
+            <span className="text-[11px] text-slate-400 block">{t10(QC2.mtc_r1s)}</span>
           </div>
           <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
             <span className="text-[10px] uppercase text-slate-500 block">Merkle Tree Certificates</span>
             <span className="text-base font-bold text-[#00E676]">~13,3 KB → ~2.300 B</span>
-            <span className="text-[11px] text-slate-400 block">Catena HTTPS drasticamente ridotta</span>
+            <span className="text-[11px] text-slate-400 block">{t10(QC2.mtc_r2s)}</span>
           </div>
           <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
             <span className="text-[10px] uppercase text-slate-500 block">Geomys Magnolia (Roma)</span>
-            <span className="text-base font-bold text-white">ACME gratuito · Test attivi</span>
-            <span className="text-[11px] text-slate-400 block">Trust browser 2027 (nessuna data GA)</span>
+            <span className="text-base font-bold text-white">ACME · MTC</span>
+            <span className="text-[11px] text-slate-400 block">{t10(QC2.mtc_r3s)}</span>
           </div>
         </div>
 
@@ -1007,7 +1062,7 @@ export function HttpsMagnoliaChrome164SubPage({
           onClick={() => onNavigateToTool('pqc_cbom')}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#06B6D4] hover:bg-cyan-400 text-[#06090E] text-xs font-mono font-bold cursor-pointer"
         >
-          <span>Verifica la tua catena HTTPS nello Scanner CBOM</span>
+          <span>{t10(QC2.mtc_cta)}</span>
           <ArrowRight className="w-4 h-4" />
         </button>
       </div>
@@ -1019,52 +1074,49 @@ export function HttpsMagnoliaChrome164SubPage({
  * 33. VPN POST-QUANTISTICHE: IL CASO DAUSOS (Surfshark, 16 dic 2026)
  * ========================================================================== */
 export function DausosVpnSubPage() {
+  const { t10 } = useSubpageLang();
   return (
     <div className="space-y-5">
       <div className="bg-[#0E1621] border border-[#06B6D4]/40 rounded-xl p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-[#06B6D4] flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 shrink-0" />
-            Surfshark Dausos · Protocollo VPN Open Source Post-Quantistico
+            {t10(QC2.da_title)}
           </h2>
-          <span className="text-[11px] font-mono text-slate-400">Rilasciato: 16 dic 2026</span>
+          <span className="text-[11px] font-mono text-slate-400">{t10(QC2.da_date)}</span>
         </div>
         <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-          Il <strong>16 dicembre 2026</strong> Surfshark ha pubblicato in open source il protocollo VPN{' '}
-          <strong>Dausos</strong> (codice <strong>Apache 2.0</strong>, specifica <strong>CC-BY-4.0</strong>, con{' '}
-          <strong>domande di brevetto dichiarate</strong>). L’architettura impiega cifratura ibrida{' '}
-          <strong>ML-KEM-1024 + X25519</strong> per lo scambio chiavi e certificati <strong>ML-DSA-87</strong>{' '}
-          (entrambi livello di sicurezza NIST 5).
+          {t10(QC2.da_body)}
         </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
           <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
-            <span className="text-[10px] uppercase text-slate-500 block">Scambio Chiavi Ibrido</span>
+            <span className="text-[10px] uppercase text-slate-500 block">{t10(QC2.da_k1)}</span>
             <span className="text-base font-bold text-[#00E676]">ML-KEM-1024 + X25519</span>
-            <span className="text-[11px] text-slate-400 block">NIST FIPS 203 Livello 5</span>
+            <span className="text-[11px] text-slate-400 block">NIST FIPS 203 L5</span>
           </div>
           <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
-            <span className="text-[10px] uppercase text-slate-500 block">Certificati &amp; Firme</span>
+            <span className="text-[10px] uppercase text-slate-500 block">{t10(QC2.da_k2)}</span>
             <span className="text-base font-bold text-[#06B6D4]">ML-DSA-87</span>
-            <span className="text-[11px] text-slate-400 block">NIST FIPS 204 Livello 5</span>
+            <span className="text-[11px] text-slate-400 block">NIST FIPS 204 L5</span>
           </div>
           <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
-            <span className="text-[10px] uppercase text-slate-500 block">Audit Cure53 (feb–mar 2026)</span>
+            <span className="text-[10px] uppercase text-slate-500 block">{t10(QC2.da_k3)}</span>
             <span className="text-base font-bold text-[#F59E0B]">0 High / Critical</span>
-            <span className="text-[11px] text-slate-400 block">Design evoluto dopo l’audit</span>
+            <span className="text-[11px] text-slate-400 block">{t10(QC2.da_k3s)}</span>
           </div>
         </div>
       </div>
 
       <div className="bg-[#0E1621] border border-slate-800 rounded-xl p-5 space-y-2.5">
         <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-white">
-          Cosa chiedere ai fornitori VPN aziendali
+          {t10(QC2.da_askT)}
         </h3>
         <ul className="space-y-2 text-xs text-slate-300 leading-relaxed list-disc pl-4">
-          <li>Lo scambio chiavi è <strong>ibrido</strong> (es. X25519 + ML-KEM-768/1024) e documentato?</li>
-          <li>Anche l’<strong>autenticazione/certificati</strong> migreranno verso ML-DSA (o SLH-DSA), evitando solo il KEM ibrido?</li>
-          <li>L’eventuale audit indipendente copre la <strong>versione effettivamente in produzione</strong> o una revisione precedente al design attuale?</li>
-          <li>Quali sono le condizioni di <strong>licenza, brevetti e interoperability</strong> (evitando lock-in proprietari)?</li>
+          <li>{t10(QC2.da_q1)}</li>
+          <li>{t10(QC2.da_q2)}</li>
+          <li>{t10(QC2.da_q3)}</li>
+          <li>{t10(QC2.da_q4)}</li>
         </ul>
       </div>
     </div>
@@ -1079,58 +1131,53 @@ export function BitcoinExposedKeysSubPage({
 }: {
   onNavigateToTool: (target: CyberInternalTarget) => void;
 }) {
+  const { t10 } = useSubpageLang();
   return (
     <div className="space-y-5">
       <div className="bg-[#0E1621] border border-[#F59E0B]/40 rounded-xl p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-[#F59E0B] flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0" />
-            Chiavi Pubbliche Esposte (secp256k1) · Caso Bitcoin Dicembre 2026
+            {t10(QC2.btc_title)}
           </h2>
-          <span className="text-[11px] font-mono text-slate-400">Dati Chainalysis: 11 dic 2026</span>
+          <span className="text-[11px] font-mono text-slate-400">{t10(QC2.btc_src)}</span>
         </div>
         <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-          Dopo l’avviso NSA del <strong>2 dicembre 2026</strong>, in circa una settimana sono stati spostati oltre{' '}
-          <strong>30 miliardi di dollari in BTC</strong> da indirizzi con chiave pubblica{' '}
-          <strong>secp256k1</strong> già esposta sulla blockchain. Secondo <strong>Chainalysis (11 dic 2026)</strong>,
-          la quota complessiva esposta è scesa dal <strong>35,9%</strong> al <strong>33%</strong>.
+          {t10(QC2.btc_body)}
         </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono text-xs tabular-nums">
           <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
-            <span className="text-[10px] uppercase text-slate-500 block">Avviso NSA</span>
-            <span className="text-lg font-bold text-[#F59E0B]">2 dic 2026</span>
-            <span className="text-[11px] text-slate-400 block">Catalizzatore della migrazione</span>
+            <span className="text-[10px] uppercase text-slate-500 block">{t10(QC2.btc_k1)}</span>
+            <span className="text-lg font-bold text-[#F59E0B]">2026-12-02</span>
+            <span className="text-[11px] text-slate-400 block">{t10(QC2.btc_k1s)}</span>
           </div>
           <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
-            <span className="text-[10px] uppercase text-slate-500 block">BTC spostati (~1 settimana)</span>
-            <span className="text-lg font-bold text-[#06B6D4]">&gt; 30 mld $</span>
-            <span className="text-[11px] text-slate-400 block">Da indirizzi con chiave pubblica esposta</span>
+            <span className="text-[10px] uppercase text-slate-500 block">{t10(QC2.btc_k2)}</span>
+            <span className="text-lg font-bold text-[#06B6D4]">&gt; $30B</span>
+            <span className="text-[11px] text-slate-400 block">{t10(QC2.btc_k2s)}</span>
           </div>
           <div className="p-3.5 rounded-lg bg-[#06090E] border border-slate-800 space-y-1">
-            <span className="text-[10px] uppercase text-slate-500 block">Quota esposta (Chainalysis)</span>
+            <span className="text-[10px] uppercase text-slate-500 block">{t10(QC2.btc_k3)}</span>
             <span className="text-lg font-bold text-[#00E676]">35,9% → 33%</span>
-            <span className="text-[11px] text-slate-400 block">Aggiornamento 11 dicembre 2026</span>
+            <span className="text-[11px] text-slate-400 block">{t10(QC2.btc_k3s)}</span>
           </div>
         </div>
       </div>
 
       <div className="bg-[#0E1621] border border-slate-800 rounded-xl p-5 space-y-3">
         <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-white">
-          Lezione operativa per imprese e istituzioni
+          {t10(QC2.btc_lesT)}
         </h3>
         <p className="text-xs text-slate-300 leading-relaxed">
-          Quando si diffonde un allarme crittografico, le migrazioni d’emergenza concentrano costi, errori operativi e
-          rischi di blocco del servizio. La difesa efficace consiste nell’<strong>inventariare</strong> (CBOM) tutte le
-          chiavi pubbliche esposte (RSA, ECDSA P-256, <strong>secp256k1</strong>) e predisporre procedure di{' '}
-          <strong>rotazione ordinata prima di una crisi</strong>.
+          {t10(QC2.btc_lesB)}
         </p>
         <button
           type="button"
           onClick={() => onNavigateToTool('pqc_cbom')}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#06B6D4] hover:bg-cyan-400 text-[#06090E] text-xs font-mono font-bold cursor-pointer"
         >
-          <span>Individua chiavi secp256k1 ed ECC nello Scanner CBOM</span>
+          <span>{t10(QC2.btc_cta)}</span>
           <ArrowRight className="w-4 h-4" />
         </button>
       </div>

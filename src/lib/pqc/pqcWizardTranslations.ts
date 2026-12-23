@@ -166,6 +166,13 @@ export interface PqcWizardLocalePack {
   cbomAppliedUploadMsg: (format: string) => string;
   cbomAppliedPasteMsg: (fileName: string, format: string) => string;
   cbomAppliedPresetMsg: (presetName: string, format: string) => string;
+
+  // Remaining wizard & keygen labels
+  lockerStepHexKeysLabel: string;
+  lockerStepHexKeysTitle: string;
+  keygenWrongPassword: string;
+  keygenDownloadJson: string;
+  keygenExportPkiPem: string;
 }
 
 const IT: PqcWizardLocalePack = {
@@ -499,6 +506,11 @@ const IT: PqcWizardLocalePack = {
   cbomAppliedUploadMsg: (fmt) => `Export impostato su CycloneDX ${fmt}. Seleziona ora i file dal tuo computer.`,
   cbomAppliedPasteMsg: (name, fmt) => `Pronto per incollare "${name}" (export CycloneDX ${fmt}).`,
   cbomAppliedPresetMsg: (preset, fmt) => `Scenario "${preset}" analizzato in RAM (export CycloneDX ${fmt}).`,
+  lockerStepHexKeysLabel: 'Chiavi HEX',
+  lockerStepHexKeysTitle: 'Inserisci le due chiavi HEX ricevute',
+  keygenWrongPassword: 'Password errata.',
+  keygenDownloadJson: 'Scarica JSON',
+  keygenExportPkiPem: 'Esporta PKI (.pem)',
 };
 
 const EN: PqcWizardLocalePack = {
@@ -832,6 +844,11 @@ const EN: PqcWizardLocalePack = {
   cbomAppliedUploadMsg: (fmt) => `Export set to CycloneDX ${fmt}. Choose files from your computer now.`,
   cbomAppliedPasteMsg: (name, fmt) => `Ready to paste "${name}" (CycloneDX ${fmt} export).`,
   cbomAppliedPresetMsg: (preset, fmt) => `Scenario "${preset}" scanned in RAM (CycloneDX ${fmt} export).`,
+  lockerStepHexKeysLabel: 'HEX Keys',
+  lockerStepHexKeysTitle: 'Enter the two HEX keys you received',
+  keygenWrongPassword: 'Incorrect password.',
+  keygenDownloadJson: 'Download JSON',
+  keygenExportPkiPem: 'Export PKI (.pem)',
 };
 
 const FR: PqcWizardLocalePack = {
@@ -895,6 +912,11 @@ const FR: PqcWizardLocalePack = {
   cbomApplyUploadBtn: 'Appliquer et choisir les fichiers',
   cbomApplyPasteBtn: 'Aller à la zone de collage',
   cbomApplyPresetBtn: 'Charger le scénario',
+  lockerStepHexKeysLabel: 'Clés HEX',
+  lockerStepHexKeysTitle: 'Saisissez les deux clés HEX reçues',
+  keygenWrongPassword: 'Mot de passe incorrect.',
+  keygenDownloadJson: 'Télécharger JSON',
+  keygenExportPkiPem: 'Exporter PKI (.pem)',
 };
 
 const DE: PqcWizardLocalePack = {
@@ -958,6 +980,11 @@ const DE: PqcWizardLocalePack = {
   cbomApplyUploadBtn: 'Anwenden & Dateien wählen',
   cbomApplyPasteBtn: 'Zum Eingabefeld',
   cbomApplyPresetBtn: 'Szenario laden',
+  lockerStepHexKeysLabel: 'HEX-Schlüssel',
+  lockerStepHexKeysTitle: 'Geben Sie die beiden erhaltenen HEX-Schlüssel ein',
+  keygenWrongPassword: 'Falsches Passwort.',
+  keygenDownloadJson: 'JSON herunterladen',
+  keygenExportPkiPem: 'PKI exportieren (.pem)',
 };
 
 const ES: PqcWizardLocalePack = {
@@ -1021,6 +1048,11 @@ const ES: PqcWizardLocalePack = {
   cbomApplyUploadBtn: 'Aplicar y elegir archivos',
   cbomApplyPasteBtn: 'Ir al área de pegado',
   cbomApplyPresetBtn: 'Cargar escenario',
+  lockerStepHexKeysLabel: 'Claves HEX',
+  lockerStepHexKeysTitle: 'Introduce las dos claves HEX recibidas',
+  keygenWrongPassword: 'Contraseña incorrecta.',
+  keygenDownloadJson: 'Descargar JSON',
+  keygenExportPkiPem: 'Exportar PKI (.pem)',
 };
 
 const ZH: PqcWizardLocalePack = {
@@ -1084,6 +1116,11 @@ const ZH: PqcWizardLocalePack = {
   cbomApplyUploadBtn: '应用并选择文件',
   cbomApplyPasteBtn: '前往粘贴区域',
   cbomApplyPresetBtn: '加载示例',
+  lockerStepHexKeysLabel: 'HEX 密钥',
+  lockerStepHexKeysTitle: '输入您收到的两个 HEX 密钥',
+  keygenWrongPassword: '密码错误。',
+  keygenDownloadJson: '下载 JSON',
+  keygenExportPkiPem: '导出 PKI (.pem)',
 };
 
 const JA: PqcWizardLocalePack = {
@@ -1147,6 +1184,11 @@ const JA: PqcWizardLocalePack = {
   cbomApplyUploadBtn: '適用してファイル選択',
   cbomApplyPasteBtn: '貼り付け欄へ移動',
   cbomApplyPresetBtn: 'サンプルを読込',
+  lockerStepHexKeysLabel: 'HEX 鍵',
+  lockerStepHexKeysTitle: '受け取った2つの HEX 鍵を入力してください',
+  keygenWrongPassword: 'パスワードが正しくありません。',
+  keygenDownloadJson: 'JSON をダウンロード',
+  keygenExportPkiPem: 'PKI をエクスポート (.pem)',
 };
 
 const KO: PqcWizardLocalePack = {
@@ -1210,6 +1252,11 @@ const KO: PqcWizardLocalePack = {
   cbomApplyUploadBtn: '적용 후 파일 선택',
   cbomApplyPasteBtn: '붙여넣기 영역으로',
   cbomApplyPresetBtn: '예제 불러오기',
+  lockerStepHexKeysLabel: 'HEX 키',
+  lockerStepHexKeysTitle: '전달받은 두 개의 HEX 키를 입력하세요',
+  keygenWrongPassword: '비밀번호가 올바르지 않습니다.',
+  keygenDownloadJson: 'JSON 다운로드',
+  keygenExportPkiPem: 'PKI 내보내기 (.pem)',
 };
 
 const RU: PqcWizardLocalePack = {
@@ -1273,6 +1320,11 @@ const RU: PqcWizardLocalePack = {
   cbomApplyUploadBtn: 'Применить и выбрать файлы',
   cbomApplyPasteBtn: 'Перейти к вставке',
   cbomApplyPresetBtn: 'Загрузить пример',
+  lockerStepHexKeysLabel: 'HEX-ключи',
+  lockerStepHexKeysTitle: 'Введите два полученных HEX-ключа',
+  keygenWrongPassword: 'Неверный пароль.',
+  keygenDownloadJson: 'Скачать JSON',
+  keygenExportPkiPem: 'Экспорт PKI (.pem)',
 };
 
 const UK: PqcWizardLocalePack = {
@@ -1336,6 +1388,11 @@ const UK: PqcWizardLocalePack = {
   cbomApplyUploadBtn: 'Застосувати та вибрати файли',
   cbomApplyPasteBtn: 'Перейти до вставлення',
   cbomApplyPresetBtn: 'Завантажити приклад',
+  lockerStepHexKeysLabel: 'HEX-ключі',
+  lockerStepHexKeysTitle: 'Введіть два отримані HEX-ключі',
+  keygenWrongPassword: 'Невірний пароль.',
+  keygenDownloadJson: 'Завантажити JSON',
+  keygenExportPkiPem: 'Експорт PKI (.pem)',
 };
 
 const PACKS: Record<ClassicalLang, PqcWizardLocalePack> = {

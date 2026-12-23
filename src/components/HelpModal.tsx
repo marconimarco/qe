@@ -17,9 +17,13 @@ import {
   Inbox,
   Trash2,
   Clock,
-  UserCheck
+  UserCheck,
+  ChevronRight,
+  AlertTriangle,
+  Layers
 } from 'lucide-react';
 import { useTranslation } from '../lib/TranslationContext';
+import { getHelpCenterPack } from '../lib/helpCenterTranslations';
 
 interface HelpModalProps {
   isOpen: boolean;
@@ -49,13 +53,17 @@ export default function HelpModal({
   onNavigateToSection,
   currentUser 
 }: HelpModalProps) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
+  const helpPack = getHelpCenterPack(language);
   const [activeTab, setActiveTab] = useState<'guide' | 'contact' | 'inbox'>('contact');
+  const [selectedModuleId, setSelectedModuleId] = useState<string | null>(null);
+  const [selectedSubmoduleId, setSelectedSubmoduleId] = useState<string | null>(null);
   
   // Contact form state
   const [senderEmail, setSenderEmail] = useState('');
-  const [subject, setSubject] = useState('subj_1');
+  const [subject, setSubject] = useState('agent_ai');
   const [message, setMessage] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedSuccess, setSubmittedSuccess] = useState(false);
 
@@ -96,8 +104,9 @@ export default function HelpModal({
 
   const handleSendMessage = (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     if (!message.trim()) {
-      alert(t('problemPlaceholder') || 'Please enter your message or problem description.');
+      setFormError(helpPack.inlineMessageError);
       return;
     }
 
@@ -146,6 +155,8 @@ export default function HelpModal({
   };
 
   const formatSubject = (rawSubject: string) => {
+    const matchedNew = helpPack.subjects.find((s) => s.value === rawSubject);
+    if (matchedNew) return matchedNew.label;
     if (['subj_1', 'subj_2', 'subj_3', 'subj_4', 'subj_5'].includes(rawSubject)) {
       return t(`help_${rawSubject}`);
     }
@@ -159,36 +170,22 @@ export default function HelpModal({
     return legacyMap[rawSubject] ? t(legacyMap[rawSubject]) : rawSubject;
   };
 
-  const helpTopics = [
-    {
-      icon: Cpu,
-      title: t('help_t1_title'),
-      tag: 'REALQ / IBM',
-      description: t('help_t1_desc'),
-      quickAction: 'realq'
-    },
-    {
-      icon: ShieldCheck,
-      title: t('help_t2_title'),
-      tag: 'NIST FIPS 203 / 204',
-      description: t('help_t2_desc'),
-      quickAction: 'pqc_group'
-    },
-    {
-      icon: Terminal,
-      title: t('help_t3_title'),
-      tag: 'AI GENERATOR',
-      description: t('help_t3_desc'),
-      quickAction: 'send_to_ibm'
-    },
-    {
-      icon: Database,
-      title: t('help_t4_title'),
-      tag: 'CSV & DATA',
-      description: t('help_t4_desc'),
-      quickAction: 'agent_ai'
-    }
-  ];
+  const moduleIconMap: Record<string, React.ComponentType<{ className?: string }>> = {
+    agent_ai: Database,
+    cineca_dama: Cpu,
+    ibm_gateway: Terminal,
+    pqc_keys: Key,
+    pqc_locker: ShieldCheck,
+    cbom_scanner: ShieldCheck,
+    cyber_hub: ShieldCheck,
+    pqc_chat: MessageSquare,
+  };
+
+  const activeModule = helpPack.modules.find((m) => m.id === selectedModuleId) || null;
+  const activeSubmodule =
+    activeModule?.submodules.find((sm) => sm.id === selectedSubmoduleId) ||
+    activeModule?.submodules[0] ||
+    null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-md animate-fadeIn select-none text-white font-sans">
@@ -328,17 +325,25 @@ export default function HelpModal({
                       {t('help_subject_label')}
                     </label>
                     <select
+                      id="help-subject-select"
                       value={subject}
                       onChange={(e) => setSubject(e.target.value)}
                       className="w-full bg-black/60 border border-white/10 rounded-xl p-3 text-xs text-white outline-none focus:border-cyan-400 transition-all font-mono"
                     >
-                      <option value="subj_1">{t('help_subj_1')}</option>
-                      <option value="subj_2">{t('help_subj_2')}</option>
-                      <option value="subj_3">{t('help_subj_3')}</option>
-                      <option value="subj_4">{t('help_subj_4')}</option>
-                      <option value="subj_5">{t('help_subj_5')}</option>
+                      {helpPack.subjects.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
                     </select>
                   </div>
+
+                  {formError && (
+                    <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs font-mono text-red-300 flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0" />
+                      <span>{formError}</span>
+                    </div>
+                  )}
 
                   {/* Message box */}
                   <div className="space-y-1.5">
@@ -391,12 +396,12 @@ export default function HelpModal({
             </div>
           )}
 
-          {/* ================= TAB 2: GUIDE & DOCUMENTATION ================= */}
+          {/* ================= TAB 2: GUIDE & DOCUMENTATION (MODULES -> SUBMODULES) ================= */}
           {activeTab === 'guide' && (
-            <div className="space-y-6 animate-fadeIn">
+            <div className="space-y-5 animate-fadeIn">
               {/* Quick Overview Card */}
               <div className="p-4 sm:p-5 bg-cyan-500/5 border border-cyan-500/20 rounded-2xl">
-                <div className="flex items-center gap-2 text-cyan-300 font-bold uppercase tracking-wider text-xs mb-2">
+                <div className="flex items-center gap-2 text-cyan-300 font-bold uppercase tracking-wider text-xs mb-1.5">
                   <Sparkles className="w-4 h-4 text-cyan-400" />
                   <span>{t('help_arch_title')}</span>
                 </div>
@@ -405,65 +410,161 @@ export default function HelpModal({
                 </p>
               </div>
 
-              {/* Core Modules Grid */}
-              <div>
-                <h3 className="text-xs font-black uppercase tracking-widest text-white mb-3 flex items-center gap-2 font-mono">
-                  <BookOpen className="w-4 h-4 text-cyan-400" />
-                  <span>{t('help_core_modules')}</span>
-                </h3>
-                
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                  {helpTopics.map((topic, i) => {
-                    const Icon = topic.icon;
-                    return (
-                      <div 
-                        key={i}
-                        className="p-4 bg-white/[0.02] border border-white/10 hover:border-cyan-500/40 rounded-xl transition-all flex flex-col justify-between group"
-                      >
-                        <div>
-                          <div className="flex items-center justify-between gap-2 mb-2">
-                            <div className="flex items-center gap-2">
-                              <div className="p-1.5 rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
-                                <Icon className="w-4 h-4" />
-                              </div>
-                              <span className="font-bold text-white text-xs">{topic.title}</span>
-                            </div>
-                            <span className="text-[9px] font-mono px-2 py-0.5 rounded bg-white/5 border border-white/10 text-gray-400 uppercase">
-                              {topic.tag}
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-gray-400 leading-relaxed font-mono mb-3">
-                            {topic.description}
-                          </p>
-                        </div>
-
-                        {onNavigateToSection && (
-                          <button
-                            onClick={() => {
-                              onClose();
-                              onNavigateToSection(topic.quickAction);
-                            }}
-                            className="mt-2 text-[10px] text-cyan-400 hover:text-cyan-300 flex items-center gap-1 font-mono uppercase tracking-wider font-bold transition-colors cursor-pointer group-hover:translate-x-1 duration-200"
-                          >
-                            <span>{t('help_launch_module')}</span>
-                            <ArrowRight className="w-3 h-3" />
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
+              {/* Modules -> Submodules Navigator */}
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-black uppercase tracking-widest text-white flex items-center gap-2 font-mono">
+                    <Layers className="w-4 h-4 text-cyan-400" />
+                    <span>{activeModule ? activeModule.title : helpPack.allModulesHeading}</span>
+                  </h3>
+                  {activeModule ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedModuleId(null);
+                        setSelectedSubmoduleId(null);
+                      }}
+                      className="text-[11px] font-mono text-cyan-400 hover:text-cyan-300 cursor-pointer"
+                    >
+                      ← {helpPack.backToModules}
+                    </button>
+                  ) : (
+                    <span className="text-[11px] font-sans text-gray-400">
+                      {helpPack.selectModuleHint}
+                    </span>
+                  )}
                 </div>
+
+                {!activeModule ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {helpPack.modules.map((mod) => {
+                      const Icon = moduleIconMap[mod.id] || BookOpen;
+                      return (
+                        <button
+                          key={mod.id}
+                          id={`help-module-${mod.id}`}
+                          type="button"
+                          onClick={() => {
+                            setSelectedModuleId(mod.id);
+                            setSelectedSubmoduleId(mod.submodules[0]?.id || null);
+                          }}
+                          className="text-left p-4 bg-white/[0.025] border border-white/10 hover:border-cyan-500/50 hover:bg-cyan-500/[0.05] rounded-xl transition-all flex flex-col justify-between gap-3 cursor-pointer group"
+                        >
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <div className="p-1.5 rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
+                                  <Icon className="w-4 h-4" />
+                                </div>
+                                <span className="font-bold text-white text-xs">{mod.title}</span>
+                              </div>
+                              <span className="text-[9px] font-mono px-2 py-0.5 rounded bg-white/5 border border-white/10 text-gray-400 uppercase shrink-0">
+                                {mod.tag}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-gray-400 leading-relaxed font-sans">
+                              {mod.description}
+                            </p>
+                          </div>
+                          <div className="flex items-center justify-between text-[10px] font-mono text-cyan-400">
+                            <span>{mod.submodules.length} {helpPack.submodulesHeading}</span>
+                            <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                    {/* Submodule list */}
+                    <div className="md:col-span-5 space-y-2">
+                      <div className="text-[10px] font-mono uppercase tracking-wider text-gray-400 pb-1">
+                        {helpPack.submodulesHeading}
+                      </div>
+                      {activeModule.submodules.map((sm) => {
+                        const isActive = activeSubmodule?.id === sm.id;
+                        return (
+                          <button
+                            key={sm.id}
+                            type="button"
+                            onClick={() => setSelectedSubmoduleId(sm.id)}
+                            className={`w-full text-left p-3.5 rounded-xl border transition-all cursor-pointer space-y-1 ${
+                              isActive
+                                ? 'bg-cyan-500/15 border-cyan-400/60 text-white'
+                                : 'bg-white/[0.025] border-white/10 text-gray-300 hover:bg-white/[0.05]'
+                            }`}
+                          >
+                            <div className="text-xs font-bold flex items-center justify-between gap-2">
+                              <span>{sm.title}</span>
+                              <ChevronRight className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-cyan-300' : 'text-gray-500'}`} />
+                            </div>
+                            <p className="text-[11px] font-sans text-gray-400 leading-snug">
+                              {sm.summary}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Submodule detail */}
+                    <div className="md:col-span-7 bg-black/50 border border-white/10 rounded-xl p-4 sm:p-5 space-y-4">
+                      {activeSubmodule && (
+                        <>
+                          <div className="space-y-1 pb-3 border-b border-white/10">
+                            <h4 className="text-sm font-bold text-white font-sans">
+                              {activeSubmodule.title}
+                            </h4>
+                            <p className="text-xs text-gray-400 font-sans">
+                              {activeSubmodule.summary}
+                            </p>
+                          </div>
+                          <ol className="space-y-2.5 text-xs font-sans text-gray-200 list-decimal list-inside leading-relaxed">
+                            {activeSubmodule.steps.map((step, idx) => (
+                              <li key={idx} className="pl-1">
+                                {step}
+                              </li>
+                            ))}
+                          </ol>
+                          {onNavigateToSection && activeSubmodule.targetSection && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                onNavigateToSection(activeSubmodule.targetSection!);
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-cyan-300 text-[11px] font-mono font-bold uppercase cursor-pointer transition-colors"
+                            >
+                              <span>{t('help_launch_module')}</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
 
-              {/* Technical Support & API Keys */}
-              <div className="p-4 bg-black/40 border border-white/10 rounded-2xl space-y-2">
-                <div className="flex items-center gap-2 text-white font-bold text-xs uppercase tracking-wider">
-                  <Key className="w-4 h-4 text-cyan-400" />
-                  <span>{t('help_token_title')}</span>
+              {/* Unresolved issue CTA -> Contact Admin */}
+              <div className="p-4 sm:p-5 bg-amber-950/20 border border-amber-400/30 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="text-xs font-bold text-amber-200 flex items-center gap-2 font-sans">
+                    <MessageSquare className="w-4 h-4 text-amber-300 shrink-0" />
+                    <span>{helpPack.unresolvedTitle}</span>
+                  </div>
+                  <p className="text-[11px] text-amber-100/80 font-sans leading-relaxed max-w-xl">
+                    {helpPack.unresolvedDesc}
+                  </p>
                 </div>
-                <p className="text-[11px] text-gray-400 leading-relaxed font-mono">
-                  • {t('help_token_body_1')}
-                </p>
+                <button
+                  id="help-guide-contact-cta"
+                  type="button"
+                  onClick={() => setActiveTab('contact')}
+                  className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-black text-xs font-mono font-bold uppercase whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center justify-center gap-1.5"
+                >
+                  <span>{helpPack.unresolvedCta}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
               </div>
             </div>
           )}

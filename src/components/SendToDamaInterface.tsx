@@ -83,6 +83,14 @@ import {
   buildScenarioExplanation,
   generateClassicalBundle,
 } from '../lib/cinecaWizardConfig';
+import { getCinecaUi } from '../lib/cinecaTranslations';
+import { pick10 } from '../lib/cyberHubSubpageI18n';
+import { CINECA_EXTRA } from '../lib/cinecaExtraStrings';
+import {
+  localizeCinecaBanner,
+  localizeCinecaScriptComments,
+  localizeCinecaWarning,
+} from '../lib/cinecaScriptI18n';
 
 interface Props {
   onBack: () => void;
@@ -432,7 +440,8 @@ const WIZARD_STEP_TITLES: readonly [string, string, string, string] = [
 ];
 
 export default function SendToDamaInterface({ onBack }: Props) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
+  const cUi = getCinecaUi(language);
   const wizardTopRef = useRef<HTMLDivElement | null>(null);
   const footerOpportunitiesRef = useRef<HTMLDivElement | null>(null);
   const diagnosticsSectionRef = useRef<HTMLElement | null>(null);
@@ -485,31 +494,13 @@ export default function SendToDamaInterface({ onBack }: Props) {
   const [forceShowOpportunities, setForceShowOpportunities] = useState<boolean>(false);
   const [isDiagnosticsOpenFromNav, setIsDiagnosticsOpenFromNav] = useState<boolean>(false);
 
-  // Ripristino silenzioso da localStorage all'avvio (nessun banner o avviso invasivo)
+  // Ripristino silenzioso parametri da localStorage, ma il wizard riparte sempre da Step 1 (Seleziona categoria)
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem(WIZARD_STORAGE_KEY);
       if (raw) {
         const parsed = parseSavedWizardState(raw);
         if (parsed) {
-          setSelectedCategory(parsed.selectedCategory);
-          setSelectedScenarioId(parsed.selectedScenarioId);
-          const restoredScenario = parsed.selectedScenarioId
-            ? QUANTUM_SCENARIOS.find((s) => s.id === parsed.selectedScenarioId) ?? null
-            : null;
-          let resolvedMode: ExecutionMode = parsed.executionMode;
-          if (restoredScenario) {
-            const modes = getScenarioModes(restoredScenario);
-            if (modes.length === 1 && modes[0] === 'emulator') {
-              resolvedMode = 'emulator';
-            } else if (
-              modes.length === 1 &&
-              (modes[0] === 'qpu-sol' || modes[0] === 'qpu-nox')
-            ) {
-              resolvedMode = 'qpu';
-            }
-          }
-          setExecutionMode(resolvedMode);
           setSelectedPreset(parsed.selectedPreset);
           setSolGraphInput(parsed.solGraphInput);
           setSolMoleculeInput(parsed.solMoleculeInput);
@@ -519,18 +510,17 @@ export default function SendToDamaInterface({ onBack }: Props) {
           setClassicalParams(parsed.classicalParams);
           setChecklistSol(parsed.checklistSol);
           setChecklistNox(parsed.checklistNox);
-
-          const safeStep =
-            parsed.wizardStep > 1 && !parsed.selectedCategory
-              ? 1
-              : parsed.wizardStep > 2 && !restoredScenario
-              ? 2
-              : parsed.wizardStep;
-          setWizardStep(safeStep);
+          setSelectedCategory(null);
+          setSelectedScenarioId(null);
+          setWizardStep(1);
           setSyncSeq((s) => s + 1);
         } else {
           window.localStorage.removeItem(WIZARD_STORAGE_KEY);
         }
+      } else {
+        setSelectedCategory(null);
+        setSelectedScenarioId(null);
+        setWizardStep(1);
       }
     } catch {
       // Ignora errori di accesso localStorage
@@ -891,10 +881,10 @@ export default function SendToDamaInterface({ onBack }: Props) {
 
   const generatedBannerText = useMemo(() => {
     if (!selectedScenario) return '';
-    if (isClassicalSelected) return 'CODICE METODO CLASSICO';
-    if (effectiveExecutionMode === 'emulator') return 'CODICE PER EMULATORE HPC (Leonardo)';
-    return isSol ? 'CODICE PER QPU SOL' : 'CODICE PER QPU NOX';
-  }, [selectedScenario, isClassicalSelected, effectiveExecutionMode, isSol]);
+    if (isClassicalSelected) return localizeCinecaBanner('CODICE METODO CLASSICO', language);
+    if (effectiveExecutionMode === 'emulator') return localizeCinecaBanner('CODICE PER EMULATORE HPC (Leonardo)', language);
+    return localizeCinecaBanner(isSol ? 'CODICE PER QPU SOL' : 'CODICE PER QPU NOX', language);
+  }, [selectedScenario, isClassicalSelected, effectiveExecutionMode, isSol, language]);
 
   // Stima euristica indicativa di impatto nello Step 3
   const impactEstimate = useMemo(() => {
@@ -1221,28 +1211,43 @@ export default function SendToDamaInterface({ onBack }: Props) {
     [selectedScenario]
   );
 
-  const activePresetLabel =
-    WIZARD_PRESETS.find((p) => p.id === selectedPreset)?.label ?? 'Personalizzato / Default';
+  const activePresetLabel = selectedPreset
+    ? cUi.presets[selectedPreset].label
+    : cUi.presetDefaultLabel;
 
   const modeSummaryLabel = useMemo(() => {
     if (!selectedScenario) return '';
     if (isClassicalSelected) {
-      return 'Metodo classico (calcolo classico su risorse HPC CPU/GPU di Leonardo, senza QPU)';
+      return cUi.legendClassicalDesc;
     }
     if (effectiveExecutionMode === 'emulator') {
-      return 'Emulatore HPC (Leonardo) — emulazione su CPU, senza QPU';
+      return cUi.badgeEmulator;
     }
-    return isSol
-      ? 'QPU reale SOL — calcolo quantistico su hardware (Pasqal 140 qubit)'
-      : 'QPU reale NOX — calcolo quantistico su hardware (IQM 54 qubit)';
-  }, [selectedScenario, isClassicalSelected, effectiveExecutionMode, isSol]);
+    return isSol ? cUi.modeSolReal : cUi.modeNoxReal;
+  }, [selectedScenario, isClassicalSelected, effectiveExecutionMode, isSol, cUi]);
 
-  const activeBundleForStep4 = isClassicalSelected
-    ? generatedClassicalBundle
-    : generatedQuantumBundle;
+  const activeBundleForStep4 = useMemo(() => {
+    if (isClassicalSelected) {
+      if (!generatedClassicalBundle || language === 'it') return generatedClassicalBundle;
+      return {
+        ...generatedClassicalBundle,
+        pythonCode: localizeCinecaScriptComments(generatedClassicalBundle.pythonCode, language),
+        slurmScript: localizeCinecaScriptComments(generatedClassicalBundle.slurmScript, language),
+        warningMessage: localizeCinecaWarning(generatedClassicalBundle.warningMessage, language),
+      };
+    }
+    if (!generatedQuantumBundle || language === 'it') return generatedQuantumBundle;
+    return {
+      ...generatedQuantumBundle,
+      machineBanner: localizeCinecaBanner(generatedQuantumBundle.machineBanner, language),
+      pythonCode: localizeCinecaScriptComments(generatedQuantumBundle.pythonCode, language),
+      slurmScript: localizeCinecaScriptComments(generatedQuantumBundle.slurmScript, language),
+      warningMessage: localizeCinecaWarning(generatedQuantumBundle.warningMessage, language),
+    };
+  }, [isClassicalSelected, generatedClassicalBundle, generatedQuantumBundle, language]);
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-3 sm:pt-4 pb-24 relative text-slate-100 overflow-y-auto scrollbar-hide">
+    <div className="flex flex-col flex-1 min-h-0 w-full max-w-[1480px] mx-auto px-4 sm:px-6 pt-3 sm:pt-4 pb-24 relative text-slate-100 overflow-y-auto scrollbar-hide">
       {/* Barra di navigazione superiore */}
       <nav className="shrink-0 flex items-center justify-between gap-4 border-b border-slate-800/90 pb-3 mb-6">
         <button
@@ -1263,10 +1268,10 @@ export default function SendToDamaInterface({ onBack }: Props) {
             className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-cyan-300 hover:text-cyan-200 underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
           >
             <Stethoscope className="w-3.5 h-3.5 shrink-0" />
-            <span>Diagnostica</span>
+            <span>{cUi.navDiagnostics}</span>
           </a>
           <div className="text-xs font-mono text-slate-400 whitespace-nowrap shrink-0">
-            CINECA Quantum · QPU reali NOX / SOL &amp; HPC Leonardo
+            {cUi.navSubtitle}
           </div>
         </div>
       </nav>
@@ -1276,10 +1281,10 @@ export default function SendToDamaInterface({ onBack }: Props) {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <div className={wizardStep === 1 || forceShowOpportunities ? 'lg:col-span-6' : 'lg:col-span-12'}>
             <h1 className="text-2xl sm:text-3xl font-display font-bold tracking-tight text-white mb-2 max-w-2xl">
-              CINECA Quantum — Cosa vuoi calcolare?
+              {cUi.headerTitle}
             </h1>
             <p className="text-sm text-slate-300 leading-relaxed max-w-2xl">
-              Percorso in 4 step: scegli scenario, configura parametri (QPU reale o emulatore CPU su Leonardo) e genera nel browser script Python/Slurm pronti per NOX, SOL o nodi HPC.
+              {cUi.headerSubtitle}
             </p>
           </div>
 
@@ -1291,7 +1296,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
               className="lg:col-span-6 rounded-xl border border-slate-800 bg-[#0B0F17] p-4 space-y-2.5"
             >
               <h3 className="text-sm font-display font-semibold text-white">
-                Accesso alle risorse CINECA
+                {cUi.accessTitle}
               </h3>
 
               <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
@@ -1302,7 +1307,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
                   >
-                    <span>Bandi ISCRA-C (NOX / SOL)</span>
+                    <span>{cUi.accessLinkIscra}</span>
                     <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                   </a>
                 </li>
@@ -1313,7 +1318,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
                   >
-                    <span>Accesso commerciale aziende</span>
+                    <span>{cUi.accessLinkCommercial}</span>
                     <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                   </a>
                 </li>
@@ -1324,7 +1329,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
                   >
-                    <span>Centro Nazionale ICSC</span>
+                    <span>{cUi.accessLinkIcsc}</span>
                     <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                   </a>
                 </li>
@@ -1335,14 +1340,14 @@ export default function SendToDamaInterface({ onBack }: Props) {
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
                   >
-                    <span>Documentazione CINECA</span>
+                    <span>{cUi.accessLinkDocs}</span>
                     <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                   </a>
                 </li>
               </ul>
 
               <p className="text-[11px] text-slate-400 leading-snug pt-1.5 border-t border-slate-800/80">
-                Per eseguire su QPU reali o partizioni HPC di Leonardo è necessario fare domanda tramite bandi CINECA o supporto commerciale.
+                {cUi.accessDisclaimer}
               </p>
             </div>
           )}
@@ -1351,26 +1356,26 @@ export default function SendToDamaInterface({ onBack }: Props) {
 
       {/* WIZARD A 4 STEP */}
       <section
-        aria-label="Wizard guidato CINECA Quantum"
+        aria-label={cUi.wizardAriaLabel}
         className="bg-[#0B0F17] border border-slate-800 rounded-xl p-5 sm:p-7 mb-8"
       >
         {/* Intestazione Wizard + Tab Step */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 mb-5 border-b border-slate-800">
           <div>
             <div className="text-xs font-mono text-cyan-300/90 mb-1 tabular-nums">
-              Step {wizardStep}/4
-              {selectedCategory ? ` · ${selectedCategory}` : ''}
+              {cUi.stepWord} {wizardStep}/4
+              {selectedCategory ? ` · ${cUi.categories[selectedCategory].name}` : ''}
               {selectedScenario ? ` · ${selectedScenario.title}` : ''}
             </div>
             <h2 className="text-lg sm:text-2xl font-display font-semibold text-white">
-              {WIZARD_STEP_TITLES[wizardStep - 1]}
+              {cUi.stepTitles[wizardStep - 1] ?? WIZARD_STEP_TITLES[wizardStep - 1]}
             </h2>
           </div>
 
           <div
             className="flex flex-wrap items-center gap-2 shrink-0"
             role="tablist"
-            aria-label="Avanzamento wizard a 4 step"
+            aria-label={cUi.wizardAriaLabel}
           >
             {([1, 2, 3, 4] as const).map((stepNum) => {
               const isActive = wizardStep === stepNum;
@@ -1396,7 +1401,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                       : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200 cursor-pointer'
                   }`}
                 >
-                  Step {stepNum}/4
+                  {cUi.stepWord} {stepNum}/4
                 </button>
               );
             })}
@@ -1410,7 +1415,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
           aria-valuenow={wizardStep}
           aria-valuemin={1}
           aria-valuemax={4}
-          aria-label={`Avanzamento wizard step ${wizardStep} di 4`}
+          aria-label={cUi.stepProgressAria(wizardStep)}
         >
           <div
             className="h-full bg-cyan-400 transition-all duration-200"
@@ -1422,7 +1427,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
         {wizardStep === 1 && (
           <div data-testid="wizard-step1" className="space-y-5">
             <p className="text-sm text-slate-300">
-              Seleziona una delle 7 aree applicative per vedere gli scenari quantistici e classici corrispondenti.
+              {cUi.step1Intro}
             </p>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch">
@@ -1465,17 +1470,17 @@ export default function SendToDamaInterface({ onBack }: Props) {
                         )}
                       </div>
                       <h3 className="text-base sm:text-lg font-display font-semibold text-white leading-snug">
-                        {cat.name}
+                        {cUi.categories[cat.name].name}
                       </h3>
                       <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                        {cat.microDescription}
+                        {cUi.categories[cat.name].desc}
                       </p>
                     </div>
 
                     <div className="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between text-[11px] font-mono text-slate-400 tabular-nums">
-                      <span>{scenariosInCat.length} scenari totali</span>
+                      <span>{scenariosInCat.length} {cUi.totalScenariosSuffix}</span>
                       <span>
-                        {qCount} quantum · {cCount} classici
+                        {qCount} {cUi.quantumWord} · {cCount} {cUi.classicalWord}
                       </span>
                     </div>
                   </button>
@@ -1494,30 +1499,34 @@ export default function SendToDamaInterface({ onBack }: Props) {
               className="rounded-xl border border-slate-700/80 bg-[#080B12] p-4 space-y-2.5"
             >
               <div className="text-xs font-mono font-semibold uppercase tracking-wider text-slate-300">
-                Legenda macchine e modalità
+                {cUi.legendTitle}
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs text-slate-200 leading-relaxed">
                 <div>
-                  <span className="font-mono font-semibold text-slate-100">🟦 CLASSICO</span> — Metodo numerico/classico tradizionale su CPU/GPU (nessuna QPU). Eseguito su CPU/GPU di Leonardo usando un algoritmo matematico tradizionale (non quantistico).
+                  <span className="font-mono font-semibold text-slate-100">{cUi.badgeClassical}</span> — {cUi.legendClassicalDesc}
                 </div>
                 <div>
-                  <span className="font-mono font-semibold text-amber-300">⚛️ QUANTISTICO (SOL)</span> — QPU reale SOL (Pasqal a 140 atomi neutri — calcolo quantistico su hardware con Pulser).
+                  <span className="font-mono font-semibold text-amber-300">{cUi.badgeSol}</span> — {cUi.legendSolDesc}
                 </div>
                 <div>
-                  <span className="font-mono font-semibold text-cyan-300">⚛️ QUANTISTICO (NOX)</span> — QPU reale NOX (IQM a 54 qubit superconduttori — calcolo quantistico su hardware con Qiskit).
+                  <span className="font-mono font-semibold text-cyan-300">{cUi.badgeNox}</span> — {cUi.legendNoxDesc}
                 </div>
                 <div>
                   <span className="font-mono font-semibold text-emerald-300">
-                    🧪 SIMULABILE HPC
+                    {cUi.badgeEmulator}
                   </span>{' '}
-                  — Emulazione su CPU di Leonardo, senza QPU. Non è una terza macchina: è la modalità di test/debug dello stesso codice quantistico (Pulser o Qiskit), che esegue il calcolo quantistico su Leonardo tramite un emulatore su CPU.
+                  — {cUi.legendEmulatorDesc}
                 </div>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm text-slate-300">
-                Categoria selezionata: <strong className="text-white">{selectedCategory}</strong> ({scenariosInSelectedCategory.length} scenari).
+                {cUi.selectedCategoryLabel}{' '}
+                <strong className="text-white">
+                  {selectedCategory ? cUi.categories[selectedCategory].name : ''}
+                </strong>{' '}
+                ({scenariosInSelectedCategory.length} {cUi.scenariosWord}).
               </p>
             </div>
 
@@ -1571,22 +1580,22 @@ export default function SendToDamaInterface({ onBack }: Props) {
                         <div className="flex flex-wrap items-center gap-1.5">
                           {showClassicalBadge && (
                             <span className="inline-flex items-center px-2.5 py-1 rounded-md border border-slate-600/60 bg-slate-800/70 text-slate-200 text-xs font-mono font-semibold whitespace-nowrap">
-                              🟦 CLASSICO
+                              {cUi.badgeClassical}
                             </span>
                           )}
                           {showSolBadge && (
                             <span className="inline-flex items-center px-2.5 py-1 rounded-md border border-amber-500/40 bg-amber-950/35 text-amber-200 text-xs font-mono font-semibold whitespace-nowrap">
-                              ⚛️ QUANTISTICO (SOL)
+                              {cUi.badgeSol}
                             </span>
                           )}
                           {showNoxBadge && (
                             <span className="inline-flex items-center px-2.5 py-1 rounded-md border border-cyan-500/40 bg-cyan-950/35 text-cyan-200 text-xs font-mono font-semibold whitespace-nowrap">
-                              ⚛️ QUANTISTICO (NOX)
+                              {cUi.badgeNox}
                             </span>
                           )}
                           {supportsEmulator && (
                             <span className="inline-flex items-center px-2 py-1 rounded-md border border-emerald-500/35 bg-emerald-950/30 text-emerald-200 text-[11px] font-mono font-medium whitespace-nowrap">
-                              🧪 SIMULABILE HPC
+                              {cUi.badgeEmulator}
                             </span>
                           )}
                         </div>
@@ -1656,19 +1665,19 @@ export default function SendToDamaInterface({ onBack }: Props) {
                   </span>
                   {isClassicalSelected ? (
                     <span className="px-2 py-0.5 rounded border border-slate-600/60 bg-slate-800 text-slate-200 text-xs font-mono">
-                      🟦 CLASSICO
+                      {cUi.badgeClassical}
                     </span>
                   ) : isSoloHpc ? (
                     <span className="px-2 py-0.5 rounded border border-emerald-500/35 bg-emerald-950/30 text-emerald-200 text-xs font-mono">
-                      🧪 SIMULABILE HPC
+                      {cUi.badgeEmulator}
                     </span>
                   ) : isSol ? (
                     <span className="px-2 py-0.5 rounded border border-amber-500/40 bg-amber-950/35 text-amber-200 text-xs font-mono">
-                      ⚛️ QUANTISTICO (SOL)
+                      {cUi.badgeSol}
                     </span>
                   ) : (
                     <span className="px-2 py-0.5 rounded border border-cyan-500/40 bg-cyan-950/35 text-cyan-200 text-xs font-mono">
-                      ⚛️ QUANTISTICO (NOX)
+                      {cUi.badgeNox}
                     </span>
                   )}
                 </div>
@@ -1684,7 +1693,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-cyan-500/40 bg-cyan-950/30 hover:bg-cyan-950/50 text-xs sm:text-sm font-medium text-cyan-200 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Info className="w-4 h-4 shrink-0" />
-                  <span>Spiega questo scenario</span>
+                  <span>{pick10(CINECA_EXTRA.explainBtn, language)}</span>
                 </button>
 
                 <button
@@ -1694,7 +1703,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-900 hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Ripristina default</span>
+                  <span>{pick10(CINECA_EXTRA.resetBtn, language)}</span>
                 </button>
               </div>
             </div>
@@ -1707,26 +1716,26 @@ export default function SendToDamaInterface({ onBack }: Props) {
               >
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="font-display font-semibold text-white text-sm sm:text-base">
-                    Approfondimento: {selectedScenario.title}
+                    {pick10(CINECA_EXTRA.deepDiveTitle, language)} {selectedScenario.title}
                   </h3>
                   <button
                     type="button"
                     onClick={() => setIsScenarioExplanationOpen(false)}
                     className="text-xs font-mono text-cyan-300 hover:text-white underline cursor-pointer"
                   >
-                    Chiudi
+                    {pick10(CINECA_EXTRA.closeBtn, language)}
                   </button>
                 </div>
                 <p>
-                  <strong className="text-white">Problema risolto:</strong>{' '}
+                  <strong className="text-white">{pick10(CINECA_EXTRA.problemLabel, language)}</strong>{' '}
                   {scenarioExplanation.problem}
                 </p>
                 <p>
-                  <strong className="text-white">Significato dei parametri nel contesto:</strong>{' '}
+                  <strong className="text-white">{pick10(CINECA_EXTRA.paramsCtxLabel, language)}</strong>{' '}
                   {scenarioExplanation.parametersContext}
                 </p>
                 <p>
-                  <strong className="text-white">Output atteso:</strong>{' '}
+                  <strong className="text-white">{pick10(CINECA_EXTRA.expectedOutLabel, language)}</strong>{' '}
                   {scenarioExplanation.expectedOutput}
                 </p>
               </div>
@@ -1745,7 +1754,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
               >
                 <span className="flex items-center gap-2">
                   <BookOpen className="w-4 h-4 text-cyan-300 shrink-0" />
-                  <span>Come scegliere i valori</span>
+                  <span>{pick10(CINECA_EXTRA.guideTitle, language)}</span>
                 </span>
                 {isGuideOpen ? (
                   <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
@@ -1778,12 +1787,12 @@ export default function SendToDamaInterface({ onBack }: Props) {
                     />
                     <div>
                       <div className="text-sm font-semibold text-white">
-                        {isSol ? 'Esecuzione su QPU reale SOL' : 'Esecuzione su QPU reale NOX'}
+                        {isSol ? pick10(CINECA_EXTRA.soloQpuSolT, language) : pick10(CINECA_EXTRA.soloQpuNoxT, language)}
                       </div>
                       <p className="text-xs text-slate-400 mt-0.5">
                         {isSol
-                          ? 'Calcolo quantistico su hardware reale Pasqal (140 qubit ad atomi neutri). Per questo scenario non è prevista la modalità emulatore CPU.'
-                          : 'Calcolo quantistico su hardware reale IQM (54 qubit superconduttori). Per questo scenario non è prevista la modalità emulatore CPU.'}
+                          ? pick10(CINECA_EXTRA.soloQpuSolD, language)
+                          : pick10(CINECA_EXTRA.soloQpuNoxD, language)}
                       </p>
                     </div>
                   </div>
@@ -1794,10 +1803,10 @@ export default function SendToDamaInterface({ onBack }: Props) {
                     <Cpu className="w-4 h-4 text-emerald-300 shrink-0 mt-0.5" />
                     <div>
                       <div className="text-sm font-semibold text-white">
-                        Emulazione su CPU di Leonardo (nessuna QPU)
+                        {pick10(CINECA_EXTRA.soloHpcT, language)}
                       </div>
                       <p className="text-xs text-slate-400 mt-0.5">
-                        Modalità fissa su emulatore HPC di Leonardo (emulazione su CPU, senza QPU reale allocata).
+                        {pick10(CINECA_EXTRA.soloHpcD, language)}
                       </p>
                     </div>
                   </div>
@@ -1808,16 +1817,16 @@ export default function SendToDamaInterface({ onBack }: Props) {
                   <div>
                     <div className="flex items-center gap-2 text-sm font-medium text-white">
                       <Cpu className="w-4 h-4 text-cyan-300 shrink-0" />
-                      <span>Modalità di esecuzione: QPU reale vs Emulatore HPC (Leonardo)</span>
+                      <span>{pick10(CINECA_EXTRA.bimodalT, language)}</span>
                     </div>
                     <p className="text-xs text-slate-400 mt-0.5">
-                      Scegli tra esecuzione su QPU reale (calcolo quantistico su hardware) ed emulazione su CPU di Leonardo (senza QPU).
+                      {pick10(CINECA_EXTRA.bimodalD, language)}
                     </p>
                   </div>
 
                   <div
                     role="radiogroup"
-                    aria-label="Modalità di esecuzione"
+                    aria-label={pick10(CINECA_EXTRA.modeAria, language)}
                     className="flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5 p-1 rounded-lg border border-slate-800 bg-[#05070C] shrink-0"
                   >
                     <button
@@ -1838,8 +1847,8 @@ export default function SendToDamaInterface({ onBack }: Props) {
                       }`}
                     >
                       {isSol
-                        ? 'QPU reale SOL — calcolo quantistico su hardware'
-                        : 'QPU reale NOX — calcolo quantistico su hardware'}
+                        ? pick10(CINECA_EXTRA.btnQpuSol, language)
+                        : pick10(CINECA_EXTRA.btnQpuNox, language)}
                     </button>
 
                     <button
@@ -1857,7 +1866,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                           : 'text-slate-300 hover:text-white'
                       }`}
                     >
-                      Emulatore HPC (Leonardo) — emulazione su CPU, senza QPU
+                      {pick10(CINECA_EXTRA.btnEmu, language)}
                     </button>
                   </div>
                 </div>
@@ -1869,7 +1878,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
             <div className="space-y-2.5">
               <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-slate-300">
                 <Sparkles className="w-3.5 h-3.5 text-cyan-300" />
-                <span>Preset consigliati per questo scenario</span>
+                <span>{cUi.presetsHeading}</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {WIZARD_PRESETS.map((preset) => {
@@ -1888,13 +1897,13 @@ export default function SendToDamaInterface({ onBack }: Props) {
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-semibold text-white">{preset.label}</span>
+                        <span className="text-sm font-semibold text-white">{cUi.presets[preset.id].label}</span>
                         {isActivePreset && (
                           <Check className="w-4 h-4 text-cyan-300 shrink-0" />
                         )}
                       </div>
                       <p className="mt-1 text-xs text-slate-400 leading-snug">
-                        {preset.subtitle}
+                        {cUi.presets[preset.id].subtitle}
                       </p>
                     </button>
                   );
@@ -2813,24 +2822,24 @@ export default function SendToDamaInterface({ onBack }: Props) {
             >
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
                 <h3 className="text-base sm:text-lg font-display font-semibold text-white">
-                  Riepilogo configurazione
+                  {cUi.summaryTitle}
                 </h3>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {isClassicalSelected ? (
                     <span className="px-2.5 py-1 rounded-md border border-slate-600/60 bg-slate-800 text-slate-200 text-xs font-mono font-semibold">
-                      🟦 CLASSICO
+                      {cUi.badgeClassical}
                     </span>
                   ) : isSoloHpc ? (
                     <span className="px-2.5 py-1 rounded-md border border-emerald-500/35 bg-emerald-950/30 text-emerald-200 text-xs font-mono font-semibold">
-                      🧪 SIMULABILE HPC
+                      {cUi.badgeEmulator}
                     </span>
                   ) : isSol ? (
                     <span className="px-2.5 py-1 rounded-md border border-amber-500/40 bg-amber-950/35 text-amber-200 text-xs font-mono font-semibold">
-                      ⚛️ QUANTISTICO (SOL)
+                      {cUi.badgeSol}
                     </span>
                   ) : (
                     <span className="px-2.5 py-1 rounded-md border border-cyan-500/40 bg-cyan-950/35 text-cyan-200 text-xs font-mono font-semibold">
-                      ⚛️ QUANTISTICO (NOX)
+                      {cUi.badgeNox}
                     </span>
                   )}
                 </div>
@@ -2838,19 +2847,19 @@ export default function SendToDamaInterface({ onBack }: Props) {
 
               <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-xs sm:text-sm">
                 <div>
-                  <dt className="text-slate-400">Categoria</dt>
-                  <dd className="text-white font-medium mt-0.5">{selectedScenario.category}</dd>
+                  <dt className="text-slate-400">{cUi.summaryCategory}</dt>
+                  <dd className="text-white font-medium mt-0.5">{cUi.categories[selectedScenario.category].name}</dd>
                 </div>
                 <div>
-                  <dt className="text-slate-400">Scenario</dt>
+                  <dt className="text-slate-400">{cUi.summaryScenario}</dt>
                   <dd className="text-white font-medium mt-0.5">{selectedScenario.title}</dd>
                 </div>
                 <div>
-                  <dt className="text-slate-400">Modalità selezionata</dt>
+                  <dt className="text-slate-400">{cUi.summaryMode}</dt>
                   <dd className="text-cyan-200 font-medium mt-0.5">{modeSummaryLabel}</dd>
                 </div>
                 <div>
-                  <dt className="text-slate-400">Preset utilizzato</dt>
+                  <dt className="text-slate-400">{cUi.summaryPreset}</dt>
                   <dd className="text-white font-medium mt-0.5">{activePresetLabel}</dd>
                 </div>
               </dl>
@@ -2858,24 +2867,24 @@ export default function SendToDamaInterface({ onBack }: Props) {
               <div className="pt-3 border-t border-slate-800/80 text-xs font-mono text-slate-300 space-y-1">
                 {isClassicalSelected ? (
                   <div>
-                    Parametri: Dimensione={classicalParams.problemSize}, Core CPU={classicalParams.cpuCores}, Iterazioni={classicalParams.maxIter}
+                    {cUi.summaryParamsClassical}: size={classicalParams.problemSize}, CPU={classicalParams.cpuCores}, max_iter={classicalParams.maxIter}
                   </div>
                 ) : isSol ? (
                   <>
                     <div>
-                      Dati: {schemaValidation.ok ? schemaValidation.data.summaryText : '—'}
+                      {cUi.summaryData}: {schemaValidation.ok ? schemaValidation.data.summaryText : '—'}
                     </div>
                     <div>
-                      Parametri Pulser: Durata={solParams.pulseDurationNs} ns, Rabi={solParams.rabiAmplitude} rad/µs, Detuning=[{solParams.detuningStart}, {solParams.detuningEnd}] rad/µs, Onda={solParams.waveform}, Shots={solParams.shots}, max_iter={solParams.maxIter}
+                      Pulser: duration={solParams.pulseDurationNs} ns, Rabi={solParams.rabiAmplitude} rad/µs, detuning=[{solParams.detuningStart}, {solParams.detuningEnd}] rad/µs, wave={solParams.waveform}, shots={solParams.shots}, max_iter={solParams.maxIter}
                     </div>
                   </>
                 ) : (
                   <>
                     <div>
-                      Dati: {schemaValidation.ok ? schemaValidation.data.summaryText : '—'}
+                      {cUi.summaryData}: {schemaValidation.ok ? schemaValidation.data.summaryText : '—'}
                     </div>
                     <div>
-                      Parametri Qiskit: Circuito={noxParams.circuitType}, Shots={noxParams.shots}, optimization_level={noxParams.optimizationLevel}, max_iter={noxParams.maxIter}
+                      Qiskit: circuit={noxParams.circuitType}, shots={noxParams.shots}, optimization_level={noxParams.optimizationLevel}, max_iter={noxParams.maxIter}
                     </div>
                   </>
                 )}
@@ -2889,7 +2898,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-sm font-semibold transition-colors cursor-pointer"
                 >
                   <Terminal className="w-4 h-4 shrink-0" />
-                  <span>Genera codice</span>
+                  <span>{cUi.generateCodeBtn}</span>
                 </button>
               </div>
             </div>
@@ -3084,7 +3093,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
             }`}
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Indietro</span>
+            <span>{cUi.backBtn}</span>
           </button>
 
           {wizardStep < 4 ? (
@@ -3099,7 +3108,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                   : 'bg-cyan-400 hover:bg-cyan-300 text-slate-950 cursor-pointer'
               }`}
             >
-              <span>Avanti</span>
+              <span>{cUi.nextBtn}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           ) : (
@@ -3110,7 +3119,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-900 hover:bg-slate-800 text-sm font-medium text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
             >
               <RotateCcw className="w-4 h-4" />
-              <span>Scegli un altro scenario</span>
+              <span>{cUi.chooseAnotherScenarioBtn}</span>
             </button>
           )}
         </div>
@@ -3134,7 +3143,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
               >
                 <span className="flex items-center gap-2">
                   <HelpCircle className="w-4 h-4 text-cyan-300 shrink-0" />
-                  <span>Errori comuni e come risolverli</span>
+                  <span>{cUi.commonErrorsTitle}</span>
                 </span>
                 {isCommonErrorsOpen ? (
                   <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
@@ -3146,51 +3155,51 @@ export default function SendToDamaInterface({ onBack }: Props) {
               {isCommonErrorsOpen && (
                 <div className="px-4 pb-4 pt-2 border-t border-slate-800 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-slate-300 leading-relaxed">
                   <div className="space-y-2">
-                    <h4 className="font-mono font-semibold text-amber-300">Per SOL (Pasqal):</h4>
+                    <h4 className="font-mono font-semibold text-amber-300">{cUi.commonErrorsSolTitle}</h4>
                     <ul className="space-y-1.5 list-disc pl-4">
                       <li>
-                        <strong className="text-slate-100">La sequenza non supera la validazione:</strong>{' '}
-                        verifica che le coordinate degli atomi siano entro i limiti del dispositivo e che il raggio di blocco sia coerente. Usa la validazione Pulser sull&apos;emulatore HPC (CPU di Leonardo, senza QPU) prima dell&apos;invio.
+                        <strong className="text-slate-100">{pick10(CINECA_EXTRA.errSol1T, language)}</strong>{' '}
+                        {pick10(CINECA_EXTRA.errSol1D, language)}
                       </li>
                       <li>
-                        <strong className="text-slate-100">Job rifiutato per tempo di esecuzione:</strong>{' '}
-                        riduci la durata dell&apos;impulso o il numero di shots.
+                        <strong className="text-slate-100">{pick10(CINECA_EXTRA.errSol2T, language)}</strong>{' '}
+                        {pick10(CINECA_EXTRA.errSol2D, language)}
                       </li>
                       <li>
-                        <strong className="text-slate-100">Risultati con rumore elevato:</strong>{' '}
-                        aumenta gli shots o verifica la calibrazione del dispositivo.
+                        <strong className="text-slate-100">{pick10(CINECA_EXTRA.errSol3T, language)}</strong>{' '}
+                        {pick10(CINECA_EXTRA.errSol3D, language)}
                       </li>
                     </ul>
                   </div>
 
                   <div className="space-y-2">
-                    <h4 className="font-mono font-semibold text-cyan-300">Per NOX (IQM):</h4>
+                    <h4 className="font-mono font-semibold text-cyan-300">{cUi.commonErrorsNoxTitle}</h4>
                     <ul className="space-y-1.5 list-disc pl-4">
                       <li>
-                        <strong className="text-slate-100">Circuito disqualificato per tempo di coerenza:</strong>{' '}
-                        riduci la profondità del circuito (aumenta optimization_level) o semplifica le operazioni.
+                        <strong className="text-slate-100">{pick10(CINECA_EXTRA.errNox1T, language)}</strong>{' '}
+                        {pick10(CINECA_EXTRA.errNox1D, language)}
                       </li>
                       <li>
-                        <strong className="text-slate-100">Errore di autenticazione:</strong>{' '}
-                        verifica che le credenziali IQM siano configurate correttamente nell&apos;ambiente CINECA.
+                        <strong className="text-slate-100">{pick10(CINECA_EXTRA.errNox2T, language)}</strong>{' '}
+                        {pick10(CINECA_EXTRA.errNox2D, language)}
                       </li>
                       <li>
-                        <strong className="text-slate-100">Risultati inattesi:</strong>{' '}
-                        controlla la fase di transpilazione e verifica il circuito sull&apos;emulatore HPC (CPU di Leonardo, senza QPU) prima dell&apos;invio.
+                        <strong className="text-slate-100">{pick10(CINECA_EXTRA.errNox3T, language)}</strong>{' '}
+                        {pick10(CINECA_EXTRA.errNox3D, language)}
                       </li>
                     </ul>
                   </div>
 
                   <div className="space-y-2">
-                    <h4 className="font-mono font-semibold text-slate-200">Per entrambi:</h4>
+                    <h4 className="font-mono font-semibold text-slate-200">{cUi.commonErrorsBothTitle}</h4>
                     <ul className="space-y-1.5 list-disc pl-4">
                       <li>
-                        <strong className="text-slate-100">Il job resta in coda:</strong>{' '}
-                        è normale, la QPU reale (risorsa quantistica su hardware) è condivisa tra i progetti. Controlla lo stato con i comandi Slurm appropriati.
+                        <strong className="text-slate-100">{pick10(CINECA_EXTRA.errBoth1T, language)}</strong>{' '}
+                        {pick10(CINECA_EXTRA.errBoth1D, language)}
                       </li>
                       <li>
-                        <strong className="text-slate-100">Il codice generato non gira nel mio ambiente:</strong>{' '}
-                        verifica di aver caricato i moduli corretti (pulser per SOL, qiskit per NOX) e di aver configurato le credenziali CINECA.
+                        <strong className="text-slate-100">{pick10(CINECA_EXTRA.errBoth2T, language)}</strong>{' '}
+                        {pick10(CINECA_EXTRA.errBoth2D, language)}
                       </li>
                     </ul>
                   </div>
@@ -3214,10 +3223,10 @@ export default function SendToDamaInterface({ onBack }: Props) {
                     className="text-sm sm:text-base font-display font-semibold text-white flex items-center gap-2"
                   >
                     <Stethoscope className="w-4 h-4 text-cyan-300 shrink-0" />
-                    <span>Diagnostica errori CINECA Quantum (post-esecuzione)</span>
+                    <span>{cUi.diagnosticsTitle}</span>
                   </h3>
                   <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
-                    Hai già lanciato lo script su Leonardo e hai ricevuto un errore dal terminale Slurm, Pulser, Qiskit, IQM o Pasqal? Incollalo qui per ottenere una spiegazione e un suggerimento operativo.
+                    {cUi.diagnosticsSubtitle}
                   </p>
                 </div>
 

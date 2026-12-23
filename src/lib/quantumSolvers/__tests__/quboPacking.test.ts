@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from './_testHarness';
 import {
   buildPackingQubo,
   quboEnergy,
@@ -113,14 +113,16 @@ describe('A3 QUBO Packing', () => {
     expect(lbp.bins[0].capacity).not.toBe(cut.bins[0].capacity);
   });
 
-  it('generateSolBundleQuboPacking: produce script QPU/emulatore con SHA256', () => {
-    const qpu = generateSolBundleQuboPacking('log-bin-packing', undefined, 'qpu');
-    expect(qpu.code).toMatch(/QPU script — A3 QUBO Packing/);
-    expect(qpu.metadata.sha256Qpu).toMatch(/^[0-9a-f]{64}$/);
-    expect(qpu.metadata.N).toBe(18);
+  it('generateSolBundleQuboPacking: produce script QPU/emulatore coerenti', () => {
+    const qpu = generateSolBundleQuboPacking({ id: 'log-bin-packing' }, {}, undefined, 'qpu');
+    expect(qpu.machine).toBe('SOL');
+    expect(qpu.pythonCode).toMatch(/QPU script — A3 QUBO Packing/);
+    expect(qpu.machineBanner).toContain('QPU SOL');
+    expect(qpu.slurmScript).toContain('PASQAL_LOCAL:1');
 
-    const emu = generateSolBundleQuboPacking('man-cutting', undefined, 'emulator');
-    expect(emu.code).toMatch(/sample_final_state/);
-    expect(emu.metadata.sha256Emu).toMatch(/^[0-9a-f]{64}$/);
+    const emu = generateSolBundleQuboPacking({ id: 'man-cutting' }, {}, undefined, 'emulator');
+    expect(emu.machine).toBe('SOL');
+    expect(emu.pythonCode).toMatch(/sample_final_state/);
+    expect(emu.machineBanner).toContain('EMULATORE HPC');
   });
 });

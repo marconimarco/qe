@@ -9,11 +9,15 @@ import {
   Smartphone,
   Wallet,
 } from 'lucide-react';
+import { getIntlLocale, useSubpageLang } from '../../lib/cyberHubSubpageI18n';
+import { SOC } from './subpageStringsSoc';
+import { SOC_EXTRA } from './subpageStringsSocExtra';
 
 /* ============================================================================
  * 19. DIFESA DA FRODI AI & DEEPFAKE
  * ========================================================================== */
 export function AiDeepfakeDefenseSubPage() {
+  const { t10 } = useSubpageLang();
   const [voiceThreshold, setVoiceThreshold] = useState(82);
   const [videoLivenessThreshold, setVideoLivenessThreshold] = useState(88);
   const [syntheticIdThreshold, setSyntheticIdThreshold] = useState(78);
@@ -21,37 +25,37 @@ export function AiDeepfakeDefenseSubPage() {
   const [alerts, setAlerts] = useState<
     Array<{
       id: number;
-      channel: string;
-      vector: string;
+      channelKey: string;
+      vectorKey: string;
       confidence: number;
       thresholdUsed: number;
-      action: 'BLOCCATO' | 'ESCALATION MANUALE';
+      blocked: boolean;
     }>
   >([
     {
       id: 1,
-      channel: 'Call Center VIP',
-      vector: 'Clonazione Vocale AI (94% confidenza)',
+      channelKey: 'df_ch_vip',
+      vectorKey: 'df_vec_init1',
       confidence: 94,
       thresholdUsed: 82,
-      action: 'BLOCCATO',
+      blocked: true,
     },
     {
       id: 2,
-      channel: 'Video Onboarding KYC',
-      vector: 'Injection Deepfake Webcam (91% confidenza)',
+      channelKey: 'df_ch_kyc',
+      vectorKey: 'df_vec_init2',
       confidence: 91,
       thresholdUsed: 88,
-      action: 'BLOCCATO',
+      blocked: true,
     },
   ]);
 
   const handleSimulateFraud = () => {
     const scenarios = [
-      { channel: 'Filiale Remota', vector: 'Voice Cloning CEO Fraud (96% confidenza)', confidence: 96, kind: 'voice' as const },
-      { channel: 'App Onboarding', vector: 'Identità Sintetica Documento + Volto (81% confidenza)', confidence: 81, kind: 'synthetic' as const },
-      { channel: 'Supporto Carte', vector: 'Deepfake Audio Real-Time (79% confidenza)', confidence: 79, kind: 'voice' as const },
-      { channel: 'Video KYC', vector: 'Maschera Liveness 3D Sintetica (89% confidenza)', confidence: 89, kind: 'video' as const },
+      { channelKey: 'df_ch_s1', vectorKey: 'df_vec_s1', confidence: 96, kind: 'voice' as const },
+      { channelKey: 'df_ch_s2', vectorKey: 'df_vec_s2', confidence: 81, kind: 'synthetic' as const },
+      { channelKey: 'df_ch_s3', vectorKey: 'df_vec_s3', confidence: 79, kind: 'voice' as const },
+      { channelKey: 'df_ch_s4', vectorKey: 'df_vec_s4', confidence: 89, kind: 'video' as const },
     ];
     const pick = scenarios[simStep % scenarios.length];
     const thresholdUsed =
@@ -60,18 +64,17 @@ export function AiDeepfakeDefenseSubPage() {
         : pick.kind === 'video'
         ? videoLivenessThreshold
         : syntheticIdThreshold;
-    const action: 'BLOCCATO' | 'ESCALATION MANUALE' =
-      pick.confidence >= thresholdUsed ? 'BLOCCATO' : 'ESCALATION MANUALE';
+    const blocked = pick.confidence >= thresholdUsed;
 
     setSimStep((n) => n + 1);
     setAlerts((prev) => [
       {
         id: Date.now() + simStep,
-        channel: pick.channel,
-        vector: pick.vector,
+        channelKey: pick.channelKey,
+        vectorKey: pick.vectorKey,
         confidence: pick.confidence,
         thresholdUsed,
-        action,
+        blocked,
       },
       ...prev.slice(0, 4),
     ]);
@@ -81,13 +84,13 @@ export function AiDeepfakeDefenseSubPage() {
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
       <div className="lg:col-span-6 bg-[#0E1621] border border-slate-800 rounded-xl p-5 space-y-4">
         <h2 className="text-sm font-mono font-bold uppercase text-[#06B6D4]">
-          Soglie Rilevamento Antifrode AI
+          {t10(SOC.df_title)}
         </h2>
 
         {[
-          { label: 'Deepfake Vocali (Call Center)', val: voiceThreshold, set: setVoiceThreshold },
-          { label: 'Liveness Video (Onboarding KYC)', val: videoLivenessThreshold, set: setVideoLivenessThreshold },
-          { label: 'Identità Sintetiche (Multi-Canale)', val: syntheticIdThreshold, set: setSyntheticIdThreshold },
+          { label: t10(SOC.df_s1), val: voiceThreshold, set: setVoiceThreshold },
+          { label: t10(SOC.df_s2), val: videoLivenessThreshold, set: setVideoLivenessThreshold },
+          { label: t10(SOC.df_s3), val: syntheticIdThreshold, set: setSyntheticIdThreshold },
         ].map((s) => (
           <div key={s.label} className="space-y-1.5">
             <div className="flex justify-between text-xs font-mono">
@@ -110,13 +113,13 @@ export function AiDeepfakeDefenseSubPage() {
           onClick={handleSimulateFraud}
           className="px-4 py-2 rounded-lg bg-[#F59E0B] hover:bg-amber-400 text-[#06090E] text-xs font-mono font-bold cursor-pointer"
         >
-          Simula Tentativo Deepfake
+          {t10(SOC.df_simBtn)}
         </button>
       </div>
 
       <div className="lg:col-span-6 bg-[#0E1621] border border-slate-800 rounded-xl p-5 space-y-3">
         <h3 className="text-xs font-mono font-bold uppercase text-[#00E676]">
-          Telemetria Alert Antifrode ({alerts.length})
+          {t10(SOC.df_telTitle)} ({alerts.length})
         </h3>
         <div className="space-y-2.5">
           {alerts.map((a) => (
@@ -125,17 +128,17 @@ export function AiDeepfakeDefenseSubPage() {
               className="p-3 rounded-lg bg-[#06090E] border border-slate-800 flex items-center justify-between gap-2 text-xs"
             >
               <div>
-                <p className="font-semibold text-white">{a.vector}</p>
+                <p className="font-semibold text-white">{t10(SOC_EXTRA[a.vectorKey])}</p>
                 <p className="text-[11px] font-mono text-slate-400">
-                  {a.channel} · Soglia attiva: {a.thresholdUsed}%
+                  {t10(SOC_EXTRA[a.channelKey])} · {t10(SOC.df_thLbl)} {a.thresholdUsed}%
                 </p>
               </div>
               <span
                 className={`font-mono font-bold shrink-0 ${
-                  a.action === 'BLOCCATO' ? 'text-[#00E676]' : 'text-[#F59E0B]'
+                  a.blocked ? 'text-[#00E676]' : 'text-[#F59E0B]'
                 }`}
               >
-                {a.action}
+                {a.blocked ? t10(SOC.df_blk) : t10(SOC.df_esc)}
               </span>
             </div>
           ))}
@@ -149,6 +152,7 @@ export function AiDeepfakeDefenseSubPage() {
  * 21. SICUREZZA API & OPEN BANKING
  * ========================================================================== */
 export function ApiOpenBankingSubPage() {
+  const { t10 } = useSubpageLang();
   const [checks, setChecks] = useState<Record<string, boolean>>({
     mtls: true,
     fapi: true,
@@ -158,11 +162,11 @@ export function ApiOpenBankingSubPage() {
   });
 
   const controls = [
-    { id: 'mtls', label: 'Mutual TLS (mTLS) con certificati eIDAS QWAC per tutte le terze parti' },
-    { id: 'fapi', label: 'Profilo OAuth 2.1 / FAPI 2.0 Security Profile su endpoint PSD3/FIDA' },
-    { id: 'token_binding', label: 'Sender-Constrained Access Token (DPoP / mTLS Token Binding)' },
-    { id: 'rate_limit', label: 'Rate Limiting dinamico e protezione anti-scraping su AISP/PISP' },
-    { id: 'tpp_monitor', label: 'Monitoraggio continuo consensi FIDA e revoca anomalie TPP' },
+    { id: 'mtls', label: t10(SOC.api_c1) },
+    { id: 'fapi', label: t10(SOC.api_c2) },
+    { id: 'token_binding', label: t10(SOC.api_c3) },
+    { id: 'rate_limit', label: t10(SOC.api_c4) },
+    { id: 'tpp_monitor', label: t10(SOC.api_c5) },
   ];
 
   const pct = Math.round(
@@ -173,7 +177,7 @@ export function ApiOpenBankingSubPage() {
     <div className="bg-[#0E1621] border border-slate-800 rounded-xl p-5 space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-mono font-bold uppercase text-white">
-          Checklist Conformità API PSD2 / PSD3 / FIDA
+          {t10(SOC.api_title)}
         </h2>
         <span className="text-lg font-mono font-bold text-[#06B6D4] tabular-nums">{pct}%</span>
       </div>
@@ -204,6 +208,7 @@ export function ApiOpenBankingSubPage() {
  * 22. SICUREZZA MOBILE AVANZATA
  * ========================================================================== */
 export function MobileSecuritySubPage() {
+  const { t10 } = useSubpageLang();
   const [features, setFeatures] = useState<Record<string, boolean>>({
     anti_tamper: true,
     root_jb: true,
@@ -212,10 +217,10 @@ export function MobileSecuritySubPage() {
   });
 
   const rows = [
-    { id: 'anti_tamper', name: 'Anti-Tampering & Code Obfuscation', ios: 'Attivo (Mach-O Guard)', android: 'Attivo (DEX/JNI Integrity)' },
-    { id: 'root_jb', name: 'Rilevamento Root / Jailbreak / Frida', ios: 'Sandbox & Dyld Check', android: 'Play Integrity + Magisk Detect' },
-    { id: 'overlay', name: 'Blocco Overlay & Trojan Bancari', ios: 'Screen Capture Masking', android: 'Window Overlay Shield' },
-    { id: 'storage', name: 'Cifratura Storage Locale & Keystore', ios: 'Secure Enclave AES-256', android: 'StrongBox Keymaster' },
+    { id: 'anti_tamper', name: t10(SOC.mob_r1), ios: t10(SOC_EXTRA.mob_ios1), android: t10(SOC_EXTRA.mob_and1) },
+    { id: 'root_jb', name: t10(SOC.mob_r2), ios: 'Sandbox & Dyld Check', android: 'Play Integrity + Magisk Detect' },
+    { id: 'overlay', name: t10(SOC.mob_r3), ios: 'Screen Capture Masking', android: 'Window Overlay Shield' },
+    { id: 'storage', name: t10(SOC.mob_r4), ios: 'Secure Enclave AES-256', android: 'StrongBox Keymaster' },
   ];
 
   const activeCount = Object.values(features).filter(Boolean).length;
@@ -226,21 +231,21 @@ export function MobileSecuritySubPage() {
         <div className="flex items-center gap-2">
           <Smartphone className="w-4 h-4 text-[#06B6D4]" />
           <h2 className="text-sm font-mono font-bold uppercase text-white">
-            Configuratore App Shielding iOS &amp; Android
+            {t10(SOC.mob_title)}
           </h2>
         </div>
         <span className="text-xs font-mono font-bold text-[#00E676] tabular-nums">
-          {activeCount}/{rows.length} protezioni attive
+          {activeCount}/{rows.length} {t10(SOC.mob_active)}
         </span>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs">
           <thead className="bg-[#0B111A] text-slate-400 font-mono uppercase text-[10px]">
             <tr>
-              <th className="py-3 px-4">Protezione</th>
+              <th className="py-3 px-4">{t10(SOC.mob_th1)}</th>
               <th className="py-3 px-4">iOS</th>
               <th className="py-3 px-4">Android</th>
-              <th className="py-3 px-4">Stato</th>
+              <th className="py-3 px-4">{t10(SOC.mob_th4)}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800">
@@ -261,7 +266,7 @@ export function MobileSecuritySubPage() {
                           : 'bg-slate-800 text-slate-400 border border-slate-700'
                       }`}
                     >
-                      {on ? 'ABILITATO' : 'DISATTIVO'}
+                      {on ? t10(SOC.mob_on) : t10(SOC.mob_off)}
                     </button>
                   </td>
                 </tr>
@@ -278,6 +283,8 @@ export function MobileSecuritySubPage() {
  * 24. IDENTITÀ FORTE & ANTI-PHISHING (Passkey / FIDO2 ROI)
  * ========================================================================== */
 export function PasskeyRoiSubPage() {
+  const { language, t10 } = useSubpageLang();
+  const intlLocale = getIntlLocale(language);
   const [customers, setCustomers] = useState(250000);
   const [smsShare, setSmsShare] = useState(65);
 
@@ -294,13 +301,13 @@ export function PasskeyRoiSubPage() {
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
       <div className="lg:col-span-6 bg-[#0E1621] border border-slate-800 rounded-xl p-5 space-y-4">
         <h2 className="text-sm font-mono font-bold uppercase text-[#06B6D4]">
-          Parametri Migrazione SMS/OTP ➔ Passkey / FIDO2
+          {t10(SOC.pk_title)}
         </h2>
         <div className="space-y-1.5">
           <div className="flex justify-between text-xs font-mono">
-            <span className="text-slate-300">Numero Clienti Attivi</span>
+            <span className="text-slate-300">{t10(SOC.pk_cust)}</span>
             <span className="text-white font-bold tabular-nums">
-              {customers.toLocaleString('it-IT')}
+              {customers.toLocaleString(intlLocale)}
             </span>
           </div>
           <input
@@ -316,7 +323,7 @@ export function PasskeyRoiSubPage() {
 
         <div className="space-y-1.5">
           <div className="flex justify-between text-xs font-mono">
-            <span className="text-slate-300">Quota attuale ancora su SMS/OTP</span>
+            <span className="text-slate-300">{t10(SOC.pk_sms)}</span>
             <span className="text-[#F59E0B] font-bold tabular-nums">{smsShare}%</span>
           </div>
           <input
@@ -332,13 +339,13 @@ export function PasskeyRoiSubPage() {
 
       <div className="lg:col-span-6 bg-[#0E1621] border border-[#10B981]/40 rounded-xl p-5 space-y-4">
         <div>
-          <span className="text-xs font-mono uppercase text-slate-400">Risparmio Stimato Costi SMS/OTP</span>
+          <span className="text-xs font-mono uppercase text-slate-400">{t10(SOC.pk_sav)}</span>
           <p className="text-3xl font-mono font-bold text-[#00E676] tabular-nums mt-1">
-            € {metrics.annualSavingsEur.toLocaleString('it-IT')} / anno
+            € {metrics.annualSavingsEur.toLocaleString(intlLocale)} {t10(SOC.pk_yr)}
           </p>
         </div>
         <div>
-          <span className="text-xs font-mono uppercase text-slate-400">Abbattimento Stimato Frodi Phishing</span>
+          <span className="text-xs font-mono uppercase text-slate-400">{t10(SOC.pk_drop)}</span>
           <p className="text-2xl font-mono font-bold text-[#06B6D4] tabular-nums mt-1">
             -{metrics.phishingDropPct}%
           </p>
@@ -352,16 +359,21 @@ export function PasskeyRoiSubPage() {
  * 25. IDENTITÀ DIGITALE (EUDI WALLET)
  * ========================================================================== */
 export function EudiWalletSandboxSubPage() {
-  const [credentialType, setCredentialType] = useState<'PID' | 'Attestato IBAN' | 'KYC Completo'>('PID');
-  const [logs, setLogs] = useState<string[]>([
-    'Sandbox EUDI Wallet inizializzata (OpenID4VP / SD-JWT-VC + PQC Agility).',
+  const { language, t10 } = useSubpageLang();
+  const intlLocale = getIntlLocale(language);
+  const [credentialType, setCredentialType] = useState<'pid' | 'iban' | 'kyc'>('pid');
+  const [logEntries, setLogEntries] = useState<Array<{ key: 'init' | 'ok' | 'req'; ts?: string; cred?: 'pid' | 'iban' | 'kyc' }>>([
+    { key: 'init' },
   ]);
 
+  const credLabel = (c: 'pid' | 'iban' | 'kyc') =>
+    c === 'pid' ? t10(SOC_EXTRA.eu_cred_pid) : c === 'iban' ? t10(SOC_EXTRA.eu_cred_iban) : t10(SOC_EXTRA.eu_cred_kyc);
+
   const handleSimulateOnboarding = () => {
-    const ts = new Date().toLocaleTimeString('it-IT');
-    setLogs((prev) => [
-      `[${ts}] Verifica Crittografica OK · Credenziale "${credentialType}" validata (eIDAS 2.0 ARF · Zero-Knowledge Selective Disclosure).`,
-      `[${ts}] Richiesta OpenID4VP inviata al Wallet cittadino per "${credentialType}"...`,
+    const ts = new Date().toLocaleTimeString(intlLocale);
+    setLogEntries((prev) => [
+      { key: 'ok', ts, cred: credentialType },
+      { key: 'req', ts, cred: credentialType },
       ...prev.slice(0, 6),
     ]);
   };
@@ -370,7 +382,7 @@ export function EudiWalletSandboxSubPage() {
     <div className="bg-[#0E1621] border border-slate-800 rounded-xl p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
-          {(['PID', 'Attestato IBAN', 'KYC Completo'] as const).map((cred) => (
+          {(['pid', 'iban', 'kyc'] as const).map((cred) => (
             <button
               key={cred}
               type="button"
@@ -382,7 +394,7 @@ export function EudiWalletSandboxSubPage() {
               }`}
             >
               <Wallet className="w-3.5 h-3.5" />
-              <span>{cred}</span>
+              <span>{credLabel(cred)}</span>
             </button>
           ))}
         </div>
@@ -391,16 +403,24 @@ export function EudiWalletSandboxSubPage() {
           onClick={handleSimulateOnboarding}
           className="px-4 py-2 rounded-lg bg-[#10B981] hover:bg-emerald-400 text-[#06090E] text-xs font-mono font-bold cursor-pointer"
         >
-          Simula Onboarding Wallet
+          {t10(SOC.eu_sim)}
         </button>
       </div>
 
       <div className="bg-[#06090E] border border-slate-800 rounded-xl p-4 space-y-1.5 font-mono text-xs">
-        {logs.map((line, i) => (
-          <div key={i} className={i === 0 ? 'text-[#00E676]' : 'text-slate-400'}>
-            {line}
-          </div>
-        ))}
+        {logEntries.map((entry, i) => {
+          const line =
+            entry.key === 'init'
+              ? t10(SOC_EXTRA.eu_log_init)
+              : entry.key === 'ok'
+              ? `[${entry.ts}] ${t10(SOC_EXTRA.eu_log_ok).replace('{cred}', credLabel(entry.cred ?? 'pid'))}`
+              : `[${entry.ts}] ${t10(SOC_EXTRA.eu_log_req).replace('{cred}', credLabel(entry.cred ?? 'pid'))}`;
+          return (
+            <div key={i} className={i === 0 ? 'text-[#00E676]' : 'text-slate-400'}>
+              {line}
+            </div>
+          );
+        })}
       </div>
 
       {/* Aggiornamento Stato Rollout UE (Dicembre 2026) */}
@@ -408,37 +428,35 @@ export function EudiWalletSandboxSubPage() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-[#F59E0B] flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0" />
-            Stato Reale Rollout EUDI Wallet (14–17 dicembre 2026)
+            {t10(SOC.eu_stT)}
           </h3>
           <span className="text-[11px] font-mono text-slate-400">
-            Scadenza UE: 24 dic 2026 (≥1 wallet/Stato)
+            {t10(SOC.eu_dl)}
           </span>
         </div>
         <p className="text-xs text-slate-300 leading-relaxed">
-          Nonostante la scadenza formale del <strong>24 dicembre 2026</strong> per almeno un wallet per Stato Membro,
-          al <strong>14–17 dicembre 2026</strong> la maggior parte dei lanci risulta in ritardo e i wallet nazionali
-          non sono formalmente <strong>EUDI Wallet</strong> finché non completano la certificazione prevista.
+          {t10(SOC.eu_body)}
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
           <div className="p-3 rounded-lg bg-[#0E1621] border border-slate-800 space-y-1">
-            <span className="font-mono font-bold text-[#06B6D4] block">Italia &amp; Danimarca</span>
-            <span className="text-slate-300">App rilasciate sotto normativa nazionale (in attesa di certificazione EUDI completa).</span>
+            <span className="font-mono font-bold text-[#06B6D4] block">{t10(SOC.eu_itdk)}</span>
+            <span className="text-slate-300">{t10(SOC.eu_itdkD)}</span>
           </div>
           <div className="p-3 rounded-lg bg-[#0E1621] border border-slate-800 space-y-1">
-            <span className="font-mono font-bold text-[#06B6D4] block">Germania</span>
-            <span className="text-slate-300">Lancio previsto il <strong>2 gennaio 2027</strong>; certificazione attesa nel S2 2027.</span>
+            <span className="font-mono font-bold text-[#06B6D4] block">{t10(SOC.eu_de)}</span>
+            <span className="text-slate-300">{t10(SOC.eu_deD)}</span>
           </div>
           <div className="p-3 rounded-lg bg-[#0E1621] border border-slate-800 space-y-1">
-            <span className="font-mono font-bold text-[#06B6D4] block">Svezia &amp; Paesi Bassi</span>
-            <span className="text-slate-300">Disponibilità stimata non prima del <strong>2028</strong>.</span>
+            <span className="font-mono font-bold text-[#06B6D4] block">{t10(SOC.eu_senl)}</span>
+            <span className="text-slate-300">{t10(SOC.eu_senlD)}</span>
           </div>
           <div className="p-3 rounded-lg bg-[#0E1621] border border-slate-800 space-y-1">
-            <span className="font-mono font-bold text-[#00E676] block">Scadenze Accettazione</span>
-            <span className="text-slate-300">PA &amp; VLOP: <strong>dic 2026</strong> · Settori regolamentati (strong auth): <strong>dic 2027</strong>.</span>
+            <span className="font-mono font-bold text-[#00E676] block">{t10(SOC.eu_acc)}</span>
+            <span className="text-slate-300">{t10(SOC.eu_accD)}</span>
           </div>
         </div>
         <p className="text-[11px] font-mono text-slate-300">
-          Consiglio operativo: pianificare un <strong>periodo ibrido</strong> mantenendo attivi i meccanismi eID e le firme elettroniche qualificate (QES) esistenti.
+          {t10(SOC.eu_tip)}
         </p>
       </div>
     </div>
@@ -449,6 +467,7 @@ export function EudiWalletSandboxSubPage() {
  * 26. EURO DIGITALE & NUOVI PAGAMENTI
  * ========================================================================== */
 export function DigitalEuroSubPage() {
+  const { t10 } = useSubpageLang();
   const [selectedModules, setSelectedModules] = useState<string[]>([
     'privacy',
     'offline',
@@ -457,10 +476,10 @@ export function DigitalEuroSubPage() {
   ]);
 
   const blocks = [
-    { id: 'privacy', title: 'Privacy by Design (Zero-Knowledge)', desc: 'Pseudonimizzazione pagamenti retail sotto soglia BCE e separazione dati PSP.' },
-    { id: 'offline', title: 'Pagamenti Offline Sicuri', desc: 'Regolamento peer-to-peer su Secure Element locale anche senza connettività rete.' },
-    { id: 'wallet', title: 'Gestione Wallet Euro Digitale', desc: 'Holding limits configurabili, waterfall funding da conto IBAN e UX PSD3.' },
-    { id: 'antifraud', title: 'Antifrode & AML in Tempo Reale', desc: 'Scoring istantaneo anomalie su transazioni CBDC online con motori AI.' },
+    { id: 'privacy', title: t10(SOC.de_b1t), desc: t10(SOC.de_b1d) },
+    { id: 'offline', title: t10(SOC.de_b2t), desc: t10(SOC.de_b2d) },
+    { id: 'wallet', title: t10(SOC.de_b3t), desc: t10(SOC.de_b3d) },
+    { id: 'antifraud', title: t10(SOC.de_b4t), desc: t10(SOC.de_b4d) },
   ];
 
   const toggle = (id: string) =>
@@ -471,9 +490,9 @@ export function DigitalEuroSubPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between bg-[#0E1621] border border-slate-800 rounded-xl px-5 py-3 text-xs font-mono">
-        <span className="text-slate-300">Architettura Blueprint Euro Digitale (CBDC)</span>
+        <span className="text-slate-300">{t10(SOC.de_bar)}</span>
         <span className="text-[#06B6D4] font-bold tabular-nums">
-          {selectedModules.length}/{blocks.length} moduli inclusi
+          {selectedModules.length}/{blocks.length} {t10(SOC.de_inc)}
         </span>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -493,7 +512,7 @@ export function DigitalEuroSubPage() {
               <div className="flex items-center justify-between">
                 <span className="text-sm font-mono font-bold text-white">{b.title}</span>
                 <span className={`text-[11px] font-mono font-bold ${active ? 'text-[#00E676]' : 'text-slate-500'}`}>
-                  {active ? 'ATTIVO NEL BLUEPRINT' : 'ESCLUSO'}
+                  {active ? t10(SOC.de_on) : t10(SOC.de_off)}
                 </span>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed">{b.desc}</p>
@@ -509,50 +528,58 @@ export function DigitalEuroSubPage() {
  * 28. MANAGED PQC SERVICE
  * ========================================================================== */
 export function ManagedPqcServiceSubPage() {
-  const [bankSize, setBankSize] = useState<'BCC / Fintech' | 'Banca Media' | 'Gruppo Bancario'>('Banca Media');
+  const { language, t10 } = useSubpageLang();
+  const [bankSize, setBankSize] = useState<'bcc' | 'mid' | 'grp'>('mid');
   const [appsCount, setAppsCount] = useState(45);
   const [outsourcedPki, setOutsourcedPki] = useState(true);
 
   const sla = useMemo(() => {
     const tier =
-      bankSize === 'Gruppo Bancario'
-        ? { response: '15 min (24/7)', fte: 'Squadra PQC Dedicata' }
-        : bankSize === 'Banca Media'
-        ? { response: '30 min (24/7)', fte: 'vCISO + 2 Specialist' }
-        : { response: '1 ora (h24)', fte: 'Servizio Chiavi in Mano BCC' };
+      bankSize === 'grp'
+        ? { response: t10(SOC_EXTRA.mp_rsp_grp), fte: t10(SOC_EXTRA.mp_fte_grp) }
+        : bankSize === 'mid'
+        ? { response: t10(SOC_EXTRA.mp_rsp_mid), fte: t10(SOC_EXTRA.mp_fte_mid) }
+        : { response: t10(SOC_EXTRA.mp_rsp_bcc), fte: t10(SOC_EXTRA.mp_fte_bcc) };
 
     return {
       ...tier,
-      scope: `${appsCount} applicativi · PKI ${outsourcedPki ? 'Esternalizzata Managed HSM' : 'Ibrida On-Premise'}`,
+      scope: `${appsCount} ${t10(SOC_EXTRA.mp_apps_word)} · PKI ${
+        outsourcedPki ? t10(SOC_EXTRA.mp_pki_out) : t10(SOC_EXTRA.mp_pki_hyb)
+      }`,
     };
-  }, [bankSize, appsCount, outsourcedPki]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bankSize, appsCount, outsourcedPki, language]);
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
       <div className="lg:col-span-6 bg-[#0E1621] border border-slate-800 rounded-xl p-5 space-y-4">
         <h2 className="text-sm font-mono font-bold uppercase text-[#06B6D4]">
-          Configuratore Servizio Managed PQC
+          {t10(SOC.mp_title)}
         </h2>
         <div className="grid grid-cols-3 gap-2">
-          {(['BCC / Fintech', 'Banca Media', 'Gruppo Bancario'] as const).map((sz) => (
+          {([
+            { id: 'bcc', label: t10(SOC_EXTRA.mp_sz_bcc) },
+            { id: 'mid', label: t10(SOC_EXTRA.mp_sz_mid) },
+            { id: 'grp', label: t10(SOC_EXTRA.mp_sz_grp) },
+          ] as const).map((sz) => (
             <button
-              key={sz}
+              key={sz.id}
               type="button"
-              onClick={() => setBankSize(sz)}
+              onClick={() => setBankSize(sz.id)}
               className={`px-2.5 py-2 rounded-lg text-xs font-mono font-semibold border cursor-pointer ${
-                bankSize === sz
+                bankSize === sz.id
                   ? 'bg-[#06B6D4]/20 border-[#06B6D4] text-[#06B6D4]'
                   : 'bg-[#06090E] border-slate-700 text-slate-300'
               }`}
             >
-              {sz}
+              {sz.label}
             </button>
           ))}
         </div>
 
         <div className="space-y-1.5">
           <div className="flex justify-between text-xs font-mono">
-            <span className="text-slate-300">Applicativi nel Perimetro</span>
+            <span className="text-slate-300">{t10(SOC.mp_apps)}</span>
             <span className="text-white font-bold tabular-nums">{appsCount}</span>
           </div>
           <input
@@ -572,15 +599,15 @@ export function ManagedPqcServiceSubPage() {
             onChange={(e) => setOutsourcedPki(e.target.checked)}
             className="accent-[#10B981]"
           />
-          <span>Gestione Chiavi &amp; PKI PQC Esternalizzata (Managed HSM)</span>
+          <span>{t10(SOC.mp_pki)}</span>
         </label>
       </div>
 
       <div className="lg:col-span-6 bg-[#0E1621] border border-[#10B981]/40 rounded-xl p-5 space-y-3 text-xs font-mono">
-        <h3 className="text-sm font-bold uppercase text-[#00E676]">Riepilogo SLA Chiavi in Mano</h3>
-        <p className="text-slate-300">Risposta Incidenti &amp; Supporto: <strong className="text-white">{sla.response}</strong></p>
-        <p className="text-slate-300">Team Assegnato: <strong className="text-[#06B6D4]">{sla.fte}</strong></p>
-        <p className="text-slate-300">Perimetro Gestito: <strong className="text-[#F59E0B]">{sla.scope}</strong></p>
+        <h3 className="text-sm font-bold uppercase text-[#00E676]">{t10(SOC.mp_sla)}</h3>
+        <p className="text-slate-300">{t10(SOC.mp_rsp)} <strong className="text-white">{sla.response}</strong></p>
+        <p className="text-slate-300">{t10(SOC.mp_team)} <strong className="text-[#06B6D4]">{sla.fte}</strong></p>
+        <p className="text-slate-300">{t10(SOC.mp_scope)} <strong className="text-[#F59E0B]">{sla.scope}</strong></p>
       </div>
     </div>
   );
@@ -590,14 +617,15 @@ export function ManagedPqcServiceSubPage() {
  * 29. RED TEAM QUANTISTICO & AI
  * ========================================================================== */
 export function RedTeamQuantumAiSubPage() {
+  const { t10 } = useSubpageLang();
   const [scenarios, setScenarios] = useState<string[]>(['prompt_injection', 'hndl_exfil']);
   const [planGenerated, setPlanGenerated] = useState(false);
 
   const items = [
-    { id: 'prompt_injection', label: 'Prompt Injection & Jailbreak su AI Bancaria' },
-    { id: 'deepfake_exec', label: 'Simulazione Deepfake Executive / Voice Cloning' },
-    { id: 'hndl_exfil', label: 'Simulazione Esfiltrazione Dati HNDL' },
-    { id: 'nisq_vuln', label: 'Test Vulnerabilità Pipeline & Rumore NISQ' },
+    { id: 'prompt_injection', label: t10(SOC.rt_i1) },
+    { id: 'deepfake_exec', label: t10(SOC.rt_i2) },
+    { id: 'hndl_exfil', label: t10(SOC.rt_i3) },
+    { id: 'nisq_vuln', label: t10(SOC.rt_i4) },
   ];
 
   const toggle = (id: string) => {
@@ -608,7 +636,7 @@ export function RedTeamQuantumAiSubPage() {
   return (
     <div className="bg-[#0E1621] border border-slate-800 rounded-xl p-5 space-y-4">
       <h2 className="text-sm font-mono font-bold uppercase text-[#F59E0B] flex items-center gap-2">
-        <ShieldAlert className="w-4 h-4" /> Configuratore Campagne Offensive Red Team
+        <ShieldAlert className="w-4 h-4" /> {t10(SOC.rt_title)}
       </h2>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
         {items.map((item) => (
@@ -632,13 +660,13 @@ export function RedTeamQuantumAiSubPage() {
         onClick={() => setPlanGenerated(true)}
         className="px-4 py-2 rounded-lg bg-[#F59E0B] hover:bg-amber-400 disabled:opacity-40 text-[#06090E] text-xs font-mono font-bold cursor-pointer"
       >
-        Genera Piano d&apos;Ingaggio ({scenarios.length} scenari)
+        {t10(SOC.rt_btn)} ({scenarios.length} {t10(SOC.rt_sc)})
       </button>
       {planGenerated && (
         <div className="p-4 rounded-lg bg-[#06090E] border border-[#10B981]/50 text-xs font-mono text-[#00E676] space-y-1">
-          <p className="font-bold">PIANO D&apos;INGAGGIO RED TEAM PRONTO (TIBER-EU / AI ACT)</p>
+          <p className="font-bold">{t10(SOC.rt_ok)}</p>
           <p className="text-slate-300">
-            Scenari inclusi: {scenarios.map((s) => items.find((i) => i.id === s)?.label).join(' · ')}
+            {t10(SOC.rt_inc)} {scenarios.map((s) => items.find((i) => i.id === s)?.label).join(' · ')}
           </p>
         </div>
       )}
@@ -650,23 +678,24 @@ export function RedTeamQuantumAiSubPage() {
  * 30. ACADEMY & RECRUITING SPECIALISTICO
  * ========================================================================== */
 export function AcademyRecruitingSubPage() {
+  const { t10 } = useSubpageLang();
   const [selectedProfile, setSelectedProfile] = useState<'pqc_eng' | 'qpu_analyst' | 'dora_auditor'>('qpu_analyst');
 
   const profiles = {
     pqc_eng: {
-      title: 'PQC Engineer (NIST FIPS 203 / 204)',
-      courses: ['Architettura Ibrida X25519 + ML-KEM-768', 'Migrazione PKI, HSM e Firma ML-DSA-65'],
-      skills: ['Crittografia su reticoli', 'OpenSSL / BouncyCastle PQC', 'Crypto-Agility KMS'],
+      title: t10(SOC_EXTRA.ac_p1_t),
+      courses: [t10(SOC_EXTRA.ac_p1_c1), t10(SOC_EXTRA.ac_p1_c2)],
+      skills: [t10(SOC_EXTRA.ac_p1_s1), t10(SOC_EXTRA.ac_p1_s2), t10(SOC_EXTRA.ac_p1_s3)],
     },
     qpu_analyst: {
-      title: 'QPU Analyst (IBM QPU & CINECA NOx/Soul)',
-      courses: ['Ottimizzazione QUBO/Ising su CINECA DAMA', 'Circuiti Qiskit & Gestione Rumore NISQ'],
-      skills: ['IBM Qiskit Runtime', 'CINECA NOx & Soul QRMI', 'Quantum ML per AML & Rischi'],
+      title: t10(SOC_EXTRA.ac_p2_t),
+      courses: [t10(SOC_EXTRA.ac_p2_c1), t10(SOC_EXTRA.ac_p2_c2)],
+      skills: [t10(SOC_EXTRA.ac_p2_s1), t10(SOC_EXTRA.ac_p2_s2), t10(SOC_EXTRA.ac_p2_s3)],
     },
     dora_auditor: {
-      title: 'Auditor DORA, NIS2 & AI Act',
-      courses: ['Compliance DORA & TLPT / TIBER-EU', 'Governance Modelli Bancari ad Alto Rischio AI Act'],
-      skills: ['Audit CBOM & TPRM', 'Registro ICT DORA', 'Valutazione Spiegabilità AI'],
+      title: t10(SOC_EXTRA.ac_p3_t),
+      courses: [t10(SOC_EXTRA.ac_p3_c1), t10(SOC_EXTRA.ac_p3_c2)],
+      skills: [t10(SOC_EXTRA.ac_p3_s1), t10(SOC_EXTRA.ac_p3_s2), t10(SOC_EXTRA.ac_p3_s3)],
     },
   }[selectedProfile];
 
@@ -674,9 +703,9 @@ export function AcademyRecruitingSubPage() {
     <div className="space-y-5">
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         {[
-          { id: 'pqc_eng', label: 'PQC Engineer' },
-          { id: 'qpu_analyst', label: 'QPU Analyst (IBM & CINECA NOx/Soul)' },
-          { id: 'dora_auditor', label: 'Auditor DORA / AI Act' },
+          { id: 'pqc_eng', label: t10(SOC_EXTRA.ac_p1_lbl) },
+          { id: 'qpu_analyst', label: t10(SOC_EXTRA.ac_p2_lbl) },
+          { id: 'dora_auditor', label: t10(SOC_EXTRA.ac_p3_lbl) },
         ].map((p) => (
           <button
             key={p.id}
@@ -697,7 +726,7 @@ export function AcademyRecruitingSubPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div className="bg-[#0E1621] border border-slate-800 rounded-xl p-5 space-y-2.5">
           <h3 className="text-xs font-mono font-bold uppercase text-[#06B6D4]">
-            Moduli Formativi Academy — {profiles.title}
+            {t10(SOC.ac_modT)} — {profiles.title}
           </h3>
           {profiles.courses.map((c) => (
             <div key={c} className="p-2.5 rounded-lg bg-[#06090E] border border-slate-800 text-xs text-slate-200 flex items-center gap-2">
@@ -709,7 +738,7 @@ export function AcademyRecruitingSubPage() {
 
         <div className="bg-[#0E1621] border border-slate-800 rounded-xl p-5 space-y-2.5">
           <h3 className="text-xs font-mono font-bold uppercase text-[#8B5CF6]">
-            Scheda Competenze per Recruiting Specialistico
+            {t10(SOC.ac_skT)}
           </h3>
           {profiles.skills.map((s) => (
             <div key={s} className="p-2.5 rounded-lg bg-[#06090E] border border-slate-800 text-xs text-slate-200 flex items-center gap-2">
