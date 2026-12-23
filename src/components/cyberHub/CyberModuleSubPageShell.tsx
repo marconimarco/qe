@@ -50,9 +50,9 @@ export default function CyberModuleSubPageShell({
   return (
     <div
       id={`cyber-subpage-${module.id}`}
-      className="w-full min-h-screen bg-[#06090E] text-slate-200 pb-20"
+      className="w-full min-h-screen bg-[#06090E] text-slate-200 px-2 sm:px-4 pb-20"
     >
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
+      <div className="w-full max-w-[1480px] mx-auto py-5 sm:py-7 space-y-6">
         {/* Top Bar with Back Button & Breadcrumb */}
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800/90">
           <button

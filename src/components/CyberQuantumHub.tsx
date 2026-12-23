@@ -7,10 +7,14 @@ import {
   ChevronRight,
   ChevronUp,
   ClipboardList,
+  Compass,
   FileDown,
   Info,
+  ListOrdered,
   Radar,
+  Scale,
   Search,
+  SlidersHorizontal,
   X,
 } from 'lucide-react';
 import {
@@ -76,6 +80,7 @@ import {
 import { BcgPqcCostSubPage } from './cyberHub/BcgPqcCostSubPage';
 import { D26B } from './cyberHub/subpageStringsDec2026b';
 import { EXPECTED_DATE_I18N } from './cyberHub/subpageStringsMeta';
+import { HUB_WIZARD_I18N } from './cyberHub/hubWizardStrings';
 import { pick10 } from '../lib/cyberHubSubpageI18n';
 
 interface Props {
@@ -85,14 +90,28 @@ interface Props {
 
 type UrgencyFilter = 'all' | CyberUrgency;
 type StatusFilter = 'all' | 'active' | 'inactive';
+type WizardMode = 'urgency' | 'steps' | 'regulation';
+type GuidedStepChoice = 'all' | 1 | 2 | 3;
+
+const GUIDED_STEP_MODULE_IDS: Record<1 | 2 | 3, number[]> = {
+  1: [1, 44, 45, 49, 46], // CBOM Scanner, SBOM, Cloud, BCG Budget, NSA Banks
+  2: [2, 32, 33, 34, 12, 14, 15, 48], // HNDL, HTTPS/Chrome 164, VPN, Bitcoin, DORA/NIS2, AI Act, Reporting, CSA
+  3: [3, 4, 5, 6, 7, 8, 9, 10], // PQC Migration, PKI/Locker, DSPM, Crypto-Agility, Legacy, Code Signing, QKD, QRNG
+};
 
 export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
   const { language } = useTranslation();
   const ui = getCyberHubUi(language);
+  const w10 = (key: keyof typeof HUB_WIZARD_I18N) => pick10(HUB_WIZARD_I18N[key], language);
   const updatedAtLine = `${ui.updatedAtPrefix} ${formatCyberHubUpdatedDate(
     language,
     CYBER_HUB_LAST_UPDATED_ISO
   )}`;
+
+  const [wizardMode, setWizardMode] = useState<WizardMode | null>(null);
+  const [wizardReady, setWizardReady] = useState(false);
+  const [guidedStepChoice, setGuidedStepChoice] = useState<GuidedStepChoice>('all');
+  const [showAdvancedControls, setShowAdvancedControls] = useState(false);
 
   const [activeTab, setActiveTab] = useState<CyberTabId>('panoramica');
   const [urgencyFilter, setUrgencyFilter] = useState<UrgencyFilter>('all');
@@ -189,10 +208,72 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
   };
 
   const filteredModules = useMemo(() => {
-    return tabModules.filter((mod) =>
+    const urgencyRank = (u: CyberUrgency) =>
+      u === 'Urgente Adesso' ? 0 : u === 'Prossimi 2–4 Anni' ? 1 : 2;
+
+    let base = tabModules.filter((mod) =>
       matchesNonTabFilters(mod, urgencyFilter, statusFilter, regulationFilter, searchQuery)
     );
-  }, [tabModules, urgencyFilter, statusFilter, regulationFilter, searchQuery, language]);
+
+    if (wizardMode === 'steps' && wizardReady) {
+      const orderedStepIds =
+        guidedStepChoice === 'all'
+          ? [
+              ...GUIDED_STEP_MODULE_IDS[1],
+              ...GUIDED_STEP_MODULE_IDS[2],
+              ...GUIDED_STEP_MODULE_IDS[3],
+            ]
+          : GUIDED_STEP_MODULE_IDS[guidedStepChoice];
+      const rankMap = new Map<number, number>(orderedStepIds.map((id, idx) => [id, idx]));
+      base = base
+        .filter((m) => rankMap.has(m.id))
+        .sort((a, b) => (rankMap.get(a.id) ?? 999) - (rankMap.get(b.id) ?? 999));
+      return base;
+    }
+
+    if (wizardMode === 'urgency' || wizardMode === 'regulation') {
+      return [...base].sort((a, b) => {
+        const urDiff = urgencyRank(a.urgency) - urgencyRank(b.urgency);
+        if (urDiff !== 0) return urDiff;
+        const aAct = a.status === 'ATTIVO' ? 0 : 1;
+        const bAct = b.status === 'ATTIVO' ? 0 : 1;
+        if (aAct !== bAct) return aAct - bAct;
+        return a.id - b.id;
+      });
+    }
+
+    return base;
+  }, [
+    tabModules,
+    urgencyFilter,
+    statusFilter,
+    regulationFilter,
+    searchQuery,
+    language,
+    wizardMode,
+    wizardReady,
+    guidedStepChoice,
+  ]);
+
+  const regulationCounts = useMemo(() => {
+    const map: Record<string, number> = {
+      'Tutte le normative': CYBER_HUB_MODULES.length,
+    };
+    for (const reg of CYBER_REGULATION_OPTIONS) {
+      if (reg === 'Tutte le normative') continue;
+      map[reg] = CYBER_HUB_MODULES.filter((m) => m.regulations.includes(reg)).length;
+    }
+    return map;
+  }, []);
+
+  const allUrgencyCounts = useMemo(() => {
+    return {
+      all: CYBER_HUB_MODULES.length,
+      urgent: CYBER_HUB_MODULES.filter((m) => m.urgency === 'Urgente Adesso').length,
+      medium: CYBER_HUB_MODULES.filter((m) => m.urgency === 'Prossimi 2–4 Anni').length,
+      long: CYBER_HUB_MODULES.filter((m) => m.urgency === 'Medio-Lungo Termine').length,
+    };
+  }, []);
 
   const handleSelectTab = (nextTab: CyberTabId) => {
     setActiveTab(nextTab);
@@ -221,22 +302,27 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
   };
 
   const handleExportPdf = () => {
+    const exportList = wizardReady ? filteredModules : CYBER_HUB_MODULES;
     const tabLabel = ui.tabs[activeTab] ?? ui.tabs.panoramica;
     const urgencyLabel =
       urgencyFilter === 'all' ? ui.urgencyAll : getLocalizedUrgency(urgencyFilter, ui);
     const regLabel =
       regulationFilter === 'Tutte le normative' ? ui.allRegulationsLabel : regulationFilter;
+    const pathLabel =
+      wizardReady && wizardMode === 'steps'
+        ? `Step ${guidedStepChoice === 'all' ? '1-2-3' : guidedStepChoice}`
+        : `${tabLabel} · ${urgencyLabel} · ${regLabel}`;
     const fileName = exportCyberHubAuditPdf({
-      modules: filteredModules,
+      modules: exportList,
       totalModules: CYBER_HUB_MODULES.length,
-      activeFilterLabel: `${tabLabel} · ${urgencyLabel} · ${regLabel}`,
+      activeFilterLabel: pathLabel,
       language,
       cbomSummary,
     });
     setPdfConfirmToast(
       ui.pdfToastMsg
         .replace('{file}', fileName)
-        .replace('{count}', String(filteredModules.length))
+        .replace('{count}', String(exportList.length))
     );
     window.setTimeout(() => {
       setPdfConfirmToast((prev) => (prev && prev.includes(fileName) ? null : prev));
@@ -244,6 +330,21 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
   };
 
   const resetAllFilters = () => {
+    setActiveTab('panoramica');
+    setUrgencyFilter('all');
+    setStatusFilter('all');
+    setRegulationFilter('Tutte le normative');
+    setSearchQuery('');
+    if (wizardMode === 'steps') {
+      setGuidedStepChoice('all');
+    }
+  };
+
+  const resetWizard = () => {
+    setWizardMode(null);
+    setWizardReady(false);
+    setGuidedStepChoice('all');
+    setShowAdvancedControls(false);
     setActiveTab('panoramica');
     setUrgencyFilter('all');
     setStatusFilter('all');
@@ -413,9 +514,9 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
   return (
     <div
       id="cyber-quantum-hub-page"
-      className="w-full min-h-screen bg-[#06090E] text-slate-200 pb-20"
+      className="w-full min-h-screen bg-[#06090E] text-slate-200 px-2 sm:px-4 pb-20"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
+      <div className="w-full max-w-[1480px] mx-auto py-5 sm:py-7 space-y-6">
         {/* Top Action Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-4 border-b border-slate-800/90">
           <button
@@ -510,397 +611,714 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
           </p>
         </section>
 
-        {/* Control Bar: Instant Search + Urgency Pills + Regulation Dropdown */}
-        <section
-          aria-label={ui.searchPlaceholder}
-          className="bg-[#0B111A] border border-slate-800 rounded-xl p-4 space-y-3.5"
-        >
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
-            <div className="lg:col-span-8 relative">
-              <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                id="cyber-hub-search-input"
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={ui.searchPlaceholder}
-                className="w-full bg-[#06090E] border border-slate-700/80 focus:border-[#06B6D4] rounded-lg pl-10 pr-9 py-2.5 min-h-[44px] text-base sm:text-sm text-white placeholder:text-slate-500 outline-none transition-colors"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label={ui.clearSearchLabel}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-200 cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-
-            <div className="lg:col-span-4">
-              <label htmlFor="cyber-hub-regulation-select" className="sr-only">
-                {ui.allRegulationsLabel}
-              </label>
-              <select
-                id="cyber-hub-regulation-select"
-                value={regulationFilter}
-                onChange={(e) =>
-                  setRegulationFilter(e.target.value as 'Tutte le normative' | CyberRegulation)
-                }
-                className="w-full bg-[#06090E] border border-slate-700/80 focus:border-[#06B6D4] rounded-lg px-3.5 py-2.5 text-sm font-mono text-slate-200 outline-none cursor-pointer"
+        {/* Always-Visible KPI Block (directly below the yellow Guida informativa box) */}
+        <section id="cyber-hub-always-kpi" className="space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                id="cyber-hub-kpi-source-badge"
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border text-[11px] font-mono font-bold uppercase tracking-wide ${
+                  cbomSummary
+                    ? 'bg-[#10B981]/10 border-[#10B981]/50 text-[#00E676]'
+                    : 'bg-[#F59E0B]/15 border-[#F59E0B]/60 text-[#FBBF24]'
+                }`}
               >
-                {CYBER_REGULATION_OPTIONS.map((reg) => (
-                  <option key={reg} value={reg} className="bg-[#0B111A] text-white">
-                    {reg === 'Tutte le normative' ? ui.allRegulationsLabel : reg}
-                  </option>
-                ))}
-              </select>
+                {cbomSummary
+                  ? `${ui.realScanBadge} ${new Date(cbomSummary.scannedAt).toLocaleDateString(
+                      {
+                        it: 'it-IT', en: 'en-GB', zh: 'zh-CN', ja: 'ja-JP', ko: 'ko-KR',
+                        de: 'de-DE', fr: 'fr-FR', es: 'es-ES', ru: 'ru-RU', uk: 'uk-UA',
+                      }[language] ?? 'en-GB'
+                    )}`
+                  : ui.demoValuesBadge}
+              </span>
+              <span className="text-[11px] font-mono text-slate-400">
+                {ui.kpiDisclaimer}
+              </span>
             </div>
           </div>
 
-          {/* Interactive Urgency & Status Filter Pills */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 pt-0.5">
-            <div className="flex flex-nowrap sm:flex-wrap items-center gap-2 overflow-x-auto scrollbar-hide pb-0.5">
-              <span className="text-[11px] font-mono uppercase tracking-wider text-slate-500 mr-1 shrink-0">
-                {ui.urgencyLabel}
-              </span>
-
-              <button
-                type="button"
-                onClick={() => setUrgencyFilter('all')}
-                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-mono font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums border ${
-                  urgencyFilter === 'all'
-                    ? 'bg-[#06B6D4]/20 border-[#06B6D4] text-[#06B6D4]'
-                    : 'bg-[#0E1621] border-slate-700/80 text-slate-300 hover:border-slate-500'
-                }`}
-              >
-                <span>
-                  {ui.urgencyAll} ({urgencyCounts.all})
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setUrgencyFilter('Urgente Adesso')}
-                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-mono font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums border ${
-                  urgencyFilter === 'Urgente Adesso'
-                    ? 'bg-[#F59E0B]/20 border-[#F59E0B] text-[#F59E0B]'
-                    : 'bg-[#0E1621] border-slate-700/80 text-slate-300 hover:border-slate-500'
-                }`}
-              >
-                <span className="w-2 h-2 rounded-full bg-red-500 shrink-0" aria-hidden="true" />
-                <span>
-                  {ui.urgencyNow} ({urgencyCounts.urgent})
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setUrgencyFilter('Prossimi 2–4 Anni')}
-                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-mono font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums border ${
-                  urgencyFilter === 'Prossimi 2–4 Anni'
-                    ? 'bg-yellow-500/20 border-yellow-400 text-yellow-300'
-                    : 'bg-[#0E1621] border-slate-700/80 text-slate-300 hover:border-slate-500'
-                }`}
-              >
-                <span className="w-2 h-2 rounded-full bg-yellow-400 shrink-0" aria-hidden="true" />
-                <span>
-                  {ui.urgencyMid} ({urgencyCounts.medium})
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setUrgencyFilter('Medio-Lungo Termine')}
-                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-mono font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums border ${
-                  urgencyFilter === 'Medio-Lungo Termine'
-                    ? 'bg-[#06B6D4]/20 border-[#06B6D4] text-[#06B6D4]'
-                    : 'bg-[#0E1621] border-slate-700/80 text-slate-300 hover:border-slate-500'
-                }`}
-              >
-                <span className="w-2 h-2 rounded-full bg-[#06B6D4] shrink-0" aria-hidden="true" />
-                <span>
-                  {ui.urgencyLong} ({urgencyCounts.long})
-                </span>
-              </button>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
+            <div className="bg-[#0E1621] border border-slate-800 rounded-xl p-4 space-y-1">
+              <div className="flex items-start justify-between gap-1.5">
+                <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+                  {ui.kpiTitleCbom}
+                </p>
+                {!cbomSummary && (
+                  <span className="text-[9px] font-mono font-bold uppercase text-[#FBBF24] shrink-0">
+                    DEMO
+                  </span>
+                )}
+              </div>
+              <p className="text-2xl font-mono font-bold text-[#06B6D4] tabular-nums">
+                {cbomSummary ? `${cbomSummary.pqcReadinessPercent}%` : ui.kpiLabels.cbomDemoValue}
+              </p>
+              <p className="text-xs text-slate-400">
+                {cbomSummary
+                  ? `${cbomSummary.totalAssets} · ${ui.kpiLabels.cbomRealDesc}`
+                  : ui.kpiLabels.cbomDemoDesc}
+              </p>
             </div>
 
-            {/* Compact Status Filter (Active vs Not yet active) */}
-            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-0.5 shrink-0">
-              <span className="text-[11px] font-mono uppercase tracking-wider text-slate-500 mr-0.5 shrink-0">
-                {ui.statusFilterLabel}
-              </span>
-              {(
-                [
-                  { id: 'all', label: ui.statusAll },
-                  { id: 'active', label: ui.statusActiveOnly },
-                  { id: 'inactive', label: ui.statusInactiveOnly },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setStatusFilter(opt.id)}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-mono font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                    statusFilter === opt.id
-                      ? 'bg-[#10B981]/15 border-[#10B981]/70 text-[#00E676]'
-                      : 'bg-[#0E1621] border-slate-700/80 text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
+            <div className="bg-[#0E1621] border border-slate-800 rounded-xl p-4 space-y-1">
+              <div className="flex items-start justify-between gap-1.5">
+                <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+                  {ui.kpiTitleDora}
+                </p>
+                <span className="text-[9px] font-mono font-bold uppercase text-[#FBBF24] shrink-0">
+                  DEMO
+                </span>
+              </div>
+              <p className="text-2xl font-mono font-bold text-[#00E676] tabular-nums">
+                {ui.kpiLabels.doraDemoValue}
+              </p>
+              <p className="text-xs text-slate-400">{ui.kpiLabels.doraDemoDesc}</p>
+            </div>
+
+            <div className="bg-[#0E1621] border border-slate-800 rounded-xl p-4 space-y-1">
+              <div className="flex items-start justify-between gap-1.5">
+                <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+                  {ui.kpiTitleHndl}
+                </p>
+                {!cbomSummary && (
+                  <span className="text-[9px] font-mono font-bold uppercase text-[#FBBF24] shrink-0">
+                    DEMO
+                  </span>
+                )}
+              </div>
+              <p className="text-2xl font-mono font-bold text-[#F59E0B] tabular-nums">
+                {cbomSummary
+                  ? `${cbomSummary.hndlExposedCount}`
+                  : ui.kpiLabels.hndlDemoValue}
+              </p>
+              <p className="text-xs text-slate-400">
+                {cbomSummary ? ui.kpiLabels.hndlRealDesc : ui.kpiLabels.hndlDemoDesc}
+              </p>
+            </div>
+
+            <div className="bg-[#0E1621] border border-[#8B5CF6]/40 rounded-xl p-4 space-y-1">
+              <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+                {ui.kpiTitleAiQpu}
+              </p>
+              <p className="text-2xl font-mono font-bold text-[#10B981]">
+                {ui.kpiLabels.aiQpuValue}
+              </p>
+              <p className="text-xs text-slate-300">
+                {ui.kpiLabels.aiQpuDemoDesc}
+              </p>
             </div>
           </div>
         </section>
 
-        {/* 6 Horizontal Navigation Tabs */}
-        <nav
-          aria-label="CYBER IN QUANTUM HUB"
-          className="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-slate-800"
-        >
-          {CYBER_HUB_TABS.map((tab) => {
-            const isActive = activeTab === tab.id;
-            const localizedTab = ui.tabs[tab.id] ?? tab.label;
-            const label =
-              tab.count !== undefined ? `${localizedTab} (${tab.count})` : localizedTab;
-            return (
-              <button
-                key={tab.id}
-                id={`cyber-hub-tab-${tab.id}`}
-                type="button"
-                onClick={() => handleSelectTab(tab.id)}
-                className={`px-3.5 py-2.5 rounded-t-lg text-xs font-mono font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums border-b-2 ${
-                  isActive
-                    ? 'bg-[#0E1621] border-[#06B6D4] text-[#06B6D4]'
-                    : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-[#0B111A]'
-                }`}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </nav>
-
-        {/* Overview-Only KPI Row & Quantum Guided Stepper */}
-        {activeTab === 'panoramica' && (
-          <div className="space-y-4">
-            {/* Transparency Header for Indicators */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span
-                  id="cyber-hub-kpi-source-badge"
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border text-[11px] font-mono font-bold uppercase tracking-wide ${
-                    cbomSummary
-                      ? 'bg-[#10B981]/10 border-[#10B981]/50 text-[#00E676]'
-                      : 'bg-[#F59E0B]/15 border-[#F59E0B]/60 text-[#FBBF24]'
-                  }`}
-                >
-                  {cbomSummary
-                    ? `${ui.realScanBadge} ${new Date(cbomSummary.scannedAt).toLocaleDateString(
-                        {
-                          it: 'it-IT', en: 'en-GB', zh: 'zh-CN', ja: 'ja-JP', ko: 'ko-KR',
-                          de: 'de-DE', fr: 'fr-FR', es: 'es-ES', ru: 'ru-RU', uk: 'uk-UA',
-                        }[language] ?? 'en-GB'
-                      )}`
-                    : ui.demoValuesBadge}
+        {/* Guided Entry Wizard */}
+        {!wizardReady ? (
+          <section
+            id="cyber-hub-entry-wizard"
+            className="bg-[#0B111A] border border-slate-700/90 rounded-2xl p-5 sm:p-8 space-y-6"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-1">
+                <span className="inline-block text-[11px] font-mono font-bold uppercase tracking-wider text-[#06B6D4]">
+                  {wizardMode === null ? w10('step1Badge') : w10('step2Badge')}
                 </span>
-                <span className="text-[11px] font-mono text-slate-400">
-                  {ui.kpiDisclaimer}
-                </span>
-              </div>
-            </div>
-
-            {/* 4 KPI Cards */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
-              <div className="bg-[#0E1621] border border-slate-800 rounded-xl p-4 space-y-1">
-                <div className="flex items-start justify-between gap-1.5">
-                  <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
-                    {ui.kpiTitleCbom}
-                  </p>
-                  {!cbomSummary && (
-                    <span className="text-[9px] font-mono font-bold uppercase text-[#FBBF24] shrink-0">
-                      DEMO
-                    </span>
-                  )}
-                </div>
-                <p className="text-2xl font-mono font-bold text-[#06B6D4] tabular-nums">
-                  {cbomSummary ? `${cbomSummary.pqcReadinessPercent}%` : ui.kpiLabels.cbomDemoValue}
-                </p>
-                <p className="text-xs text-slate-400">
-                  {cbomSummary
-                    ? `${cbomSummary.totalAssets} · ${ui.kpiLabels.cbomRealDesc}`
-                    : ui.kpiLabels.cbomDemoDesc}
-                </p>
+                <h2 className="text-lg sm:text-2xl font-display font-bold text-white">
+                  {wizardMode === null
+                    ? w10('title')
+                    : wizardMode === 'urgency'
+                    ? w10('step2UrgencyT')
+                    : wizardMode === 'steps'
+                    ? w10('step2StepsT')
+                    : w10('step2RegT')}
+                </h2>
+                {wizardMode === null && (
+                  <p className="text-sm text-slate-400 max-w-2xl">{w10('subtitle')}</p>
+                )}
               </div>
 
-              <div className="bg-[#0E1621] border border-slate-800 rounded-xl p-4 space-y-1">
-                <div className="flex items-start justify-between gap-1.5">
-                  <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
-                    {ui.kpiTitleDora}
-                  </p>
-                  <span className="text-[9px] font-mono font-bold uppercase text-[#FBBF24] shrink-0">
-                    DEMO
-                  </span>
-                </div>
-                <p className="text-2xl font-mono font-bold text-[#00E676] tabular-nums">
-                  {ui.kpiLabels.doraDemoValue}
-                </p>
-                <p className="text-xs text-slate-400">{ui.kpiLabels.doraDemoDesc}</p>
-              </div>
-
-              <div className="bg-[#0E1621] border border-slate-800 rounded-xl p-4 space-y-1">
-                <div className="flex items-start justify-between gap-1.5">
-                  <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
-                    {ui.kpiTitleHndl}
-                  </p>
-                  {!cbomSummary && (
-                    <span className="text-[9px] font-mono font-bold uppercase text-[#FBBF24] shrink-0">
-                      DEMO
-                    </span>
-                  )}
-                </div>
-                <p className="text-2xl font-mono font-bold text-[#F59E0B] tabular-nums">
-                  {cbomSummary
-                    ? `${cbomSummary.hndlExposedCount}`
-                    : ui.kpiLabels.hndlDemoValue}
-                </p>
-                <p className="text-xs text-slate-400">
-                  {cbomSummary ? ui.kpiLabels.hndlRealDesc : ui.kpiLabels.hndlDemoDesc}
-                </p>
-              </div>
-
-              <div className="bg-[#0E1621] border border-[#8B5CF6]/40 rounded-xl p-4 space-y-1">
-                <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
-                  {ui.kpiTitleAiQpu}
-                </p>
-                <p className="text-2xl font-mono font-bold text-[#10B981]">
-                  {ui.kpiLabels.aiQpuValue}
-                </p>
-                <p className="text-xs text-slate-300">
-                  {ui.kpiLabels.aiQpuDemoDesc}
-                </p>
-              </div>
-            </div>
-
-            {/* Interactive Quantum Guided Stepper */}
-            <div className="bg-[#0B111A] border border-slate-800 rounded-xl p-3.5">
-              <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5">
+              {wizardMode !== null && (
                 <button
                   type="button"
-                  onClick={() => onNavigateToTool('pqc_cbom')}
-                  className="flex-1 flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg bg-[#0E1621] hover:border-[#06B6D4] border border-slate-700/80 text-left transition-colors cursor-pointer"
+                  onClick={() => setWizardMode(null)}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#0E1621] hover:bg-slate-800 border border-slate-700 text-xs font-mono text-slate-200 cursor-pointer transition-colors"
                 >
-                  <span className="text-xs font-mono font-semibold text-white">
-                    <span className="text-[#06B6D4]">STEP 1:</span> {ui.step1Label}
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>{w10('backBtn')}</span>
+                </button>
+              )}
+            </div>
+
+            {wizardMode === null && (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <button
+                  id="cyber-wizard-choice-urgency"
+                  type="button"
+                  onClick={() => setWizardMode('urgency')}
+                  className="group text-left bg-[#0E1621] hover:bg-[#131E2E] border border-slate-700 hover:border-[#F59E0B] rounded-xl p-5 sm:p-6 space-y-3 transition-colors cursor-pointer"
+                >
+                  <div className="w-10 h-10 rounded-lg bg-[#F59E0B]/15 border border-[#F59E0B]/40 flex items-center justify-center text-[#F59E0B]">
+                    <AlertTriangle className="w-5 h-5" />
+                  </div>
+                  <h3 className="text-base font-display font-bold text-white group-hover:text-[#FBBF24] transition-colors">
+                    {w10('choiceUrgencyT')}
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
+                    {w10('choiceUrgencyD')}
+                  </p>
+                  <span className="inline-flex items-center gap-1 text-xs font-mono font-bold text-[#F59E0B]">
+                    <span>{allUrgencyCounts.urgent} / {allUrgencyCounts.medium} / {allUrgencyCounts.long}</span>
+                    <ChevronRight className="w-4 h-4" />
                   </span>
-                  <ChevronRight className="w-4 h-4 text-[#06B6D4] shrink-0" />
                 </button>
 
-                <span className="hidden md:inline text-slate-600 font-mono text-sm px-1">➔</span>
+                <button
+                  id="cyber-wizard-choice-steps"
+                  type="button"
+                  onClick={() => setWizardMode('steps')}
+                  className="group text-left bg-[#0E1621] hover:bg-[#131E2E] border border-slate-700 hover:border-[#06B6D4] rounded-xl p-5 sm:p-6 space-y-3 transition-colors cursor-pointer"
+                >
+                  <div className="w-10 h-10 rounded-lg bg-[#06B6D4]/15 border border-[#06B6D4]/40 flex items-center justify-center text-[#06B6D4]">
+                    <ListOrdered className="w-5 h-5" />
+                  </div>
+                  <h3 className="text-base font-display font-bold text-white group-hover:text-[#06B6D4] transition-colors">
+                    {w10('choiceStepsT')}
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
+                    {w10('choiceStepsD')}
+                  </p>
+                  <span className="inline-flex items-center gap-1 text-xs font-mono font-bold text-[#06B6D4]">
+                    <span>STEP 1 → 2 → 3</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </span>
+                </button>
 
+                <button
+                  id="cyber-wizard-choice-regulation"
+                  type="button"
+                  onClick={() => setWizardMode('regulation')}
+                  className="group text-left bg-[#0E1621] hover:bg-[#131E2E] border border-slate-700 hover:border-[#10B981] rounded-xl p-5 sm:p-6 space-y-3 transition-colors cursor-pointer"
+                >
+                  <div className="w-10 h-10 rounded-lg bg-[#10B981]/15 border border-[#10B981]/40 flex items-center justify-center text-[#00E676]">
+                    <Scale className="w-5 h-5" />
+                  </div>
+                  <h3 className="text-base font-display font-bold text-white group-hover:text-[#00E676] transition-colors">
+                    {w10('choiceRegT')}
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
+                    {w10('choiceRegD')}
+                  </p>
+                  <span className="inline-flex items-center gap-1 text-xs font-mono font-bold text-[#00E676]">
+                    <span>5+ · {CYBER_HUB_MODULES.length} {w10('modulesCountWord')}</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {wizardMode === 'urgency' && (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {[
+                  {
+                    id: 'Urgente Adesso' as CyberUrgency,
+                    label: ui.urgencyNow,
+                    count: allUrgencyCounts.urgent,
+                    dot: 'bg-red-500',
+                    border: 'hover:border-[#F59E0B]',
+                    text: 'text-[#F59E0B]',
+                  },
+                  {
+                    id: 'Prossimi 2–4 Anni' as CyberUrgency,
+                    label: ui.urgencyMid,
+                    count: allUrgencyCounts.medium,
+                    dot: 'bg-yellow-400',
+                    border: 'hover:border-yellow-400',
+                    text: 'text-yellow-300',
+                  },
+                  {
+                    id: 'Medio-Lungo Termine' as CyberUrgency,
+                    label: ui.urgencyLong,
+                    count: allUrgencyCounts.long,
+                    dot: 'bg-[#06B6D4]',
+                    border: 'hover:border-[#06B6D4]',
+                    text: 'text-[#06B6D4]',
+                  },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('panoramica');
+                      setRegulationFilter('Tutte le normative');
+                      setUrgencyFilter(opt.id);
+                      setWizardReady(true);
+                    }}
+                    className={`text-left bg-[#0E1621] hover:bg-[#131E2E] border border-slate-700 ${opt.border} rounded-xl p-5 space-y-2.5 transition-colors cursor-pointer`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-2 text-sm font-mono font-bold text-white">
+                        <span className={`w-2.5 h-2.5 rounded-full ${opt.dot}`} />
+                        {opt.label}
+                      </span>
+                      <span className={`text-xs font-mono font-bold tabular-nums ${opt.text}`}>
+                        {opt.count} {w10('modulesCountWord')}
+                      </span>
+                    </div>
+                  </button>
+                ))}
                 <button
                   type="button"
                   onClick={() => {
-                    setActiveSubPageId(2);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    setActiveTab('panoramica');
+                    setRegulationFilter('Tutte le normative');
+                    setUrgencyFilter('all');
+                    setWizardReady(true);
                   }}
-                  className="flex-1 flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg bg-[#0E1621] hover:border-[#F59E0B] border border-slate-700/80 text-left transition-colors cursor-pointer"
+                  className="md:col-span-3 text-center py-2.5 rounded-lg bg-[#0E1621] hover:bg-slate-800 border border-slate-700 text-xs font-mono text-slate-200 cursor-pointer transition-colors"
                 >
-                  <span className="text-xs font-mono font-semibold text-white">
-                    <span className="text-[#F59E0B]">STEP 2:</span> {ui.step2Label}
-                  </span>
-                  <ChevronRight className="w-4 h-4 text-[#F59E0B] shrink-0" />
-                </button>
-
-                <span className="hidden md:inline text-slate-600 font-mono text-sm px-1">➔</span>
-
-                <button
-                  type="button"
-                  onClick={() => onNavigateToTool('pqc_locker')}
-                  className="flex-1 flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg bg-[#0E1621] hover:border-[#10B981] border border-slate-700/80 text-left transition-colors cursor-pointer"
-                >
-                  <span className="text-xs font-mono font-semibold text-white">
-                    <span className="text-[#10B981]">STEP 3:</span> {ui.step3Label}
-                  </span>
-                  <ChevronRight className="w-4 h-4 text-[#10B981] shrink-0" />
+                  {w10('showAllUrgenciesBtn')} ({CYBER_HUB_MODULES.length})
                 </button>
               </div>
-            </div>
+            )}
 
-            {/* Scannable Top 5 Recommended Next Actions (matches Report CDA PDF) */}
-            <section
-              aria-label={ui.nextActionsTitle}
-              className="bg-[#0B111A] border border-slate-800 rounded-xl p-4 space-y-3"
-            >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                <h2 className="text-xs font-mono font-bold uppercase tracking-wider text-[#FBBF24]">
-                  {ui.nextActionsTitle}
-                </h2>
-                <span className="text-[11px] font-mono text-slate-400">
-                  {ui.nextActionsSubtitle}
-                </span>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-2">
-                {topNextActions.map((act, idx) => (
+            {wizardMode === 'steps' && (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {(
+                  [
+                    {
+                      step: 1 as const,
+                      title: w10('step1Title'),
+                      hint: w10('step1Hint'),
+                      border: 'hover:border-[#06B6D4]',
+                      accent: 'text-[#06B6D4]',
+                      count: GUIDED_STEP_MODULE_IDS[1].length,
+                    },
+                    {
+                      step: 2 as const,
+                      title: w10('step2Title'),
+                      hint: w10('step2Hint'),
+                      border: 'hover:border-[#F59E0B]',
+                      accent: 'text-[#F59E0B]',
+                      count: GUIDED_STEP_MODULE_IDS[2].length,
+                    },
+                    {
+                      step: 3 as const,
+                      title: w10('step3Title'),
+                      hint: w10('step3Hint'),
+                      border: 'hover:border-[#10B981]',
+                      accent: 'text-[#00E676]',
+                      count: GUIDED_STEP_MODULE_IDS[3].length,
+                    },
+                  ]
+                ).map((item) => (
                   <button
-                    key={act.id}
+                    key={item.step}
                     type="button"
-                    onClick={() => handleOpenModule(act)}
-                    className="flex flex-col justify-between gap-1.5 text-left p-2.5 rounded-lg bg-[#0E1621] hover:border-[#F59E0B]/70 border border-slate-800 transition-colors cursor-pointer"
+                    onClick={() => {
+                      setActiveTab('panoramica');
+                      setUrgencyFilter('all');
+                      setRegulationFilter('Tutte le normative');
+                      setGuidedStepChoice(item.step);
+                      setWizardReady(true);
+                    }}
+                    className={`text-left bg-[#0E1621] hover:bg-[#131E2E] border border-slate-700 ${item.border} rounded-xl p-5 space-y-2.5 transition-colors cursor-pointer`}
                   >
-                    <div className="flex items-center justify-between gap-1.5 text-[10px] font-mono">
-                      <span className="font-bold text-[#F59E0B]">#{idx + 1} · {act.code}</span>
-                      <span className="text-slate-400 truncate">
-                        {getLocalizedStatus(act.status, ui)}
+                    <div className="flex items-center justify-between gap-2 text-xs font-mono font-bold">
+                      <span className={item.accent}>STEP {item.step}</span>
+                      <span className="text-slate-400 tabular-nums">
+                        {item.count} {w10('modulesCountWord')}
                       </span>
                     </div>
-                    <p className="text-[11px] font-semibold text-white line-clamp-2 leading-snug">
-                      {act.title}
-                    </p>
+                    <h3 className="text-base font-display font-bold text-white">{item.title}</h3>
+                    <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">{item.hint}</p>
                   </button>
                 ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('panoramica');
+                    setUrgencyFilter('all');
+                    setRegulationFilter('Tutte le normative');
+                    setGuidedStepChoice('all');
+                    setWizardReady(true);
+                  }}
+                  className="md:col-span-3 text-center py-2.5 rounded-lg bg-[#0E1621] hover:bg-slate-800 border border-slate-700 text-xs font-mono text-slate-200 cursor-pointer transition-colors"
+                >
+                  {w10('showAllStepsModules')}
+                </button>
               </div>
-            </section>
-          </div>
-        )}
+            )}
 
-        {/* Active Filter Summary + Active / Urgent Counts */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-slate-400">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
-            <span>
-              {ui.shownModulesPrefix} <strong className="text-white">{filteredModules.length}</strong>{' '}
-              {ui.shownModulesOf} {CYBER_HUB_MODULES.length}
-            </span>
-            <span className="text-slate-600" aria-hidden="true">|</span>
-            <span>
-              {ui.summaryLabels.activeModules}:{' '}
-              <strong className="text-[#00E676]">{catalogCounts.active}</strong>
-            </span>
-            <span>
-              {ui.summaryLabels.urgentActive}:{' '}
-              <strong className="text-[#06B6D4]">{catalogCounts.urgentActive}</strong>
-            </span>
-            <span>
-              {ui.summaryLabels.urgentInactive}:{' '}
-              <strong className="text-[#FBBF24]">{catalogCounts.urgentInactive}</strong>
-            </span>
-          </div>
-          {(activeTab !== 'panoramica' ||
-            urgencyFilter !== 'all' ||
-            statusFilter !== 'all' ||
-            regulationFilter !== 'Tutte le normative' ||
-            searchQuery.trim() !== '') && (
-            <button
-              type="button"
-              onClick={resetAllFilters}
-              className="text-[#06B6D4] hover:underline cursor-pointer"
-            >
-              {ui.resetFiltersBtn}
-            </button>
-          )}
-        </div>
+            {wizardMode === 'regulation' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                {CYBER_REGULATION_OPTIONS.map((reg) => {
+                  const label = reg === 'Tutte le normative' ? ui.allRegulationsLabel : reg;
+                  const count = regulationCounts[reg] ?? 0;
+                  return (
+                    <button
+                      key={reg}
+                      type="button"
+                      onClick={() => {
+                        setActiveTab('panoramica');
+                        setUrgencyFilter('all');
+                        setRegulationFilter(reg as 'Tutte le normative' | CyberRegulation);
+                        setWizardReady(true);
+                      }}
+                      className="flex items-center justify-between gap-3 bg-[#0E1621] hover:bg-[#131E2E] border border-slate-700 hover:border-[#10B981] rounded-xl p-4 text-left transition-colors cursor-pointer"
+                    >
+                      <span className="text-sm font-mono font-bold text-white">{label}</span>
+                      <span className="text-xs font-mono font-bold text-[#00E676] tabular-nums shrink-0">
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        ) : (
+          <>
+            {/* Compact Wizard Navigation Bar once a path is selected */}
+            <section className="bg-[#0B111A] border border-slate-700/90 rounded-xl p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+                  <Compass className="w-4 h-4 text-[#06B6D4] shrink-0" />
+                  <span className="text-slate-400">
+                    {wizardMode === 'urgency'
+                      ? w10('choiceUrgencyT')
+                      : wizardMode === 'steps'
+                      ? w10('choiceStepsT')
+                      : w10('choiceRegT')}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowAdvancedControls((v) => !v)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0E1621] hover:bg-slate-800 border border-slate-700 text-[11px] font-mono text-slate-200 cursor-pointer transition-colors"
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-[#06B6D4]" />
+                    <span>
+                      {showAdvancedControls ? w10('hideFiltersBtn') : w10('showFiltersBtn')}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={resetWizard}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#06B6D4]/15 hover:bg-[#06B6D4] border border-[#06B6D4]/60 text-[11px] font-mono font-bold text-[#06B6D4] hover:text-[#06090E] cursor-pointer transition-colors"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>{w10('changePathBtn')}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Quick switchers matching chosen categorization */}
+              {wizardMode === 'urgency' && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {(
+                    [
+                      { id: 'all' as UrgencyFilter, label: `${ui.urgencyAll} (${allUrgencyCounts.all})` },
+                      { id: 'Urgente Adesso' as UrgencyFilter, label: `${ui.urgencyNow} (${allUrgencyCounts.urgent})` },
+                      { id: 'Prossimi 2–4 Anni' as UrgencyFilter, label: `${ui.urgencyMid} (${allUrgencyCounts.medium})` },
+                      { id: 'Medio-Lungo Termine' as UrgencyFilter, label: `${ui.urgencyLong} (${allUrgencyCounts.long})` },
+                    ]
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setUrgencyFilter(opt.id)}
+                      className={`px-3 py-1.5 rounded-full text-xs font-mono font-semibold border cursor-pointer transition-colors ${
+                        urgencyFilter === opt.id
+                          ? 'bg-[#F59E0B]/20 border-[#F59E0B] text-[#F59E0B]'
+                          : 'bg-[#0E1621] border-slate-700 text-slate-300 hover:border-slate-500'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {wizardMode === 'steps' && (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(
+                      [
+                        { id: 1 as GuidedStepChoice, label: `STEP 1: ${ui.step1Label}` },
+                        { id: 2 as GuidedStepChoice, label: `STEP 2: ${ui.step2Label}` },
+                        { id: 3 as GuidedStepChoice, label: `STEP 3: ${ui.step3Label}` },
+                        { id: 'all' as GuidedStepChoice, label: w10('showAllStepsModules') },
+                      ]
+                    ).map((opt) => (
+                      <button
+                        key={String(opt.id)}
+                        type="button"
+                        onClick={() => setGuidedStepChoice(opt.id)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-mono font-semibold border cursor-pointer transition-colors ${
+                          guidedStepChoice === opt.id
+                            ? 'bg-[#06B6D4]/20 border-[#06B6D4] text-[#06B6D4]'
+                            : 'bg-[#0E1621] border-slate-700 text-slate-300 hover:border-slate-500'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                  {guidedStepChoice !== 'all' && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[#0E1621] border border-slate-700/80 px-4 py-3">
+                      <div className="space-y-0.5">
+                        <p className="text-xs font-mono font-bold text-white">
+                          STEP {guidedStepChoice}:{' '}
+                          {guidedStepChoice === 1
+                            ? w10('step1Title')
+                            : guidedStepChoice === 2
+                            ? w10('step2Title')
+                            : w10('step3Title')}
+                        </p>
+                        <p className="text-xs text-slate-400">
+                          {guidedStepChoice === 1
+                            ? w10('step1Hint')
+                            : guidedStepChoice === 2
+                            ? w10('step2Hint')
+                            : w10('step3Hint')}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (guidedStepChoice === 1) onNavigateToTool('pqc_cbom');
+                          else if (guidedStepChoice === 2) {
+                            setActiveSubPageId(2);
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          } else onNavigateToTool('pqc_locker');
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#06B6D4] hover:bg-cyan-400 text-[#06090E] text-xs font-mono font-bold cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        <span>{w10('openStepToolBtn')}</span>
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {wizardMode === 'regulation' && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {CYBER_REGULATION_OPTIONS.map((reg) => {
+                    const label = reg === 'Tutte le normative' ? ui.allRegulationsLabel : reg;
+                    const count = regulationCounts[reg] ?? 0;
+                    return (
+                      <button
+                        key={reg}
+                        type="button"
+                        onClick={() =>
+                          setRegulationFilter(reg as 'Tutte le normative' | CyberRegulation)
+                        }
+                        className={`px-3 py-1.5 rounded-full text-xs font-mono font-semibold border cursor-pointer transition-colors ${
+                          regulationFilter === reg
+                            ? 'bg-[#10B981]/20 border-[#10B981] text-[#00E676]'
+                            : 'bg-[#0E1621] border-slate-700 text-slate-300 hover:border-slate-500'
+                        }`}
+                      >
+                        {label} ({count})
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* Optional Advanced Search, Status & Tabs */}
+            {showAdvancedControls && (
+              <div className="space-y-4">
+                <section
+                  aria-label={ui.searchPlaceholder}
+                  className="bg-[#0B111A] border border-slate-800 rounded-xl p-4 space-y-3.5"
+                >
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
+                    <div className="lg:col-span-8 relative">
+                      <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="cyber-hub-search-input"
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder={ui.searchPlaceholder}
+                        className="w-full bg-[#06090E] border border-slate-700/80 focus:border-[#06B6D4] rounded-lg pl-10 pr-9 py-2.5 min-h-[44px] text-base sm:text-sm text-white placeholder:text-slate-500 outline-none transition-colors"
+                      />
+                      {searchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setSearchQuery('')}
+                          aria-label={ui.clearSearchLabel}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-200 cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="lg:col-span-4">
+                      <select
+                        id="cyber-hub-regulation-select"
+                        value={regulationFilter}
+                        onChange={(e) =>
+                          setRegulationFilter(e.target.value as 'Tutte le normative' | CyberRegulation)
+                        }
+                        className="w-full bg-[#06090E] border border-slate-700/80 focus:border-[#06B6D4] rounded-lg px-3.5 py-2.5 text-sm font-mono text-slate-200 outline-none cursor-pointer"
+                      >
+                        {CYBER_REGULATION_OPTIONS.map((reg) => (
+                          <option key={reg} value={reg} className="bg-[#0B111A] text-white">
+                            {reg === 'Tutte le normative' ? ui.allRegulationsLabel : reg}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[11px] font-mono uppercase tracking-wider text-slate-500 mr-1">
+                        {ui.urgencyLabel}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setUrgencyFilter('all')}
+                        className={`px-3 py-1 rounded-full text-xs font-mono border cursor-pointer ${
+                          urgencyFilter === 'all'
+                            ? 'bg-[#06B6D4]/20 border-[#06B6D4] text-[#06B6D4]'
+                            : 'bg-[#0E1621] border-slate-700 text-slate-300'
+                        }`}
+                      >
+                        {ui.urgencyAll} ({urgencyCounts.all})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setUrgencyFilter('Urgente Adesso')}
+                        className={`px-3 py-1 rounded-full text-xs font-mono border cursor-pointer ${
+                          urgencyFilter === 'Urgente Adesso'
+                            ? 'bg-[#F59E0B]/20 border-[#F59E0B] text-[#F59E0B]'
+                            : 'bg-[#0E1621] border-slate-700 text-slate-300'
+                        }`}
+                      >
+                        {ui.urgencyNow} ({urgencyCounts.urgent})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setUrgencyFilter('Prossimi 2–4 Anni')}
+                        className={`px-3 py-1 rounded-full text-xs font-mono border cursor-pointer ${
+                          urgencyFilter === 'Prossimi 2–4 Anni'
+                            ? 'bg-yellow-500/20 border-yellow-400 text-yellow-300'
+                            : 'bg-[#0E1621] border-slate-700 text-slate-300'
+                        }`}
+                      >
+                        {ui.urgencyMid} ({urgencyCounts.medium})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setUrgencyFilter('Medio-Lungo Termine')}
+                        className={`px-3 py-1 rounded-full text-xs font-mono border cursor-pointer ${
+                          urgencyFilter === 'Medio-Lungo Termine'
+                            ? 'bg-[#06B6D4]/20 border-[#06B6D4] text-[#06B6D4]'
+                            : 'bg-[#0E1621] border-slate-700 text-slate-300'
+                        }`}
+                      >
+                        {ui.urgencyLong} ({urgencyCounts.long})
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] font-mono uppercase tracking-wider text-slate-500">
+                        {ui.statusFilterLabel}
+                      </span>
+                      {(
+                        [
+                          { id: 'all', label: ui.statusAll },
+                          { id: 'active', label: ui.statusActiveOnly },
+                          { id: 'inactive', label: ui.statusInactiveOnly },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setStatusFilter(opt.id)}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-mono font-medium border cursor-pointer ${
+                            statusFilter === opt.id
+                              ? 'bg-[#10B981]/15 border-[#10B981]/70 text-[#00E676]'
+                              : 'bg-[#0E1621] border-slate-700/80 text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </section>
+
+                <nav
+                  aria-label="CYBER IN QUANTUM HUB"
+                  className="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-slate-800"
+                >
+                  {CYBER_HUB_TABS.map((tab) => {
+                    const isActive = activeTab === tab.id;
+                    const localizedTab = ui.tabs[tab.id] ?? tab.label;
+                    const label =
+                      tab.count !== undefined ? `${localizedTab} (${tab.count})` : localizedTab;
+                    return (
+                      <button
+                        key={tab.id}
+                        id={`cyber-hub-tab-${tab.id}`}
+                        type="button"
+                        onClick={() => handleSelectTab(tab.id)}
+                        className={`px-3.5 py-2.5 rounded-t-lg text-xs font-mono font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums border-b-2 ${
+                          isActive
+                            ? 'bg-[#0E1621] border-[#06B6D4] text-[#06B6D4]'
+                            : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-[#0B111A]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </nav>
+              </div>
+            )}
+
+            {/* Active Filter Summary + Active / Urgent Counts */}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-slate-400">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
+                <span>
+                  {ui.shownModulesPrefix} <strong className="text-white">{filteredModules.length}</strong>{' '}
+                  {ui.shownModulesOf} {CYBER_HUB_MODULES.length}
+                </span>
+                <span className="text-slate-600" aria-hidden="true">|</span>
+                <span>
+                  {ui.summaryLabels.activeModules}:{' '}
+                  <strong className="text-[#00E676]">{catalogCounts.active}</strong>
+                </span>
+                <span>
+                  {ui.summaryLabels.urgentActive}:{' '}
+                  <strong className="text-[#06B6D4]">{catalogCounts.urgentActive}</strong>
+                </span>
+                <span>
+                  {ui.summaryLabels.urgentInactive}:{' '}
+                  <strong className="text-[#FBBF24]">{catalogCounts.urgentInactive}</strong>
+                </span>
+              </div>
+              {(activeTab !== 'panoramica' ||
+                urgencyFilter !== 'all' ||
+                statusFilter !== 'all' ||
+                regulationFilter !== 'Tutte le normative' ||
+                searchQuery.trim() !== '') && (
+                <button
+                  type="button"
+                  onClick={resetAllFilters}
+                  className="text-[#06B6D4] hover:underline cursor-pointer"
+                >
+                  {ui.resetFiltersBtn}
+                </button>
+              )}
+            </div>
 
         {/* 3-Column Module Grid */}
         {filteredModules.length === 0 ? (
@@ -1117,6 +1535,8 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
               );
             })}
           </div>
+        )}
+          </>
         )}
       </div>
     </div>
