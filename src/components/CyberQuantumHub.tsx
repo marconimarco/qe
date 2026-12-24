@@ -2,16 +2,19 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   ChevronUp,
   ClipboardList,
   Compass,
+  ExternalLink,
   FileDown,
   Info,
   ListOrdered,
   Radar,
+  RotateCcw,
   Scale,
   Search,
   SlidersHorizontal,
@@ -78,8 +81,9 @@ import {
   DompePharmaCaseStudySubPage,
 } from './cyberHub/Dec2026HubSubPages';
 import { BcgPqcCostSubPage } from './cyberHub/BcgPqcCostSubPage';
+import { OperationalChecklistSubPage } from './cyberHub/OperationalChecklistSubPage';
 import { D26B } from './cyberHub/subpageStringsDec2026b';
-import { EXPECTED_DATE_I18N } from './cyberHub/subpageStringsMeta';
+import { CONSULTING_PATH_I18N, EXPECTED_DATE_I18N } from './cyberHub/subpageStringsMeta';
 import { HUB_WIZARD_I18N } from './cyberHub/hubWizardStrings';
 import { pick10 } from '../lib/cyberHubSubpageI18n';
 
@@ -124,6 +128,11 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
   const [pdfConfirmToast, setPdfConfirmToast] = useState<string | null>(null);
   const [cbomSummary, setCbomSummary] = useState<StoredCbomScanSummary | null>(null);
   const [expandedPlanIds, setExpandedPlanIds] = useState<Record<number, boolean>>({});
+  const [expandedWizardModuleId, setExpandedWizardModuleId] = useState<number | null>(null);
+  const [crossLinkModuleId, setCrossLinkModuleId] = useState<number | null>(null);
+  const [isInlineCollapsed, setIsInlineCollapsed] = useState(false);
+  const [completedWizardModuleIds, setCompletedWizardModuleIds] = useState<Record<number, boolean>>({});
+  const [wizardPathCompleted, setWizardPathCompleted] = useState(false);
 
   useEffect(() => {
     setCbomSummary(readStoredCbomSummary());
@@ -292,7 +301,49 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
     }
   };
 
+  const scrollToInlineWizardModule = () => {
+    window.setTimeout(() => {
+      const el = document.getElementById('cyber-wizard-inline-module');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 30);
+  };
+
+  const resetInlineSelectionForNewFilter = () => {
+    setCrossLinkModuleId(null);
+    setExpandedWizardModuleId(null);
+    setIsInlineCollapsed(false);
+    setWizardPathCompleted(false);
+  };
+
+  const handleOpenLinkedModule = (id: number) => {
+    if (wizardReady) {
+      const inCurrentList = filteredModules.some((m) => m.id === id);
+      if (inCurrentList) {
+        setCrossLinkModuleId(null);
+        setExpandedWizardModuleId(id);
+      } else {
+        setCrossLinkModuleId(id);
+      }
+      setIsInlineCollapsed(false);
+      setWizardPathCompleted(false);
+      scrollToInlineWizardModule();
+      return;
+    }
+    setActiveSubPageId(id);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleOpenModule = (mod: CyberHubModule) => {
+    if (wizardReady) {
+      setCrossLinkModuleId(null);
+      setExpandedWizardModuleId(mod.id);
+      setIsInlineCollapsed(false);
+      setWizardPathCompleted(false);
+      scrollToInlineWizardModule();
+      return;
+    }
     if (mod.routeKind === 'existing' && mod.targetSectorId) {
       onNavigateToTool(mod.targetSectorId);
       return;
@@ -338,6 +389,7 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
     if (wizardMode === 'steps') {
       setGuidedStepChoice('all');
     }
+    resetInlineSelectionForNewFilter();
   };
 
   const resetWizard = () => {
@@ -350,6 +402,80 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
     setStatusFilter('all');
     setRegulationFilter('Tutte le normative');
     setSearchQuery('');
+    setExpandedWizardModuleId(null);
+    setCrossLinkModuleId(null);
+    setIsInlineCollapsed(false);
+    setCompletedWizardModuleIds({});
+    setWizardPathCompleted(false);
+  };
+
+  const activeInlineModuleId = useMemo(() => {
+    if (!wizardReady || isInlineCollapsed) return null;
+    if (crossLinkModuleId !== null) return crossLinkModuleId;
+    if (
+      expandedWizardModuleId !== null &&
+      filteredModules.some((m) => m.id === expandedWizardModuleId)
+    ) {
+      return expandedWizardModuleId;
+    }
+    return filteredModules[0]?.id ?? null;
+  }, [wizardReady, isInlineCollapsed, crossLinkModuleId, expandedWizardModuleId, filteredModules]);
+
+  const activeInlineRawMod = useMemo(() => {
+    if (activeInlineModuleId === null) return null;
+    return CYBER_HUB_MODULES.find((m) => m.id === activeInlineModuleId) ?? null;
+  }, [activeInlineModuleId]);
+
+  const activeInlineIndex = useMemo(() => {
+    if (activeInlineModuleId === null) return -1;
+    return filteredModules.findIndex((m) => m.id === activeInlineModuleId);
+  }, [filteredModules, activeInlineModuleId]);
+
+  const completedInPathCount = useMemo(() => {
+    return filteredModules.filter((m) => !!completedWizardModuleIds[m.id]).length;
+  }, [filteredModules, completedWizardModuleIds]);
+
+  const handlePrevWizardModule = () => {
+    if (activeInlineIndex > 0) {
+      const prevMod = filteredModules[activeInlineIndex - 1];
+      setCrossLinkModuleId(null);
+      setExpandedWizardModuleId(prevMod.id);
+      setIsInlineCollapsed(false);
+      setWizardPathCompleted(false);
+      scrollToInlineWizardModule();
+    }
+  };
+
+  const handleCompleteAndNext = () => {
+    if (activeInlineModuleId === null) return;
+    setCompletedWizardModuleIds((prev) => ({ ...prev, [activeInlineModuleId]: true }));
+
+    if (crossLinkModuleId !== null) {
+      // Returned from a cross-linked module outside the current filtered queue
+      setCrossLinkModuleId(null);
+      setIsInlineCollapsed(false);
+      scrollToInlineWizardModule();
+      return;
+    }
+
+    if (activeInlineIndex >= 0 && activeInlineIndex < filteredModules.length - 1) {
+      const nextMod = filteredModules[activeInlineIndex + 1];
+      setExpandedWizardModuleId(nextMod.id);
+      setIsInlineCollapsed(false);
+      setWizardPathCompleted(false);
+      scrollToInlineWizardModule();
+    } else {
+      setWizardPathCompleted(true);
+      setIsInlineCollapsed(true);
+    }
+  };
+
+  const handleRestartWizardQueue = () => {
+    setCrossLinkModuleId(null);
+    setExpandedWizardModuleId(filteredModules[0]?.id ?? null);
+    setIsInlineCollapsed(false);
+    setWizardPathCompleted(false);
+    scrollToInlineWizardModule();
   };
 
   const renderDedicatedSubPage = (mod: CyberHubModule) => {
@@ -414,59 +540,39 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
       case 44:
       case 45: {
         const displayMod = localizeCyberModule(mod, language);
+        const extraFooter =
+          mod.id === 37 ? (
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => handleOpenLinkedModule(48)}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0B111A] hover:bg-[#06B6D4] border border-[#06B6D4]/60 text-[#06B6D4] hover:text-[#06090E] text-xs font-mono font-bold transition-colors cursor-pointer"
+              >
+                <span>{pick10(D26B.soc_openCsa, language)}</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          ) : mod.id === 44 ? (
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => onNavigateToTool('pqc_cbom')}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#06B6D4] hover:bg-cyan-400 text-[#06090E] text-xs font-mono font-bold transition-colors cursor-pointer"
+              >
+                <span>{ui.actionPlanLabels.openLinkedToolBtn} (CBOM)</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          ) : undefined;
         return (
-          <div className="space-y-4">
-            <section className="bg-[#0B111A] border border-slate-800 rounded-xl p-5 sm:p-6 space-y-2">
-              <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-[#06B6D4]">
-                {ui.actionPlanLabels.scopeLabel}
-              </h3>
-              <p className="text-sm text-slate-300 leading-relaxed">{displayMod.technicalScope}</p>
-            </section>
-
-            <section className="bg-[#0B111A] border border-slate-800 rounded-xl p-5 sm:p-6 space-y-3">
-              <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-[#10B981]">
-                {ui.actionPlanLabels.deliverablesLabel}
-              </h3>
-              <ul className="space-y-2">
-                {displayMod.deliverables.map((item) => (
-                  <li
-                    key={item}
-                    className="flex items-start gap-2.5 text-sm text-slate-200 leading-relaxed"
-                  >
-                    <CheckCircle2 className="w-4 h-4 text-[#10B981] shrink-0 mt-0.5" />
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-              {mod.id === 37 && (
-                <div className="pt-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveSubPageId(48);
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0B111A] hover:bg-[#06B6D4] border border-[#06B6D4]/60 text-[#06B6D4] hover:text-[#06090E] text-xs font-mono font-bold transition-colors cursor-pointer"
-                  >
-                    <span>{pick10(D26B.soc_openCsa, language)}</span>
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-              )}
-              {mod.id === 44 && (
-                <div className="pt-2">
-                  <button
-                    type="button"
-                    onClick={() => onNavigateToTool('pqc_cbom')}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#06B6D4] hover:bg-cyan-400 text-[#06090E] text-xs font-mono font-bold transition-colors cursor-pointer"
-                  >
-                    <span>{ui.actionPlanLabels.openLinkedToolBtn} (CBOM)</span>
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-              )}
-            </section>
-          </div>
+          <OperationalChecklistSubPage
+            moduleId={mod.id}
+            scopeLabel={ui.actionPlanLabels.scopeLabel}
+            scopeText={displayMod.technicalScope}
+            deliverablesLabel={ui.actionPlanLabels.deliverablesLabel}
+            deliverables={displayMod.deliverables}
+            extraFooter={extraFooter}
+          />
         );
       }
       case 46:
@@ -476,20 +582,14 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
       case 48:
         return (
           <CyberSolidarityActSubPage
-            onOpenModuleById={(id) => {
-              setActiveSubPageId(id);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
+            onOpenModuleById={(id) => handleOpenLinkedModule(id)}
           />
         );
       case 49:
         return (
           <BcgPqcCostSubPage
             onNavigateToTool={onNavigateToTool}
-            onOpenModuleById={(id) => {
-              setActiveSubPageId(id);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
+            onOpenModuleById={(id) => handleOpenLinkedModule(id)}
           />
         );
       default:
@@ -849,6 +949,7 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
                       setActiveTab('panoramica');
                       setRegulationFilter('Tutte le normative');
                       setUrgencyFilter(opt.id);
+                      resetInlineSelectionForNewFilter();
                       setWizardReady(true);
                     }}
                     className={`text-left bg-[#0E1621] hover:bg-[#131E2E] border border-slate-700 ${opt.border} rounded-xl p-5 space-y-2.5 transition-colors cursor-pointer`}
@@ -870,6 +971,7 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
                     setActiveTab('panoramica');
                     setRegulationFilter('Tutte le normative');
                     setUrgencyFilter('all');
+                    resetInlineSelectionForNewFilter();
                     setWizardReady(true);
                   }}
                   className="md:col-span-3 text-center py-2.5 rounded-lg bg-[#0E1621] hover:bg-slate-800 border border-slate-700 text-xs font-mono text-slate-200 cursor-pointer transition-colors"
@@ -917,6 +1019,7 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
                       setUrgencyFilter('all');
                       setRegulationFilter('Tutte le normative');
                       setGuidedStepChoice(item.step);
+                      resetInlineSelectionForNewFilter();
                       setWizardReady(true);
                     }}
                     className={`text-left bg-[#0E1621] hover:bg-[#131E2E] border border-slate-700 ${item.border} rounded-xl p-5 space-y-2.5 transition-colors cursor-pointer`}
@@ -938,6 +1041,7 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
                     setUrgencyFilter('all');
                     setRegulationFilter('Tutte le normative');
                     setGuidedStepChoice('all');
+                    resetInlineSelectionForNewFilter();
                     setWizardReady(true);
                   }}
                   className="md:col-span-3 text-center py-2.5 rounded-lg bg-[#0E1621] hover:bg-slate-800 border border-slate-700 text-xs font-mono text-slate-200 cursor-pointer transition-colors"
@@ -960,6 +1064,7 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
                         setActiveTab('panoramica');
                         setUrgencyFilter('all');
                         setRegulationFilter(reg as 'Tutte le normative' | CyberRegulation);
+                        resetInlineSelectionForNewFilter();
                         setWizardReady(true);
                       }}
                       className="flex items-center justify-between gap-3 bg-[#0E1621] hover:bg-[#131E2E] border border-slate-700 hover:border-[#10B981] rounded-xl p-4 text-left transition-colors cursor-pointer"
@@ -975,13 +1080,16 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
             )}
           </section>
         ) : (
-          <>
+          <div
+            id="cyber-hub-active-wizard"
+            className="bg-[#0B111A] border border-slate-700/90 rounded-2xl p-4 sm:p-6 space-y-5"
+          >
             {/* Compact Wizard Navigation Bar once a path is selected */}
-            <section className="bg-[#0B111A] border border-slate-700/90 rounded-xl p-4 space-y-3">
+            <section className="space-y-3 pb-4 border-b border-slate-800">
               <div className="flex flex-wrap items-center justify-between gap-2.5">
                 <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
                   <Compass className="w-4 h-4 text-[#06B6D4] shrink-0" />
-                  <span className="text-slate-400">
+                  <span className="text-white font-bold">
                     {wizardMode === 'urgency'
                       ? w10('choiceUrgencyT')
                       : wizardMode === 'steps'
@@ -1026,7 +1134,10 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
                     <button
                       key={opt.id}
                       type="button"
-                      onClick={() => setUrgencyFilter(opt.id)}
+                      onClick={() => {
+                        setUrgencyFilter(opt.id);
+                        resetInlineSelectionForNewFilter();
+                      }}
                       className={`px-3 py-1.5 rounded-full text-xs font-mono font-semibold border cursor-pointer transition-colors ${
                         urgencyFilter === opt.id
                           ? 'bg-[#F59E0B]/20 border-[#F59E0B] text-[#F59E0B]'
@@ -1053,7 +1164,10 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
                       <button
                         key={String(opt.id)}
                         type="button"
-                        onClick={() => setGuidedStepChoice(opt.id)}
+                        onClick={() => {
+                          setGuidedStepChoice(opt.id);
+                          resetInlineSelectionForNewFilter();
+                        }}
                         className={`px-3 py-1.5 rounded-lg text-xs font-mono font-semibold border cursor-pointer transition-colors ${
                           guidedStepChoice === opt.id
                             ? 'bg-[#06B6D4]/20 border-[#06B6D4] text-[#06B6D4]'
@@ -1087,10 +1201,8 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
                         type="button"
                         onClick={() => {
                           if (guidedStepChoice === 1) onNavigateToTool('pqc_cbom');
-                          else if (guidedStepChoice === 2) {
-                            setActiveSubPageId(2);
-                            window.scrollTo({ top: 0, behavior: 'smooth' });
-                          } else onNavigateToTool('pqc_locker');
+                          else if (guidedStepChoice === 2) handleOpenLinkedModule(2);
+                          else onNavigateToTool('pqc_locker');
                         }}
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#06B6D4] hover:bg-cyan-400 text-[#06090E] text-xs font-mono font-bold cursor-pointer whitespace-nowrap shrink-0"
                       >
@@ -1111,9 +1223,10 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
                       <button
                         key={reg}
                         type="button"
-                        onClick={() =>
-                          setRegulationFilter(reg as 'Tutte le normative' | CyberRegulation)
-                        }
+                        onClick={() => {
+                          setRegulationFilter(reg as 'Tutte le normative' | CyberRegulation);
+                          resetInlineSelectionForNewFilter();
+                        }}
                         className={`px-3 py-1.5 rounded-full text-xs font-mono font-semibold border cursor-pointer transition-colors ${
                           regulationFilter === reg
                             ? 'bg-[#10B981]/20 border-[#10B981] text-[#00E676]'
@@ -1127,6 +1240,370 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
                 </div>
               )}
             </section>
+
+            {/* Progress Bar & Clickable Sequence Strip inside the Wizard */}
+            {filteredModules.length > 0 && (
+              <section className="space-y-3 rounded-xl bg-[#0E1621] border border-slate-800 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+                  <div className="flex flex-wrap items-center gap-3 text-slate-300 tabular-nums">
+                    {activeInlineIndex >= 0 && (
+                      <span className="font-bold text-[#06B6D4]">
+                        {w10('moduleOfLabel')} {activeInlineIndex + 1} {w10('ofWord')}{' '}
+                        {filteredModules.length}
+                      </span>
+                    )}
+                    <span className="text-slate-400">
+                      {w10('completedCountLabel')}:{' '}
+                      <strong className="text-[#00E676]">
+                        {completedInPathCount} / {filteredModules.length}
+                      </strong>
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-slate-500 uppercase tracking-wider">
+                    {w10('queueHeading')}
+                  </span>
+                </div>
+
+                <progress
+                  value={completedInPathCount}
+                  max={filteredModules.length}
+                  aria-label={`${w10('completedCountLabel')} ${completedInPathCount}/${filteredModules.length}`}
+                  className="w-full h-2 rounded-full overflow-hidden accent-[#10B981] bg-slate-800 [&::-webkit-progress-bar]:bg-slate-800 [&::-webkit-progress-value]:bg-[#10B981] [&::-webkit-progress-value]:transition-all [&::-moz-progress-bar]:bg-[#10B981]"
+                />
+
+                <div className="flex flex-wrap items-center gap-1.5 max-h-32 overflow-y-auto pr-1">
+                  {filteredModules.map((rawMod, idx) => {
+                    const isDone = !!completedWizardModuleIds[rawMod.id];
+                    const isCurrent = activeInlineModuleId === rawMod.id && crossLinkModuleId === null;
+                    return (
+                      <button
+                        key={rawMod.id}
+                        type="button"
+                        onClick={() => {
+                          setCrossLinkModuleId(null);
+                          setExpandedWizardModuleId(rawMod.id);
+                          setIsInlineCollapsed(false);
+                          setWizardPathCompleted(false);
+                          scrollToInlineWizardModule();
+                        }}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-mono border cursor-pointer transition-colors tabular-nums ${
+                          isCurrent
+                            ? 'bg-[#06B6D4]/20 border-[#06B6D4] text-white font-bold'
+                            : isDone
+                            ? 'bg-[#10B981]/15 border-[#10B981]/60 text-[#00E676]'
+                            : 'bg-[#0B111A] border-slate-700/80 text-slate-400 hover:border-slate-500 hover:text-slate-200'
+                        }`}
+                      >
+                        {isDone ? (
+                          <Check className="w-3 h-3 shrink-0" />
+                        ) : (
+                          <span className="text-[10px] opacity-75">{idx + 1}.</span>
+                        )}
+                        <span>{rawMod.code}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            {/* Path Completion Banner inside the Wizard */}
+            {wizardPathCompleted && filteredModules.length > 0 && (
+              <section
+                id="cyber-wizard-completed-banner"
+                role="status"
+                className="rounded-xl bg-[#072119] border border-[#10B981]/65 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              >
+                <div className="flex items-start gap-3">
+                  <CheckCircle2 className="w-6 h-6 text-[#00E676] shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <h3 className="text-base font-display font-bold text-white">
+                      {w10('pathCompletedT')}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-emerald-100/85 leading-relaxed">
+                      {w10('pathCompletedB')}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleRestartWizardQueue}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0E1621] hover:bg-slate-800 border border-[#10B981]/60 text-xs font-mono font-bold text-[#00E676] cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>{w10('restartQueueBtn')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={resetWizard}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#10B981] hover:bg-emerald-400 text-[#06090E] text-xs font-mono font-bold cursor-pointer"
+                  >
+                    <span>{w10('changePathBtn')}</span>
+                  </button>
+                </div>
+              </section>
+            )}
+
+            {/* Expanded Inline Module Panel INSIDE the same Wizard */}
+            {activeInlineRawMod && (() => {
+              const expandedMod = localizeCyberModule(activeInlineRawMod, language);
+              const isExpandedActive = expandedMod.status === 'ATTIVO';
+              const isExpandedUrgentInactive =
+                expandedMod.urgency === 'Urgente Adesso' && !isExpandedActive;
+              const isExpandedDone = !!completedWizardModuleIds[expandedMod.id];
+              const isLastInQueue =
+                activeInlineIndex >= 0 && activeInlineIndex === filteredModules.length - 1;
+              const nextModPreview =
+                activeInlineIndex >= 0 && activeInlineIndex < filteredModules.length - 1
+                  ? localizeCyberModule(filteredModules[activeInlineIndex + 1], language)
+                  : null;
+              const dedicatedContent = renderDedicatedSubPage(activeInlineRawMod);
+              const urgencyColor =
+                expandedMod.urgency === 'Urgente Adesso'
+                  ? 'text-[#F59E0B]'
+                  : expandedMod.urgency === 'Prossimi 2–4 Anni'
+                  ? 'text-yellow-300'
+                  : 'text-[#06B6D4]';
+
+              return (
+                <section
+                  id="cyber-wizard-inline-module"
+                  aria-label={expandedMod.title}
+                  className="scroll-mt-4 rounded-2xl bg-[#0E1621] border-2 border-[#06B6D4]/70 p-4 sm:p-6 space-y-5"
+                >
+                  {/* Inline Module Header */}
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-4 border-b border-slate-800">
+                    <div className="space-y-2 min-w-0">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-mono">
+                        {activeInlineIndex >= 0 ? (
+                          <span className="px-2 py-0.5 rounded bg-[#06B6D4]/20 border border-[#06B6D4]/60 text-[#06B6D4] font-bold tabular-nums">
+                            {w10('moduleOfLabel')} {activeInlineIndex + 1} {w10('ofWord')}{' '}
+                            {filteredModules.length}
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded bg-[#06B6D4]/20 border border-[#06B6D4]/60 text-[#06B6D4] font-bold tabular-nums">
+                            {expandedMod.code}
+                          </span>
+                        )}
+                        <span className={`font-bold ${urgencyColor}`}>
+                          {getLocalizedUrgency(expandedMod.urgency, ui)}
+                        </span>
+                        <span className="text-slate-600" aria-hidden="true">·</span>
+                        <span
+                          className={`font-bold ${
+                            isExpandedActive ? 'text-[#00E676]' : 'text-slate-400'
+                          }`}
+                        >
+                          {getLocalizedStatus(expandedMod.status, ui)}
+                        </span>
+                        {isExpandedDone && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#10B981]/20 border border-[#10B981]/60 text-[#00E676] font-bold">
+                            <Check className="w-3 h-3" />
+                            <span>{w10('doneBadge')}</span>
+                          </span>
+                        )}
+                        <span className="text-slate-500 tabular-nums">{expandedMod.code}</span>
+                      </div>
+
+                      <h3 className="text-lg sm:text-xl font-display font-bold uppercase tracking-tight text-white">
+                        {expandedMod.title}
+                      </h3>
+                      <p className="text-sm text-slate-300 leading-relaxed max-w-4xl">
+                        {expandedMod.description}
+                      </p>
+
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono text-slate-400">
+                        {expandedMod.regulations.length > 0 && (
+                          <span>{expandedMod.regulations.join(' · ')}</span>
+                        )}
+                        <span>
+                          {ui.linkedNodeLabel}:{' '}
+                          <strong className="text-slate-200">{expandedMod.node}</strong>
+                        </span>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setIsInlineCollapsed(true)}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B111A] hover:bg-slate-800 border border-slate-700 text-[11px] font-mono text-slate-300 hover:text-white cursor-pointer whitespace-nowrap shrink-0 self-start"
+                    >
+                      <ChevronUp className="w-3.5 h-3.5" />
+                      <span>{w10('collapseInlineBtn')}</span>
+                    </button>
+                  </div>
+
+                  {/* Urgent-but-not-active disclosure */}
+                  {isExpandedUrgentInactive && (
+                    <div className="flex items-start gap-2.5 rounded-xl bg-[#F59E0B]/10 border border-[#F59E0B]/50 p-4 text-xs text-amber-100 leading-relaxed">
+                      <AlertTriangle className="w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5" />
+                      <div className="space-y-1">
+                        <p className="font-semibold text-[#FBBF24]">
+                          {ui.urgentInactiveBanner}
+                        </p>
+                        {expandedMod.expectedDate && (
+                          <p>
+                            {ui.expectedDateLabel}:{' '}
+                            <strong>
+                              {EXPECTED_DATE_I18N[expandedMod.expectedDate]
+                                ? pick10(EXPECTED_DATE_I18N[expandedMod.expectedDate], language)
+                                : expandedMod.expectedDate}
+                            </strong>
+                          </p>
+                        )}
+                        {expandedMod.consultingPath && (
+                          <p className="text-amber-50/90">
+                            {CONSULTING_PATH_I18N[expandedMod.consultingPath]
+                              ? pick10(CONSULTING_PATH_I18N[expandedMod.consultingPath], language)
+                              : expandedMod.consultingPath}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Full 4+1 Action Plan inside the expanded module */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 rounded-xl bg-[#0B111A] border border-slate-800 p-4 text-xs leading-relaxed">
+                    <div className="space-y-1">
+                      <p className="font-mono uppercase tracking-wider text-[#10B981] font-bold">
+                        {ui.actionPlanLabels.whatToDo}
+                      </p>
+                      <p className="text-slate-200">{expandedMod.actionPlan.whatToDo}</p>
+                    </div>
+                    <div className="space-y-1">
+                      <p className="font-mono uppercase tracking-wider text-[#F59E0B] font-bold">
+                        {ui.actionPlanLabels.deadline}
+                      </p>
+                      <p className="text-slate-200">{expandedMod.actionPlan.deadline}</p>
+                    </div>
+                    <div className="space-y-1">
+                      <p className="font-mono uppercase tracking-wider text-[#06B6D4] font-bold">
+                        {ui.actionPlanLabels.owner}
+                      </p>
+                      <p className="text-slate-200">{expandedMod.actionPlan.owner}</p>
+                    </div>
+                    <div className="space-y-1">
+                      <p className="font-mono uppercase tracking-wider text-[#8B5CF6] font-bold">
+                        {ui.actionPlanLabels.evidence}
+                      </p>
+                      <p className="text-slate-200">{expandedMod.actionPlan.evidence}</p>
+                    </div>
+                    {expandedMod.actionPlan.riskIfSkipped && (
+                      <div className="md:col-span-2 lg:col-span-4 pt-2 border-t border-slate-800">
+                        <span className="font-mono uppercase tracking-wider text-red-400 font-bold">
+                          {ui.actionPlanLabels.riskIfSkipped}:{' '}
+                        </span>
+                        <span className="text-red-100/90">
+                          {expandedMod.actionPlan.riskIfSkipped}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Interactive Dedicated SubPage OR Inline Technical Scope/Deliverables */}
+                  <div className="space-y-4">
+                    {dedicatedContent ?? (
+                      <div className="space-y-4">
+                        <section className="bg-[#0B111A] border border-slate-800 rounded-xl p-5 space-y-2">
+                          <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-[#06B6D4]">
+                            {ui.actionPlanLabels.scopeLabel}
+                          </h4>
+                          <p className="text-sm text-slate-300 leading-relaxed">
+                            {expandedMod.technicalScope}
+                          </p>
+                        </section>
+
+                        <section className="bg-[#0B111A] border border-slate-800 rounded-xl p-5 space-y-3">
+                          <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-[#10B981]">
+                            {ui.actionPlanLabels.deliverablesLabel}
+                          </h4>
+                          <ul className="space-y-2">
+                            {expandedMod.deliverables.map((item) => (
+                              <li
+                                key={item}
+                                className="flex items-start gap-2.5 text-sm text-slate-200 leading-relaxed"
+                              >
+                                <CheckCircle2 className="w-4 h-4 text-[#10B981] shrink-0 mt-0.5" />
+                                <span>{item}</span>
+                              </li>
+                            ))}
+                          </ul>
+                          {expandedMod.routeKind === 'existing' && expandedMod.targetSectorId && (
+                            <div className="pt-2">
+                              <button
+                                type="button"
+                                onClick={() => onNavigateToTool(expandedMod.targetSectorId!)}
+                                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0B111A] hover:bg-[#06B6D4] border border-[#06B6D4]/70 text-[#06B6D4] hover:text-[#06090E] text-xs font-mono font-bold transition-colors cursor-pointer"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                                <span>{w10('launchExternalToolBtn')}</span>
+                              </button>
+                            </div>
+                          )}
+                        </section>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Bottom Inline Step Navigation */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-slate-800">
+                    <div>
+                      {activeInlineIndex > 0 ? (
+                        <button
+                          type="button"
+                          onClick={handlePrevWizardModule}
+                          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#0B111A] hover:bg-slate-800 border border-slate-700 text-xs font-mono font-semibold text-slate-200 cursor-pointer transition-colors"
+                        >
+                          <ArrowLeft className="w-4 h-4" />
+                          <span>{w10('prevModuleBtn')}</span>
+                        </button>
+                      ) : crossLinkModuleId !== null ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCrossLinkModuleId(null);
+                            scrollToInlineWizardModule();
+                          }}
+                          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#0B111A] hover:bg-slate-800 border border-slate-700 text-xs font-mono font-semibold text-slate-200 cursor-pointer transition-colors"
+                        >
+                          <ArrowLeft className="w-4 h-4" />
+                          <span>{w10('backBtn')}</span>
+                        </button>
+                      ) : null}
+                    </div>
+
+                    {nextModPreview && (
+                      <p className="text-[11px] font-mono text-slate-400 truncate max-w-md hidden lg:block">
+                        {w10('nextModulePreview')}:{' '}
+                        <span className="text-slate-200 font-semibold">
+                          {nextModPreview.code} — {nextModPreview.title}
+                        </span>
+                      </p>
+                    )}
+
+                    <button
+                      id="cyber-wizard-complete-next-btn"
+                      type="button"
+                      onClick={handleCompleteAndNext}
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[#10B981] hover:bg-emerald-400 text-[#06090E] text-xs font-mono font-bold transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>
+                        {crossLinkModuleId !== null
+                          ? w10('backBtn')
+                          : isLastInQueue
+                          ? w10('completePathBtn')
+                          : w10('completeAndNextBtn')}
+                      </span>
+                      {!isLastInQueue && crossLinkModuleId === null && (
+                        <ChevronRight className="w-4 h-4 shrink-0" />
+                      )}
+                    </button>
+                  </div>
+                </section>
+              );
+            })()}
 
             {/* Optional Advanced Search, Status & Tabs */}
             {showAdvancedControls && (
@@ -1354,14 +1831,26 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
 
               const isUrgentInactive = mod.urgency === 'Urgente Adesso' && !isActive;
               const isPlanOpen = !!expandedPlanIds[mod.id];
+              const isCardExpanded = activeInlineModuleId === mod.id && crossLinkModuleId === null;
+              const isCardDone = !!completedWizardModuleIds[mod.id];
 
               return (
                 <article
                   key={mod.id}
                   data-testid={`cyber-module-card-${mod.id}`}
-                  onClick={() => handleOpenModule(mod)}
+                  onClick={() => {
+                    if (isCardExpanded) {
+                      setIsInlineCollapsed(true);
+                    } else {
+                      handleOpenModule(mod);
+                    }
+                  }}
                   className={`bg-[#0E1621] rounded-xl p-5 flex flex-col justify-between gap-4 border transition-colors cursor-pointer ${
-                    isActive
+                    isCardExpanded
+                      ? 'border-[#06B6D4] ring-1 ring-[#06B6D4]/60'
+                      : isCardDone
+                      ? 'border-[#10B981]/75 hover:border-[#00E676]'
+                      : isActive
                       ? 'border-[#10B981]/45 hover:border-[#00E676]/80'
                       : isUrgentInactive
                       ? 'border-[#F59E0B]/55 hover:border-[#FBBF24]'
@@ -1392,7 +1881,15 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
                           </>
                         )}
                       </div>
-                      <span className="text-slate-500 shrink-0 tabular-nums">{mod.code}</span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {isCardDone && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#10B981]/20 border border-[#10B981]/50 text-[9px] font-mono font-bold text-[#00E676]">
+                            <Check className="w-2.5 h-2.5" />
+                            <span>{w10('doneBadge')}</span>
+                          </span>
+                        )}
+                        <span className="text-slate-500 tabular-nums">{mod.code}</span>
+                      </div>
                     </div>
 
                     {/* Uppercase Title */}
@@ -1516,19 +2013,25 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        handleOpenModule(mod);
+                        if (isCardExpanded) {
+                          setIsInlineCollapsed(true);
+                        } else {
+                          handleOpenModule(mod);
+                        }
                       }}
                       className={`w-full px-3 py-1.5 rounded-lg text-[11px] font-mono font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                        isActive
+                        isCardExpanded
+                          ? 'bg-[#06B6D4] text-[#06090E] border border-[#06B6D4]'
+                          : isCardDone
+                          ? 'bg-[#10B981]/20 hover:bg-[#06B6D4] text-[#00E676] hover:text-[#06090E] border border-[#10B981]/60'
+                          : isActive
                           ? 'bg-[#10B981]/15 hover:bg-[#06B6D4] text-[#00E676] hover:text-[#06090E] border border-[#10B981]/50 hover:border-[#06B6D4]'
                           : 'bg-slate-800/80 hover:bg-[#06B6D4]/20 text-slate-200 hover:text-[#06B6D4] border border-[#334155] hover:border-[#06B6D4]'
                       }`}
                     >
-                      {isActive
-                        ? ui.openToolBtn
-                        : mod.status === 'SU RICHIESTA'
-                        ? ui.requestActivationBtn
-                        : ui.detailsBtn}
+                      {isCardExpanded
+                        ? w10('collapseInlineBtn')
+                        : w10('expandInlineBtn')}
                     </button>
                   </div>
                 </article>
@@ -1536,7 +2039,7 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
             })}
           </div>
         )}
-          </>
+          </div>
         )}
       </div>
     </div>

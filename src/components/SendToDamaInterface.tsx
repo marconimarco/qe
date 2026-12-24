@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  Compass,
   Copy,
   Cpu,
   Download,
@@ -91,6 +92,15 @@ import {
   localizeCinecaScriptComments,
   localizeCinecaWarning,
 } from '../lib/cinecaScriptI18n';
+import {
+  CW_BP_NOX,
+  CW_BP_SOL,
+  CW_CHECKLIST_NOX,
+  CW_CHECKLIST_SOL,
+  CW_I18N,
+  CW_PARAM_LABELS,
+  DAMA_HUB_I18N,
+} from '../lib/cinecaWizardFullI18n';
 
 interface Props {
   onBack: () => void;
@@ -447,6 +457,9 @@ export default function SendToDamaInterface({ onBack }: Props) {
   const diagnosticsSectionRef = useRef<HTMLElement | null>(null);
   const categoryBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const scenarioBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  // Sezione principale di accesso CINECA DAMA: hub con 2 pulsanti -> Prototipazione Operativa | Esplorazione & Ricerca
+  const [damaSection, setDamaSection] = useState<'hub' | 'prototyping' | 'research'>('hub');
 
   // Wizard a 4 step: stato principale
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4>(1);
@@ -889,6 +902,9 @@ export default function SendToDamaInterface({ onBack }: Props) {
   // Stima euristica indicativa di impatto nello Step 3
   const impactEstimate = useMemo(() => {
     if (!selectedScenario) return null;
+    const minWord = (m: number) =>
+      pick10(m === 1 ? CW_I18N.estMinOne : CW_I18N.estMinMany, language);
+    const estP = pick10(CW_I18N.estPrefix, language);
     if (isClassicalSelected) {
       const workFactor =
         (classicalParams.problemSize / 15000) *
@@ -896,9 +912,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
         (8 / Math.max(1, classicalParams.cpuCores));
       const hpcMinutes = Math.max(1, Math.min(45, Math.round(workFactor * 2.5)));
       return {
-        primaryText: `Tempo stimato: ~${hpcMinutes} ${
-          hpcMinutes === 1 ? 'minuto' : 'minuti'
-        } su nodi CPU/GPU di Leonardo (calcolo classico HPC, nessuna QPU)`,
+        primaryText: `${estP} ~${hpcMinutes} ${minWord(hpcMinutes)} ${pick10(CW_I18N.estClassicalCtx, language)}`,
       };
     }
     if (isSol) {
@@ -914,24 +928,16 @@ export default function SendToDamaInterface({ onBack }: Props) {
       );
       if (isSoloQpu) {
         return {
-          primaryText: `Tempo stimato: ~${qpuMins} ${
-            qpuMins === 1 ? 'minuto' : 'minuti'
-          } su QPU reale SOL (calcolo quantistico su hardware)`,
+          primaryText: `${estP} ~${qpuMins} ${minWord(qpuMins)} ${pick10(CW_I18N.estSolQpuCtx, language)}`,
         };
       }
       if (isSoloHpc) {
         return {
-          primaryText: `Tempo stimato: ~${emuMins} ${
-            emuMins === 1 ? 'minuto' : 'minuti'
-          } su emulatore HPC (emulazione su CPU di Leonardo, senza QPU)`,
+          primaryText: `${estP} ~${emuMins} ${minWord(emuMins)} ${pick10(CW_I18N.estEmuCtx, language)}`,
         };
       }
       return {
-        primaryText: `Tempo stimato: ~${qpuMins} ${
-          qpuMins === 1 ? 'minuto' : 'minuti'
-        } su QPU reale SOL (calcolo quantistico su hardware) / ~${emuMins} ${
-          emuMins === 1 ? 'minuto' : 'minuti'
-        } su emulatore HPC (emulazione su CPU di Leonardo, senza QPU)`,
+        primaryText: `${estP} ~${qpuMins} ${minWord(qpuMins)} ${pick10(CW_I18N.estSolQpuCtx, language)} / ~${emuMins} ${minWord(emuMins)} ${pick10(CW_I18N.estEmuCtx, language)}`,
       };
     }
 
@@ -946,24 +952,16 @@ export default function SendToDamaInterface({ onBack }: Props) {
     );
     if (isSoloQpu) {
       return {
-        primaryText: `Tempo stimato: ~${qpuMins} ${
-          qpuMins === 1 ? 'minuto' : 'minuti'
-        } su QPU reale NOX (calcolo quantistico su hardware)`,
+        primaryText: `${estP} ~${qpuMins} ${minWord(qpuMins)} ${pick10(CW_I18N.estNoxQpuCtx, language)}`,
       };
     }
     if (isSoloHpc) {
       return {
-        primaryText: `Tempo stimato: ~${emuMins} ${
-          emuMins === 1 ? 'minuto' : 'minuti'
-        } su emulatore HPC (emulazione su CPU di Leonardo, senza QPU)`,
+        primaryText: `${estP} ~${emuMins} ${minWord(emuMins)} ${pick10(CW_I18N.estEmuCtx, language)}`,
       };
     }
     return {
-      primaryText: `Tempo stimato: ~${qpuMins} ${
-        qpuMins === 1 ? 'minuto' : 'minuti'
-      } su QPU reale NOX (calcolo quantistico su hardware) / ~${emuMins} ${
-        emuMins === 1 ? 'minuto' : 'minuti'
-      } su emulatore HPC (emulazione su CPU di Leonardo, senza QPU)`,
+      primaryText: `${estP} ~${qpuMins} ${minWord(qpuMins)} ${pick10(CW_I18N.estNoxQpuCtx, language)} / ~${emuMins} ${minWord(emuMins)} ${pick10(CW_I18N.estEmuCtx, language)}`,
     };
   }, [
     selectedScenario,
@@ -978,6 +976,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
     noxQiskitInput.numQubits,
     isSoloQpu,
     isSoloHpc,
+    language,
   ]);
 
   const handleFieldValidityChange = (fieldKey: string, isValid: boolean) => {
@@ -1199,7 +1198,9 @@ export default function SendToDamaInterface({ onBack }: Props) {
     });
   };
 
-  const activeChecklistItems = isSol ? SOL_CHECKLIST_ITEMS : NOX_CHECKLIST_ITEMS;
+  const activeChecklistItems = (isSol ? CW_CHECKLIST_SOL : CW_CHECKLIST_NOX).map((item) =>
+    pick10(item, language)
+  );
 
   const scenarioExplanation = useMemo(
     () => (selectedScenario ? buildScenarioExplanation(selectedScenario) : null),
@@ -1246,19 +1247,232 @@ export default function SendToDamaInterface({ onBack }: Props) {
     };
   }, [isClassicalSelected, generatedClassicalBundle, generatedQuantumBundle, language]);
 
+  const renderAccessOpportunitiesCard = (attachRef: boolean) => (
+    <div
+      id={attachRef ? 'cineca-access-opportunities' : 'cineca-hub-access-opportunities'}
+      ref={attachRef ? footerOpportunitiesRef : undefined}
+      className="lg:col-span-6 rounded-xl border border-slate-800 bg-[#0B0F17] p-4 space-y-2.5"
+    >
+      <h3 className="text-sm font-display font-semibold text-white">
+        {cUi.accessTitle}
+      </h3>
+
+      <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+        <li>
+          <a
+            href={CINECA_HPC_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
+          >
+            <span>{cUi.accessLinkIscra}</span>
+            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+          </a>
+        </li>
+        <li>
+          <a
+            href={CINECA_COMMERCIAL_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
+          >
+            <span>{cUi.accessLinkCommercial}</span>
+            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+          </a>
+        </li>
+        <li>
+          <a
+            href={ICSC_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
+          >
+            <span>{cUi.accessLinkIcsc}</span>
+            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+          </a>
+        </li>
+        <li>
+          <a
+            href={CINECA_HPC_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
+          >
+            <span>{cUi.accessLinkDocs}</span>
+            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+          </a>
+        </li>
+      </ul>
+
+      <p className="text-[11px] text-slate-400 leading-snug pt-1.5 border-t border-slate-800/80">
+        {cUi.accessDisclaimer}
+      </p>
+    </div>
+  );
+
+  if (damaSection === 'hub') {
+    return (
+      <div className="flex flex-col flex-1 min-h-0 w-full max-w-[1480px] mx-auto px-4 sm:px-6 pt-3 sm:pt-4 pb-24 relative text-slate-100 overflow-y-auto scrollbar-hide">
+        <nav className="shrink-0 flex items-center justify-between gap-4 border-b border-slate-800/90 pb-3 mb-6">
+          <button
+            id="dama-back-home-btn"
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-2 text-sm font-medium text-slate-300 hover:text-cyan-300 transition-colors py-1.5 px-2 -ml-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <ArrowLeft className="w-4 h-4 shrink-0" />
+            <span>{t('dash_back_home')}</span>
+          </button>
+
+          <div className="text-xs font-mono text-slate-400 whitespace-nowrap shrink-0">
+            {cUi.navSubtitle}
+          </div>
+        </nav>
+
+        {/* HEADER + Accesso alle risorse CINECA sopra i due pulsanti */}
+        <header className="mb-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-6">
+              <h1 className="text-2xl sm:text-3xl font-display font-bold tracking-tight text-white mb-2 max-w-2xl">
+                {cUi.headerTitle}
+              </h1>
+              <p className="text-sm text-slate-300 leading-relaxed max-w-2xl">
+                {cUi.headerSubtitle}
+              </p>
+            </div>
+
+            {renderAccessOpportunitiesCard(false)}
+          </div>
+        </header>
+
+        <div className="w-full py-2">
+          <div className="mb-5">
+            <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
+              {pick10(DAMA_HUB_I18N.hubSubtitle, language)}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <button
+              id="dama-open-prototyping-btn"
+              type="button"
+              onClick={() => setDamaSection('prototyping')}
+              className="group text-left rounded-2xl border border-slate-800 bg-[#0B0F17] hover:border-cyan-400/70 hover:bg-slate-900/90 p-7 transition-all cursor-pointer flex flex-col justify-between min-h-[240px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            >
+              <div>
+                <div className="w-12 h-12 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center mb-5 group-hover:bg-cyan-500/20 transition-colors">
+                  <Cpu className="w-6 h-6 text-cyan-300" />
+                </div>
+                <h2 className="text-xl sm:text-2xl font-display font-bold text-white mb-3 group-hover:text-cyan-200 transition-colors">
+                  {pick10(DAMA_HUB_I18N.protoTitle, language)}
+                </h2>
+                <p className="text-sm text-slate-300 leading-relaxed">
+                  {pick10(DAMA_HUB_I18N.protoDesc, language)}
+                </p>
+              </div>
+              <div className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-cyan-300 group-hover:text-cyan-200">
+                <span>{pick10(DAMA_HUB_I18N.openSection, language)}</span>
+                <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
+              </div>
+            </button>
+
+            <button
+              id="dama-open-research-btn"
+              type="button"
+              onClick={() => setDamaSection('research')}
+              className="group text-left rounded-2xl border border-slate-800 bg-[#0B0F17] hover:border-purple-400/70 hover:bg-slate-900/90 p-7 transition-all cursor-pointer flex flex-col justify-between min-h-[240px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+            >
+              <div>
+                <div className="w-12 h-12 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-center mb-5 group-hover:bg-purple-500/20 transition-colors">
+                  <Compass className="w-6 h-6 text-purple-300" />
+                </div>
+                <h2 className="text-xl sm:text-2xl font-display font-bold text-white mb-3 group-hover:text-purple-200 transition-colors">
+                  {pick10(DAMA_HUB_I18N.researchTitle, language)}
+                </h2>
+                <p className="text-sm text-slate-300 leading-relaxed">
+                  {pick10(DAMA_HUB_I18N.researchDesc, language)}
+                </p>
+              </div>
+              <div className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-purple-300 group-hover:text-purple-200">
+                <span>{pick10(DAMA_HUB_I18N.openSection, language)}</span>
+                <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
+              </div>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (damaSection === 'research') {
+    return (
+      <div className="flex flex-col flex-1 min-h-0 w-full max-w-[1480px] mx-auto px-4 sm:px-6 pt-3 sm:pt-4 pb-24 relative text-slate-100 overflow-y-auto scrollbar-hide">
+        <nav className="shrink-0 flex items-center justify-between gap-4 border-b border-slate-800/90 pb-3 mb-8">
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              id="dama-research-back-hub-btn"
+              type="button"
+              onClick={() => setDamaSection('hub')}
+              className="inline-flex items-center gap-2 text-sm font-medium text-slate-300 hover:text-cyan-300 transition-colors py-1.5 px-2 -ml-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4 shrink-0" />
+              <span>{pick10(DAMA_HUB_I18N.backToHub, language)}</span>
+            </button>
+            <span className="text-slate-700">|</span>
+            <button
+              id="dama-research-back-home-btn"
+              type="button"
+              onClick={onBack}
+              className="text-xs sm:text-sm text-slate-400 hover:text-slate-200 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              {t('dash_back_home')}
+            </button>
+          </div>
+
+          <div className="text-xs font-mono text-slate-400 whitespace-nowrap shrink-0">
+            {cUi.navSubtitle}
+          </div>
+        </nav>
+
+        <header className="mb-8">
+          <h1 className="text-2xl sm:text-3xl font-display font-bold tracking-tight text-white">
+            {pick10(DAMA_HUB_I18N.researchTitle, language)}
+          </h1>
+        </header>
+
+        <div className="flex-1 rounded-2xl border border-dashed border-slate-800 bg-[#0B0F17]/60 min-h-[320px] flex items-center justify-center p-8">
+          <p className="text-sm text-slate-400 text-center">
+            {pick10(DAMA_HUB_I18N.researchEmptyNotice, language)}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col flex-1 min-h-0 w-full max-w-[1480px] mx-auto px-4 sm:px-6 pt-3 sm:pt-4 pb-24 relative text-slate-100 overflow-y-auto scrollbar-hide">
       {/* Barra di navigazione superiore */}
       <nav className="shrink-0 flex items-center justify-between gap-4 border-b border-slate-800/90 pb-3 mb-6">
-        <button
-          id="dama-back-home-btn"
-          type="button"
-          onClick={onBack}
-          className="inline-flex items-center gap-2 text-sm font-medium text-slate-300 hover:text-cyan-300 transition-colors py-1.5 px-2 -ml-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer whitespace-nowrap shrink-0"
-        >
-          <ArrowLeft className="w-4 h-4 shrink-0" />
-          <span>{t('dash_back_home')}</span>
-        </button>
+        <div className="flex items-center gap-3 shrink-0">
+          <button
+            id="dama-back-hub-btn"
+            type="button"
+            onClick={() => setDamaSection('hub')}
+            className="inline-flex items-center gap-2 text-sm font-medium text-slate-300 hover:text-cyan-300 transition-colors py-1.5 px-2 -ml-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <ArrowLeft className="w-4 h-4 shrink-0" />
+            <span>{pick10(DAMA_HUB_I18N.backToHub, language)}</span>
+          </button>
+          <span className="text-slate-700">|</span>
+          <button
+            id="dama-back-home-btn"
+            type="button"
+            onClick={onBack}
+            className="text-xs sm:text-sm text-slate-400 hover:text-slate-200 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            {t('dash_back_home')}
+          </button>
+        </div>
 
         <div className="flex items-center gap-4 shrink-0">
           <a
@@ -1289,68 +1503,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
           </div>
 
           {/* Opportunità di accesso alle risorse CINECA: a fianco del titolo (Step 1) o su richiesta dal modal accesso */}
-          {(wizardStep === 1 || forceShowOpportunities) && (
-            <div
-              id="cineca-access-opportunities"
-              ref={footerOpportunitiesRef}
-              className="lg:col-span-6 rounded-xl border border-slate-800 bg-[#0B0F17] p-4 space-y-2.5"
-            >
-              <h3 className="text-sm font-display font-semibold text-white">
-                {cUi.accessTitle}
-              </h3>
-
-              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                <li>
-                  <a
-                    href={CINECA_HPC_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
-                  >
-                    <span>{cUi.accessLinkIscra}</span>
-                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href={CINECA_COMMERCIAL_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
-                  >
-                    <span>{cUi.accessLinkCommercial}</span>
-                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href={ICSC_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
-                  >
-                    <span>{cUi.accessLinkIcsc}</span>
-                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href={CINECA_HPC_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
-                  >
-                    <span>{cUi.accessLinkDocs}</span>
-                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                  </a>
-                </li>
-              </ul>
-
-              <p className="text-[11px] text-slate-400 leading-snug pt-1.5 border-t border-slate-800/80">
-                {cUi.accessDisclaimer}
-              </p>
-            </div>
-          )}
+          {(wizardStep === 1 || forceShowOpportunities) && renderAccessOpportunitiesCard(true)}
         </div>
       </header>
 
@@ -1625,12 +1778,12 @@ export default function SendToDamaInterface({ onBack }: Props) {
 
                       {isOnlyQpuCard && (
                         <p className="mt-2.5 text-[11px] font-mono text-amber-200/90">
-                          Solo QPU reale ({showSolBadge ? 'SOL' : 'NOX'}) — calcolo quantistico su hardware
+                          {pick10(CW_I18N.soloQpuOnlyPrefix, language)} ({showSolBadge ? 'SOL' : 'NOX'}) {pick10(CW_I18N.soloQpuOnlySuffix, language)}
                         </p>
                       )}
                       {isOnlyHpcCard && (
                         <p className="mt-2.5 text-[11px] font-mono text-emerald-200/90">
-                          Solo emulazione HPC su CPU di Leonardo (nessuna QPU)
+                          {pick10(CW_I18N.soloHpcOnlyLine, language)}
                         </p>
                       )}
                     </button>
@@ -1642,7 +1795,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                           onClick={() => setIsAccessModalOpen(true)}
                           className="text-[11px] font-mono text-cyan-300/90 hover:text-cyan-200 underline underline-offset-2 cursor-pointer whitespace-nowrap"
                         >
-                          Come ottenere l&apos;accesso?
+                          {pick10(CW_I18N.howToAccessBtn, language)}
                         </button>
                       </div>
                     )}
@@ -1997,8 +2150,8 @@ export default function SendToDamaInterface({ onBack }: Props) {
                     <SlidersHorizontal className="w-4 h-4 text-amber-300" />
                     <span>
                       {activeSchema === 'SOL-GRAFO'
-                        ? 'Dati grafo (SOL-GRAFO)'
-                        : 'Dati molecolari (SOL-MOLECOLA)'}
+                        ? pick10(CW_I18N.solGraphHeader, language)
+                        : pick10(CW_I18N.solMolHeader, language)}
                     </span>
                   </div>
 
@@ -2068,7 +2221,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                           htmlFor="sol-graph-edges"
                           className="block text-sm font-medium text-slate-200 mb-2"
                         >
-                          Lista archi *
+                          {pick10(CW_I18N.edgesLabel, language)}
                         </label>
                         <textarea
                           id="sol-graph-edges"
@@ -2084,7 +2237,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                           className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
                         />
                         <p className="mt-1 text-xs text-slate-400">
-                          Formato &quot;i-j&quot; separati da virgola, indici da 0 a{' '}
+                          {pick10(CW_I18N.edgesHint, language)}{' '}
                           {Math.max(1, solGraphInput.numNodes - 1)}.
                         </p>
                       </div>
@@ -2095,7 +2248,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                             htmlFor="sol-graph-weights"
                             className="block text-sm font-medium text-slate-200 mb-2"
                           >
-                            Pesi archi (opzionale)
+                            {pick10(CW_I18N.weightsLabel, language)}
                           </label>
                           <textarea
                             id="sol-graph-weights"
@@ -2111,7 +2264,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                             className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
                           />
                           <p className="mt-1 text-xs text-slate-400">
-                            Se vuoto, assegna 1.0 a ogni arco.
+                            {pick10(CW_I18N.weightsHint, language)}
                           </p>
                         </div>
 
@@ -2120,7 +2273,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                             htmlFor="sol-graph-coords"
                             className="block text-sm font-medium text-slate-200 mb-2"
                           >
-                            Coordinate atomi µm (opzionale)
+                            {pick10(CW_I18N.coordsUmLabel, language)}
                           </label>
                           <textarea
                             id="sol-graph-coords"
@@ -2136,7 +2289,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                             className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
                           />
                           <p className="mt-1 text-xs text-slate-400">
-                            Se vuoto, disposizione circolare automatica a {solGraphInput.rydbergRadiusUm} µm.
+                            {pick10(CW_I18N.coordsUmHint, language)} {solGraphInput.rydbergRadiusUm} µm.
                           </p>
                         </div>
                       </div>
@@ -2178,7 +2331,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                             htmlFor="sol-mol-atomic-numbers"
                             className="block text-sm font-medium text-slate-200 mb-2"
                           >
-                            Numeri atomici *
+                            {pick10(CW_I18N.atomicNumsLabel, language)}
                           </label>
                           <input
                             id="sol-mol-atomic-numbers"
@@ -2194,7 +2347,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                             className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
                           />
                           <p className="mt-1 text-xs text-slate-400">
-                            Un intero positivo per atomo separato da virgola (es. 1, 6, 8, 1).
+                            {pick10(CW_I18N.atomicNumsHint, language)}
                           </p>
                         </div>
                       </div>
@@ -2204,7 +2357,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                           htmlFor="sol-mol-coords"
                           className="block text-sm font-medium text-slate-200 mb-2"
                         >
-                          Coordinate atomiche (Å) *
+                          {pick10(CW_I18N.molCoordsLabel, language)}
                         </label>
                         <textarea
                           id="sol-mol-coords"
@@ -2226,7 +2379,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                           htmlFor="sol-mol-energy-coeffs"
                           className="block text-sm font-medium text-slate-200 mb-2"
                         >
-                          Coefficienti energetici (opzionale)
+                          {pick10(CW_I18N.energyCoeffsLabel, language)}
                         </label>
                         <input
                           id="sol-mol-energy-coeffs"
@@ -2260,7 +2413,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                       className="flex items-center gap-2.5 p-3 rounded-xl border border-emerald-500/35 bg-emerald-950/20 text-xs font-mono text-emerald-200"
                     >
                       <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                      <span>Dati validi: {schemaValidation.data.summaryText}</span>
+                      <span>{pick10(CW_I18N.validDataPrefix, language)} {schemaValidation.data.summaryText}</span>
                     </div>
                   )}
 
@@ -2273,21 +2426,21 @@ export default function SendToDamaInterface({ onBack }: Props) {
                         <Eye className="w-4 h-4 text-amber-300 shrink-0" />
                         <span>
                           {activeSchema === 'SOL-GRAFO'
-                            ? 'Anteprima visiva 2D del registro (nodi e archi)'
-                            : 'Proiezione 2D delle coordinate atomiche'}
+                            ? pick10(CW_I18N.previewGraphTitle, language)
+                            : pick10(CW_I18N.previewMolTitle, language)}
                         </span>
                       </div>
                       <span className="text-[11px] font-mono text-slate-400">
-                        Supporto visivo in tempo reale
+                        {pick10(CW_I18N.previewLiveBadge, language)}
                       </span>
                     </div>
 
                     {schemaValidation.ok &&
                     schemaValidation.data.schema !== 'NOX-QISKIT' ? (
-                      <SolVisualPreview data={schemaValidation.data} />
+                      <SolVisualPreview data={schemaValidation.data} language={language} />
                     ) : (
                       <div className="py-5 px-4 rounded-lg border border-dashed border-slate-800 bg-[#05070C] text-center text-xs text-slate-400">
-                        Anteprima non disponibile: correggi i campi dati sopra indicati.
+                        {pick10(CW_I18N.previewUnavailable, language)}
                       </div>
                     )}
                   </div>
@@ -2404,7 +2557,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                       htmlFor="sol-waveform"
                       className="block text-sm font-medium text-slate-200 mb-2"
                     >
-                      Forma onda ampiezza
+                      {pick10(CW_I18N.waveformLabel, language)}
                     </label>
                     <select
                       id="sol-waveform"
@@ -2421,7 +2574,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                       <option value="Ramp">Ramp</option>
                     </select>
                     <p className="mt-1 text-xs text-slate-400">
-                      Blackman riduce oscillazioni; Ramp è lineare.
+                      {pick10(CW_I18N.waveformHint, language)}
                     </p>
                   </div>
 
@@ -2478,7 +2631,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                 <div className="rounded-xl border border-slate-800 bg-[#080B12] p-4 sm:p-5 space-y-5">
                   <div className="flex items-center gap-2 text-sm font-medium text-white">
                     <SlidersHorizontal className="w-4 h-4 text-cyan-300" />
-                    <span>Dati circuito (NOX-QISKIT)</span>
+                    <span>{pick10(CW_I18N.noxCircuitHeader, language)}</span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -2516,7 +2669,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                         htmlFor="nox-input-targets"
                         className="block text-sm font-medium text-slate-200 mb-2"
                       >
-                        Target / pesi (opzionale)
+                        {pick10(CW_I18N.targetsLabel, language)}
                       </label>
                       <input
                         id="nox-input-targets"
@@ -2532,7 +2685,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                         className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
                       />
                       <p className="mt-1 text-xs text-slate-400">
-                        Se vuoto, imposta automaticamente 0.0 per campione.
+                        {pick10(CW_I18N.targetsHint, language)}
                       </p>
                     </div>
                   </div>
@@ -2542,7 +2695,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                       htmlFor="nox-input-features"
                       className="block text-sm font-medium text-slate-200 mb-2"
                     >
-                      Feature numeriche *
+                      {pick10(CW_I18N.featuresLabel, language)}
                     </label>
                     <textarea
                       id="nox-input-features"
@@ -2573,7 +2726,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                       className="flex items-center gap-2.5 p-3 rounded-xl border border-emerald-500/35 bg-emerald-950/20 text-xs font-mono text-emerald-200"
                     >
                       <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                      <span>Dati validi: {schemaValidation.data.summaryText}</span>
+                      <span>{pick10(CW_I18N.validDataPrefix, language)} {schemaValidation.data.summaryText}</span>
                     </div>
                   )}
                 </div>
@@ -2585,7 +2738,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                       htmlFor="nox-circuit-type"
                       className="block text-sm font-medium text-slate-200 mb-2"
                     >
-                      Tipo di circuito
+                      {pick10(CW_I18N.circuitTypeLabel, language)}
                     </label>
                     <select
                       id="nox-circuit-type"
@@ -2598,13 +2751,13 @@ export default function SendToDamaInterface({ onBack }: Props) {
                       }
                       className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-400"
                     >
-                      <option value="parametric_ansatz">Ansatz parametrico (dati inseriti)</option>
+                      <option value="parametric_ansatz">{pick10(CW_I18N.circParametric, language)}</option>
                       <option value="bell_state">Bell State</option>
-                      <option value="qft">QFT / Trasformata di fase</option>
-                      <option value="custom_qasm">Circuito personalizzato (OpenQASM)</option>
+                      <option value="qft">{pick10(CW_I18N.circQft, language)}</option>
+                      <option value="custom_qasm">{pick10(CW_I18N.circCustom, language)}</option>
                     </select>
                     <p className="mt-1 text-xs text-slate-400">
-                      Schema di circuito Qiskit generato nello Step 4.
+                      {pick10(CW_I18N.circuitTypeHint, language)}
                     </p>
                   </div>
 
@@ -2651,13 +2804,13 @@ export default function SendToDamaInterface({ onBack }: Props) {
                       }
                       className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-cyan-400"
                     >
-                      <option value={0}>0 (nessuna ottimizzazione)</option>
-                      <option value={1}>1 (leggera)</option>
-                      <option value={2}>2 (bilanciata - consigliata)</option>
-                      <option value={3}>3 (massima)</option>
+                      <option value={0}>{pick10(CW_I18N.opt0, language)}</option>
+                      <option value={1}>{pick10(CW_I18N.opt1, language)}</option>
+                      <option value={2}>{pick10(CW_I18N.opt2, language)}</option>
+                      <option value={3}>{pick10(CW_I18N.opt3, language)}</option>
                     </select>
                     <p className="mt-1 text-xs text-slate-400">
-                      Livello di ottimizzazione transpilazione Qiskit (0–3).
+                      {pick10(CW_I18N.optHint, language)}
                     </p>
                   </div>
 
@@ -2666,7 +2819,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                       htmlFor="nox-backend"
                       className="block text-sm font-medium text-slate-200 mb-2"
                     >
-                      Nome del backend (opzionale)
+                      {pick10(CW_I18N.backendLabel, language)}
                     </label>
                     <input
                       id="nox-backend"
@@ -2675,11 +2828,11 @@ export default function SendToDamaInterface({ onBack }: Props) {
                       onChange={(e) =>
                         setNoxParams((prev) => ({ ...prev, backendName: e.target.value }))
                       }
-                      placeholder="es. iqm_apollo oppure vuoto per emulatore"
+                      placeholder={pick10(CW_I18N.backendPlaceholder, language)}
                       className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
                     />
                     <p className="mt-1 text-xs text-slate-400">
-                      Se vuoto usa qiskit_aer_simulator.
+                      {pick10(CW_I18N.backendHint, language)}
                     </p>
                   </div>
 
@@ -2717,7 +2870,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                       htmlFor="nox-custom-qasm"
                       className="block text-sm font-medium text-slate-200 mb-2"
                     >
-                      Codice OpenQASM personalizzato
+                      {pick10(CW_I18N.customQasmLabel, language)}
                     </label>
                     <textarea
                       id="nox-custom-qasm"
@@ -2726,7 +2879,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                       onChange={(e) =>
                         setNoxParams((prev) => ({ ...prev, customQasm: e.target.value }))
                       }
-                      placeholder="Incolla qui il tuo codice OPENQASM 2.0..."
+                      placeholder={pick10(CW_I18N.customQasmPh, language)}
                       className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3.5 text-xs sm:text-sm font-mono text-cyan-100 focus:outline-none focus:border-cyan-400 leading-relaxed"
                     />
                   </div>
@@ -2745,7 +2898,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                   <span className="tabular-nums">{impactEstimate.primaryText}</span>
                 </div>
                 <span className="text-[11px] font-mono text-slate-400 shrink-0">
-                  stima euristica, non vincolante
+                  {pick10(CW_I18N.estDisclaimer, language)}
                 </span>
               </div>
             )}
@@ -2769,7 +2922,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                         isSol ? 'text-amber-300' : 'text-cyan-300'
                       }`}
                     />
-                    <span>Best practice per questo scenario</span>
+                    <span>{pick10(CW_I18N.bpTitle, language)}</span>
                   </span>
                   {isBestPracticesOpen ? (
                     <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
@@ -2781,10 +2934,10 @@ export default function SendToDamaInterface({ onBack }: Props) {
                 {isBestPracticesOpen && (
                   <div className="px-4 pb-4 pt-3 border-t border-slate-800 space-y-3 text-xs sm:text-sm text-slate-300 leading-relaxed">
                     <ul className="space-y-2.5">
-                      {(isSol ? SOL_BEST_PRACTICES : NOX_BEST_PRACTICES).map((item) => (
-                        <li key={item.title}>
-                          <strong className="text-slate-100">{item.title}:</strong>{' '}
-                          <span>{item.detail}</span>
+                      {(isSol ? CW_BP_SOL : CW_BP_NOX).map((item, idx) => (
+                        <li key={idx}>
+                          <strong className="text-slate-100">{pick10(item.title, language)}:</strong>{' '}
+                          <span>{pick10(item.detail, language)}</span>
                         </li>
                       ))}
                     </ul>
@@ -2801,7 +2954,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                             : 'text-cyan-300 hover:text-cyan-200'
                         }`}
                       >
-                        <span>Leggi la documentazione completa</span>
+                        <span>{pick10(CW_I18N.bpDocLink, language)}</span>
                         <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                       </a>
                     </div>
@@ -2926,14 +3079,14 @@ export default function SendToDamaInterface({ onBack }: Props) {
                   </div>
                   <span className="text-xs font-mono text-slate-300">
                     {isClassicalSelected
-                      ? 'HPC Leonardo (CPU/GPU, nessuna QPU)'
+                      ? pick10(CW_I18N.bannerSubClassical, language)
                       : effectiveExecutionMode === 'emulator'
                       ? isSol
-                        ? 'Emulatore HPC (CPU Leonardo, senza QPU) · QutipEmulator'
-                        : 'Emulatore HPC (CPU Leonardo, senza QPU) · AerSimulator'
+                        ? pick10(CW_I18N.bannerSubEmuSol, language)
+                        : pick10(CW_I18N.bannerSubEmuNox, language)
                       : isSol
-                      ? 'QPU reale SOL (calcolo quantistico su hardware) · Pulser'
-                      : 'QPU reale NOX (calcolo quantistico su hardware) · Qiskit'}
+                      ? pick10(CW_I18N.bannerSubQpuSol, language)
+                      : pick10(CW_I18N.bannerSubQpuNox, language)}
                   </span>
                 </div>
 
@@ -2944,7 +3097,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                     className="rounded-xl border border-slate-800 bg-[#080B12] p-4 sm:p-5 space-y-3"
                   >
                     <h4 className="text-sm sm:text-base font-display font-semibold text-white">
-                      Verifiche automatiche completate e note operative
+                      {pick10(CW_I18N.step4VerifTitle, language)}
                     </h4>
 
                     <ul className="space-y-2">
@@ -2976,12 +3129,12 @@ export default function SendToDamaInterface({ onBack }: Props) {
                     {copiedTarget === 'python' ? (
                       <>
                         <Check className="w-4 h-4" />
-                        <span>Codice Python copiato</span>
+                        <span>{pick10(CW_I18N.copiedPyBtn, language)}</span>
                       </>
                     ) : (
                       <>
                         <Copy className="w-4 h-4" />
-                        <span>Copia codice Python</span>
+                        <span>{pick10(CW_I18N.copyPyBtn, language)}</span>
                       </>
                     )}
                   </button>
@@ -2998,7 +3151,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-900 hover:bg-slate-800 text-sm font-medium text-white transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <Download className="w-4 h-4" />
-                    <span>Scarica script Python (.py)</span>
+                    <span>{pick10(CW_I18N.dlPyBtn, language)}</span>
                   </button>
 
                   <button
@@ -3013,7 +3166,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-900 hover:bg-slate-800 text-sm font-medium text-white transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <Download className="w-4 h-4" />
-                    <span>Scarica script Slurm (.sh)</span>
+                    <span>{pick10(CW_I18N.dlSlurmBtn, language)}</span>
                   </button>
                 </div>
 
@@ -3024,7 +3177,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                       <FileCode2 className="w-3.5 h-3.5 text-slate-400" />
                       <span>{activeBundleForStep4.pythonFilename}</span>
                     </span>
-                    <span className="text-slate-400">Template pronto per ambiente CINECA</span>
+                    <span className="text-slate-400">{pick10(CW_I18N.templateReady, language)}</span>
                   </div>
                   <pre
                     id="generated-python-code"
@@ -3049,12 +3202,12 @@ export default function SendToDamaInterface({ onBack }: Props) {
                       {copiedTarget === 'slurm' ? (
                         <>
                           <Check className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>Copiato</span>
+                          <span>{pick10(CW_I18N.copiedShort, language)}</span>
                         </>
                       ) : (
                         <>
                           <Copy className="w-3.5 h-3.5" />
-                          <span>Copia Slurm</span>
+                          <span>{pick10(CW_I18N.copySlurmBtn, language)}</span>
                         </>
                       )}
                     </button>
@@ -3236,21 +3389,21 @@ export default function SendToDamaInterface({ onBack }: Props) {
                     onClick={() => setIsDiagnosticsOpenFromNav(false)}
                     className="text-xs font-mono text-slate-400 hover:text-white underline cursor-pointer shrink-0 self-start"
                   >
-                    Chiudi diagnostica
+                    {pick10(CW_I18N.closeDiagBtn, language)}
                   </button>
                 )}
               </div>
 
               <div className="space-y-3">
                 <label htmlFor="diagnostics-error-input" className="sr-only">
-                  Messaggio di errore da analizzare
+                  {pick10(CW_I18N.diagInputLabel, language)}
                 </label>
                 <textarea
                   id="diagnostics-error-input"
                   rows={3}
                   value={diagnosticInput}
                   onChange={(e) => setDiagnosticInput(e.target.value)}
-                  placeholder="Es. CircuitJob.data.errors, validate_sequence failed, IQM_TOKENS_FILE not found, sbatch error, ModuleNotFoundError..."
+                  placeholder="CircuitJob.data.errors, validate_sequence failed, IQM_TOKENS_FILE not found, sbatch error, ModuleNotFoundError..."
                   className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3 text-xs sm:text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
                 />
 
@@ -3262,7 +3415,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <Stethoscope className="w-4 h-4 shrink-0" />
-                    <span>Analizza errore</span>
+                    <span>{pick10(CW_I18N.analyzeErrBtn, language)}</span>
                   </button>
 
                   {diagnosisResult && (
@@ -3275,12 +3428,12 @@ export default function SendToDamaInterface({ onBack }: Props) {
                       {copiedDiagnosis ? (
                         <>
                           <Check className="w-4 h-4 text-emerald-400" />
-                          <span className="text-emerald-300">Diagnosi copiata</span>
+                          <span className="text-emerald-300">{pick10(CW_I18N.copiedDiagBtn, language)}</span>
                         </>
                       ) : (
                         <>
                           <Copy className="w-4 h-4" />
-                          <span>Copia diagnosi</span>
+                          <span>{pick10(CW_I18N.copyDiagBtn, language)}</span>
                         </>
                       )}
                     </button>
@@ -3320,7 +3473,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1.5 text-xs font-mono text-amber-300 hover:text-amber-200 underline underline-offset-2"
                       >
-                        <span>Documentazione Pulser</span>
+                        <span>{pick10(CW_I18N.docPulser, language)}</span>
                         <ExternalLink className="w-3 h-3 shrink-0" />
                       </a>
                     )}
@@ -3334,7 +3487,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1.5 text-xs font-mono text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
                       >
-                        <span>Documentazione Qiskit</span>
+                        <span>{pick10(CW_I18N.docQiskit, language)}</span>
                         <ExternalLink className="w-3 h-3 shrink-0" />
                       </a>
                     )}
@@ -3361,11 +3514,11 @@ export default function SendToDamaInterface({ onBack }: Props) {
                 id="access-modal-title"
                 className="text-base sm:text-lg font-display font-semibold text-white"
               >
-                Come ottenere l&apos;accesso alle QPU reali CINECA (NOX e SOL)?
+                {pick10(CW_I18N.accessModalT, language)}
               </h3>
               <button
                 type="button"
-                aria-label="Chiudi finestra accesso"
+                aria-label={pick10(CINECA_EXTRA.closeBtn, language)}
                 onClick={() => setIsAccessModalOpen(false)}
                 className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
               >
@@ -3374,17 +3527,15 @@ export default function SendToDamaInterface({ onBack }: Props) {
             </div>
 
             <div className="space-y-3 text-xs sm:text-sm text-slate-300 leading-relaxed">
-              <p>
-                Per eseguire i job sulle QPU reali di Leonardo (calcolo quantistico su hardware fisico) o sugli emulatori HPC (emulazione su CPU di Leonardo, senza QPU) sono disponibili due percorsi principali:
-              </p>
+              <p>{pick10(CW_I18N.accessModalIntro, language)}</p>
               <ul className="space-y-2 list-disc pl-4">
                 <li>
-                  <strong className="text-white">Ricerca accademica e pubblica (ISCRA-C):</strong>{' '}
-                  presenta una proposta sui bandi ISCRA-C di CINECA per richiedere ore di calcolo su QPU reale NOX, QPU reale SOL o sugli emulatori HPC (CPU di Leonardo).
+                  <strong className="text-white">{pick10(CW_I18N.accessModalIscraT, language)}</strong>{' '}
+                  {pick10(CW_I18N.accessModalIscraD, language)}
                 </li>
                 <li>
-                  <strong className="text-white">Aziende e progetti industriali (Accordo commerciale):</strong>{' '}
-                  contatta il supporto commerciale CINECA per attivare un contratto di accesso dedicato alle risorse quantistiche e HPC.
+                  <strong className="text-white">{pick10(CW_I18N.accessModalCommT, language)}</strong>{' '}
+                  {pick10(CW_I18N.accessModalCommD, language)}
                 </li>
               </ul>
             </div>
@@ -3395,7 +3546,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                 onClick={() => setIsAccessModalOpen(false)}
                 className="px-3.5 py-2 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-900 hover:bg-slate-800 text-xs sm:text-sm font-medium text-slate-200 transition-colors cursor-pointer"
               >
-                Chiudi
+                {pick10(CINECA_EXTRA.closeBtn, language)}
               </button>
               <button
                 id="access-modal-goto-footer-btn"
@@ -3403,7 +3554,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                 onClick={handleScrollToOpportunities}
                 className="px-4 py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
               >
-                Vai alle opportunità di accesso
+                {pick10(CW_I18N.accessModalGotoBtn, language)}
               </button>
             </div>
           </div>
@@ -3448,8 +3599,12 @@ function GuidedNumericField({
   onValidCommit,
   onValidityChange,
 }: GuidedNumericFieldProps) {
+  const { language } = useTranslation();
   const [draft, setDraft] = useState<string>(String(value));
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const locSpec = CW_PARAM_LABELS[paramKey];
+  const displayLabel = locSpec ? pick10(locSpec.label, language) : spec.label;
+  const displayHelper = locSpec ? pick10(locSpec.helper, language) : spec.shortHelper;
 
   // Sincronizza quando cambia scenario o viene applicato un preset / ripristino
   useEffect(() => {
@@ -3464,20 +3619,20 @@ function GuidedNumericField({
     if (trimmed === '' || trimmed === '-') {
       return {
         ok: false,
-        message: `Inserisci un numero valido: per questo scenario (${scenarioTitle}) il valore consigliato è tra ${spec.recommendedRange} perché ${spec.outOfRangeReason}`,
+        message: `${pick10(CW_I18N.errInvalidNum, language)} (${min}–${max}). ${pick10(CW_I18N.errRecSuffix, language)} ${spec.recommendedRange}`,
       };
     }
     const parsed = Number(trimmed);
     if (!Number.isFinite(parsed) || (isInteger && !Number.isInteger(parsed))) {
       return {
         ok: false,
-        message: `Valore non valido (${isInteger ? 'serve un numero intero' : 'numero non valido'}): per questo scenario (${scenarioTitle}) il valore consigliato è tra ${spec.recommendedRange} perché ${spec.outOfRangeReason}`,
+        message: `${pick10(CW_I18N.errInvalidNum, language)}${isInteger ? ` (${pick10(CW_I18N.errNeedInt, language)})` : ''}. ${pick10(CW_I18N.errRecSuffix, language)} ${spec.recommendedRange}`,
       };
     }
     if (parsed < min || parsed > max) {
       return {
         ok: false,
-        message: `Valore fuori intervallo (${min}–${max}): per questo scenario (${scenarioTitle}) il valore consigliato è tra ${spec.recommendedRange} perché ${spec.outOfRangeReason}`,
+        message: `${pick10(CW_I18N.errOutOfRange, language)} (${min}–${max}). ${pick10(CW_I18N.errRecSuffix, language)} ${spec.recommendedRange}`,
       };
     }
     return { ok: true, num: parsed };
@@ -3506,13 +3661,13 @@ function GuidedNumericField({
     <div className="relative">
       <div className="flex items-center justify-between gap-2 mb-2">
         <label htmlFor={id} className="text-sm font-medium text-slate-200">
-          {spec.label}
+          {displayLabel}
         </label>
 
         <button
           type="button"
           data-testid={`param-help-${paramKey}`}
-          aria-label={`Guida parametro ${spec.label}`}
+          aria-label={displayLabel}
           aria-expanded={isHelpOpen}
           onClick={onToggleHelp}
           className={`inline-flex items-center justify-center w-5 h-5 rounded-full border text-[11px] font-mono font-bold transition-colors cursor-pointer shrink-0 ${
@@ -3537,7 +3692,7 @@ function GuidedNumericField({
         className={`w-full bg-[#070A10] border rounded-lg px-3.5 py-2.5 text-sm font-mono tabular-nums text-white focus:outline-none ${focusClass}`}
       />
 
-      <p className="mt-1 text-xs text-slate-400">{spec.shortHelper}</p>
+      <p className="mt-1 text-xs text-slate-400">{displayHelper}</p>
 
       {errorMsg && (
         <p
@@ -3549,19 +3704,19 @@ function GuidedNumericField({
         </p>
       )}
 
-      {/* Popover dettagliato ? (Opzione D: significato, intervallo, esempio pratico + prima/dopo) */}
+      {/* Popover dettagliato ? */}
       {isHelpOpen && (
         <div
           role="dialog"
-          aria-label={`Dettagli ${spec.label}`}
+          aria-label={displayLabel}
           data-testid={`param-popover-${paramKey}`}
           className="mt-2 p-3.5 rounded-xl border border-slate-700 bg-[#05080F] text-xs text-slate-200 shadow-xl space-y-2 leading-relaxed"
         >
           <div className="flex items-start justify-between gap-2">
-            <span className="font-semibold text-white">{spec.label}</span>
+            <span className="font-semibold text-white">{displayLabel}</span>
             <button
               type="button"
-              aria-label="Chiudi guida parametro"
+              aria-label={pick10(CINECA_EXTRA.closeBtn, language)}
               onClick={onToggleHelp}
               className="text-slate-400 hover:text-white cursor-pointer"
             >
@@ -3569,22 +3724,22 @@ function GuidedNumericField({
             </button>
           </div>
           <p>
-            <strong className="text-slate-100">Significato:</strong> {spec.meaning}
+            <strong className="text-slate-100">{pick10(CW_I18N.helpMeaning, language)}</strong> {spec.meaning}
           </p>
           <p>
-            <strong className="text-slate-100">Intervallo consigliato:</strong>{' '}
+            <strong className="text-slate-100">{pick10(CW_I18N.helpRange, language)}</strong>{' '}
             {spec.recommendedRange}
           </p>
           <p>
-            <strong className="text-slate-100">Esempio in {scenarioTitle}:</strong>{' '}
+            <strong className="text-slate-100">{pick10(CW_I18N.helpExampleIn, language)} {scenarioTitle}:</strong>{' '}
             {spec.scenarioExamplePrefix}
           </p>
           <div className="rounded-lg border border-slate-800 bg-[#090D16] p-2.5 space-y-1 font-mono text-[11px]">
             <div className="text-rose-300">
-              <strong>Prima:</strong> {spec.beforeExample}
+              <strong>{pick10(CW_I18N.helpBefore, language)}</strong> {spec.beforeExample}
             </div>
             <div className="text-emerald-300">
-              <strong>Dopo:</strong> {spec.afterExample}
+              <strong>{pick10(CW_I18N.helpAfter, language)}</strong> {spec.afterExample}
             </div>
           </div>
           <a
@@ -3593,7 +3748,7 @@ function GuidedNumericField({
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1 text-[11px] font-mono text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
           >
-            <span>Documentazione ufficiale</span>
+            <span>{pick10(CW_I18N.helpDoc, language)}</span>
             <ExternalLink className="w-3 h-3" />
           </a>
         </div>
@@ -3604,9 +3759,10 @@ function GuidedNumericField({
 
 interface SolVisualPreviewProps {
   data: ValidatedSolGraphData | ValidatedSolMoleculeData;
+  language: string;
 }
 
-function SolVisualPreview({ data }: SolVisualPreviewProps) {
+function SolVisualPreview({ data, language }: SolVisualPreviewProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -3710,25 +3866,25 @@ function SolVisualPreview({ data }: SolVisualPreviewProps) {
         id="sol-visual-preview-canvas"
         aria-label={
           data.schema === 'SOL-GRAFO'
-            ? 'Anteprima 2D nodi e archi del registro'
-            : 'Proiezione 2D coordinate atomiche'
+            ? pick10(CW_I18N.previewGraphTitle, language)
+            : pick10(CW_I18N.previewMolTitle, language)
         }
         className="w-full max-w-[460px] h-[220px] rounded-lg border border-slate-800 bg-[#05070C]"
       />
       <div className="text-xs font-mono text-slate-400 space-y-1">
         {data.schema === 'SOL-GRAFO' ? (
           <>
-            <p className="text-slate-200 font-semibold">Disposizione 2D (µm)</p>
-            <p>Nodi visualizzati: {data.numNodes}</p>
-            <p>Archi disegnati: {data.edges.length}</p>
-            <p>Raggio Rydberg: {data.rydbergRadiusUm} µm</p>
+            <p className="text-slate-200 font-semibold">{pick10(CW_I18N.previewGraphHeading, language)}</p>
+            <p>{pick10(CW_I18N.previewNodesShown, language)} {data.numNodes}</p>
+            <p>{pick10(CW_I18N.previewEdgesDrawn, language)} {data.edges.length}</p>
+            <p>{pick10(CW_I18N.previewRydberg, language)} {data.rydbergRadiusUm} µm</p>
           </>
         ) : (
           <>
-            <p className="text-slate-200 font-semibold">Proiezione piano XY (Å)</p>
-            <p>Atomi visualizzati: {data.numAtoms}</p>
+            <p className="text-slate-200 font-semibold">{pick10(CW_I18N.previewMolHeading, language)}</p>
+            <p>{pick10(CW_I18N.previewAtomsShown, language)} {data.numAtoms}</p>
             <p>
-              Numeri atomici (Z): {data.atomicNumbers.slice(0, 8).join(', ')}
+              {pick10(CW_I18N.previewZLabel, language)} {data.atomicNumbers.slice(0, 8).join(', ')}
               {data.atomicNumbers.length > 8 ? '…' : ''}
             </p>
           </>
