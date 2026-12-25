@@ -50,6 +50,7 @@ import {
   ValidatedStep1Data,
   ValidationResult,
   diagnoseCinecaError,
+  generateDiscoveryBundleQmlKernel,
   generateNoxBundle,
   generateSolBundle,
   generateSolBundleQuboBusiness,
@@ -84,6 +85,8 @@ import {
   buildScenarioExplanation,
   generateClassicalBundle,
 } from '../lib/cinecaWizardConfig';
+import { DISCOVERY_ALL, getDiscoveryByCategory } from '../lib/discoveryCatalog';
+import type { DiscoveryScenario } from '../lib/discoveryCatalog/types';
 import { getCinecaUi } from '../lib/cinecaTranslations';
 import { pick10 } from '../lib/cyberHubSubpageI18n';
 import { CINECA_EXTRA } from '../lib/cinecaExtraStrings';
@@ -507,6 +510,16 @@ export default function SendToDamaInterface({ onBack }: Props) {
   const [forceShowOpportunities, setForceShowOpportunities] = useState<boolean>(false);
   const [isDiagnosticsOpenFromNav, setIsDiagnosticsOpenFromNav] = useState<boolean>(false);
 
+    // Research wizard state (catalogo di scoperta)
+  const [researchWizardStep, setResearchWizardStep] = useState<1 | 2 | 3 | 4>(1);
+  const [researchCategory, setResearchCategory] = useState<CategoryName | null>(null);
+  const [researchScenario, setResearchScenario] = useState<DiscoveryScenario | null>(null);
+  const [researchGeneratedCode, setResearchGeneratedCode] = useState<GeneratedCodeBundle | null>(null);
+  const [researchQmlFeatureDimension, setResearchQmlFeatureDimension] = useState<number>(4);
+  const [researchQmlReps, setResearchQmlReps] = useState<number>(2);
+  const [researchQmlEntanglement, setResearchQmlEntanglement] = useState<'linear' | 'full' | 'circular'>('linear');
+  const [researchQmlShots, setResearchQmlShots] = useState<number>(1024);
+
   // Ripristino silenzioso parametri da localStorage, ma il wizard riparte sempre da Step 1 (Seleziona categoria)
   useEffect(() => {
     try {
@@ -870,6 +883,23 @@ export default function SendToDamaInterface({ onBack }: Props) {
         );
       }
       // === fine B1 ===
+
+      // === Discovery QML — BLOCCO QML-1 ===
+      if (selectedScenario.id.startsWith('discovery-')) {
+        const discoveryScenario = DISCOVERY_ALL.find(
+          (s) => s.id === selectedScenario.id
+        );
+        if (discoveryScenario?.archetype === 'QML') {
+          return generateDiscoveryBundleQmlKernel(
+            selectedScenario,
+            solParams,
+            schemaValidation.data,
+            effectiveExecutionMode
+          );
+        }
+      }
+      // === fine Discovery QML ===
+
       return generateSolBundle(
         selectedScenario,
         solParams,
@@ -1406,7 +1436,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
     );
   }
 
-  if (damaSection === 'research') {
+    if (damaSection === 'research') {
     return (
       <div className="flex flex-col flex-1 min-h-0 w-full max-w-[1480px] mx-auto px-4 sm:px-6 pt-3 sm:pt-4 pb-24 relative text-slate-100 overflow-y-auto scrollbar-hide">
         <nav className="shrink-0 flex items-center justify-between gap-4 border-b border-slate-800/90 pb-3 mb-8">
@@ -1440,16 +1470,359 @@ export default function SendToDamaInterface({ onBack }: Props) {
           <h1 className="text-2xl sm:text-3xl font-display font-bold tracking-tight text-white">
             {pick10(DAMA_HUB_I18N.researchTitle, language)}
           </h1>
+          <p className="text-sm text-slate-300 leading-relaxed max-w-2xl mt-2">
+            Catalogo di {DISCOVERY_ALL.length} scenari di scoperta. Scegli una categoria, poi uno scenario, configura i parametri e genera il codice.
+          </p>
         </header>
 
-        <div className="flex-1 rounded-2xl border border-dashed border-slate-800 bg-[#0B0F17]/60 min-h-[320px] flex items-center justify-center p-8">
-          <p className="text-sm text-slate-400 text-center">
-            {pick10(DAMA_HUB_I18N.researchEmptyNotice, language)}
-          </p>
-        </div>
+        {/* WIZARD A 4 STEP PER IL CATALOGO DI SCOPERTA */}
+        <section className="bg-[#0B0F17] border border-slate-800 rounded-xl p-5 sm:p-7 mb-8">
+          {/* Tab step */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 mb-5 border-b border-slate-800">
+            <div>
+              <div className="text-xs font-mono text-purple-300/90 mb-1 tabular-nums">
+                Step {researchWizardStep}/4
+                {researchCategory ? ` · ${researchCategory}` : ''}
+                {researchScenario ? ` · ${researchScenario.title}` : ''}
+              </div>
+              <h2 className="text-lg sm:text-2xl font-display font-semibold text-white">
+                {researchWizardStep === 1 && '1. Categoria applicativa'}
+                {researchWizardStep === 2 && '2. Scelta dello scenario'}
+                {researchWizardStep === 3 && '3. Parametri'}
+                {researchWizardStep === 4 && '4. Riepilogo e codice'}
+              </h2>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {([1, 2, 3, 4] as const).map((stepNum) => {
+                const isActive = researchWizardStep === stepNum;
+                const unlocked =
+                  stepNum === 1 ||
+                  (stepNum === 2 && researchCategory !== null) ||
+                  (stepNum === 3 && researchCategory !== null && researchScenario !== null) ||
+                  (stepNum === 4 && researchCategory !== null && researchScenario !== null);
+                return (
+                  <button
+                    key={stepNum}
+                    type="button"
+                    disabled={!unlocked}
+                    onClick={() => unlocked && setResearchWizardStep(stepNum)}
+                    className={`px-3 py-1.5 rounded-lg border text-xs font-mono tabular-nums transition-colors whitespace-nowrap ${
+                      !unlocked
+                        ? 'bg-slate-950/60 border-slate-800/70 text-slate-600 cursor-not-allowed'
+                        : isActive
+                        ? 'bg-purple-500/20 border-purple-400 text-purple-200 font-semibold cursor-pointer'
+                        : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200 cursor-pointer'
+                    }`}
+                  >
+                    Step {stepNum}/4
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* STEP 1: CATEGORIA */}
+          {researchWizardStep === 1 && (
+            <div className="space-y-5">
+              <p className="text-sm text-slate-300">
+                Scegli la categoria applicativa. Ci sono {DISCOVERY_ALL.length} scenari divisi in 7 categorie.
+              </p>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch">
+                {CATEGORY_CARDS.map((cat) => {
+                  const scenariosInCat = getDiscoveryByCategory(cat.name);
+                  const isSelected = researchCategory === cat.name;
+                  return (
+                    <button
+                      key={cat.slug}
+                      type="button"
+                      onClick={() => {
+                        setResearchCategory(cat.name);
+                        setResearchScenario(null);
+                        setResearchWizardStep(2);
+                      }}
+                      className={`text-left flex flex-col justify-between p-5 rounded-xl border transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 ${
+                        isSelected
+                          ? 'bg-[#101826] border-purple-400 ring-1 ring-purple-400/50'
+                          : 'bg-[#0C1018] border-slate-800 hover:border-slate-600 hover:bg-[#101521]'
+                      }`}
+                    >
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-2xl" aria-hidden="true">{cat.icon}</span>
+                          {isSelected && <CheckCircle2 className="w-5 h-5 text-purple-300 shrink-0" />}
+                        </div>
+                        <h3 className="text-base sm:text-lg font-display font-semibold text-white leading-snug">
+                          {cat.name}
+                        </h3>
+                        <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                          {cat.microDescription}
+                        </p>
+                      </div>
+                      <div className="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between text-[11px] font-mono text-slate-400 tabular-nums">
+                        <span>{scenariosInCat.length} scenari</span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* STEP 2: SCENARIO */}
+          {researchWizardStep === 2 && researchCategory && (
+            <div className="space-y-5">
+              <p className="text-sm text-slate-300">
+                Categoria: <strong className="text-white">{researchCategory}</strong>. Scegli uno scenario.
+              </p>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch">
+                {getDiscoveryByCategory(researchCategory).map((scenario) => {
+                  const isSelected = researchScenario?.id === scenario.id;
+                  return (
+                    <button
+                      key={scenario.id}
+                      type="button"
+                      onClick={() => {
+                        setResearchScenario(scenario);
+                        setResearchWizardStep(3);
+                      }}
+                      className={`text-left flex flex-col justify-start p-4 sm:p-5 rounded-xl border transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 ${
+                        isSelected
+                          ? 'bg-[#101826] border-purple-400 ring-1 ring-purple-400/50'
+                          : 'bg-[#0C1018] border-slate-800 hover:border-slate-600 hover:bg-[#101521]'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center gap-1.5 mb-2">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-purple-500/40 bg-purple-950/35 text-purple-200 text-[11px] font-mono font-semibold">
+                          {scenario.archetype}
+                        </span>
+                        {scenario.secondaryArchetypes.map((sec) => (
+                          <span key={sec} className="inline-flex items-center px-2 py-0.5 rounded-md border border-slate-600/60 bg-slate-800/70 text-slate-300 text-[11px] font-mono">
+                            +{sec}
+                          </span>
+                        ))}
+                        {scenario.ambiguo && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-amber-500/40 bg-amber-950/35 text-amber-200 text-[11px] font-mono">
+                            ⚠
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="text-sm sm:text-base font-display font-semibold text-white mb-1.5 leading-snug">
+                        {scenario.title}
+                      </h3>
+                      <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                        {scenario.description}
+                      </p>
+                      <div className="mt-3 pt-2 border-t border-slate-800/60 text-[11px] font-mono text-slate-400">
+                        Destinazione: {scenario.destination}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* STEP 3: PARAMETRI */}
+          {researchWizardStep === 3 && researchScenario && (
+            <div className="space-y-6">
+              <div className="rounded-xl border border-slate-800 bg-[#080B12] p-4 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-display font-semibold text-white">
+                    {researchScenario.title}
+                  </span>
+                  <span className="px-2 py-0.5 rounded border border-purple-500/40 bg-purple-950/35 text-purple-200 text-xs font-mono">
+                    {researchScenario.archetype}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-400">{researchScenario.description}</p>
+              </div>
+
+              {researchScenario.archetype === 'QML' ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  <div>
+                    <label className="block text-sm font-medium text-slate-200 mb-2">
+                      Dimensione feature (D)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={20}
+                      value={researchQmlFeatureDimension}
+                      onChange={(e) => setResearchQmlFeatureDimension(Number(e.target.value))}
+                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
+                    />
+                    <p className="mt-1 text-xs text-slate-400">
+                      Numero di feature per campione (1–20).
+                    </p>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-slate-200 mb-2">
+                      Reps
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={5}
+                      value={researchQmlReps}
+                      onChange={(e) => setResearchQmlReps(Number(e.target.value))}
+                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-slate-200 mb-2">
+                      Entanglement
+                    </label>
+                    <select
+                      value={researchQmlEntanglement}
+                      onChange={(e) =>
+                        setResearchQmlEntanglement(e.target.value as 'linear' | 'full' | 'circular')
+                      }
+                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-purple-400"
+                    >
+                      <option value="linear">linear</option>
+                      <option value="full">full</option>
+                      <option value="circular">circular</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-slate-200 mb-2">
+                      Shots
+                    </label>
+                    <input
+                      type="number"
+                      min={100}
+                      max={100000}
+                      step={100}
+                      value={researchQmlShots}
+                      onChange={(e) => setResearchQmlShots(Number(e.target.value))}
+                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-slate-700/80 bg-[#080B12] p-4 text-sm text-slate-300">
+                  Per l'archetipo <strong className="text-white">{researchScenario.archetype}</strong> la pipeline non è ancora disponibile. Domani aggiungiamo VQE, DFT, MD, funnel, simulazione, ML, MILP, QUBO, DP.
+                </div>
+              )}
+            </div>
+          )}
+
+                    {/* STEP 4: RIEPILOGO + CODICE */}
+          {researchWizardStep === 4 && researchScenario && (
+            <div className="space-y-6">
+              <div className="rounded-xl border border-slate-800 bg-[#080B12] p-5 space-y-3">
+                <h3 className="text-base font-display font-semibold text-white">Riepilogo</h3>
+                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-xs sm:text-sm">
+                  <div><dt className="text-slate-400">Categoria</dt><dd className="text-white">{researchScenario.category}</dd></div>
+                  <div><dt className="text-slate-400">Scenario</dt><dd className="text-white">{researchScenario.title}</dd></div>
+                  <div><dt className="text-slate-400">Archetipo</dt><dd className="text-purple-200">{researchScenario.archetype}</dd></div>
+                  <div><dt className="text-slate-400">Destinazione</dt><dd className="text-white">{researchScenario.destination}</dd></div>
+                </dl>
+
+                {researchScenario.archetype === 'QML' ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const discoveryBundle = generateDiscoveryBundleQmlKernel(
+                        researchScenario as unknown as QuantumScenario,
+                        DEFAULT_SOL_PARAMS,
+                        {
+                          featuresMatrix: Array.from({ length: 4 }, (_, i) =>
+                            Array.from({ length: researchQmlFeatureDimension }, (_, j) =>
+                              Number(((i + j) / 10).toFixed(2))
+                            )
+                          ),
+                          targetWeights: [0, 1, 0, 1],
+                          featureDimension: researchQmlFeatureDimension,
+                          reps: researchQmlReps,
+                          entanglement: researchQmlEntanglement,
+                          shots: researchQmlShots,
+                        } as unknown as ValidatedStep1Data,
+                        'emulator'
+                      );
+                      setResearchGeneratedCode(discoveryBundle);
+                    }}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-purple-400 hover:bg-purple-300 text-slate-950 text-sm font-semibold transition-colors cursor-pointer"
+                  >
+                    <Terminal className="w-4 h-4" />
+                    Genera codice
+                  </button>
+                ) : (
+                  <div className="rounded-lg border border-amber-500/40 bg-amber-950/20 p-3 text-xs text-amber-200">
+                    Per l'archetipo <strong>{researchScenario.archetype}</strong> la generazione automatica del codice non è ancora disponibile.
+                  </div>
+                )}
+              </div>
+
+              {researchGeneratedCode && (
+                <div className="space-y-4">
+                  <div className="rounded-lg border border-purple-500/40 bg-purple-950/20 px-4 py-3 text-purple-200 font-mono text-sm">
+                    {researchGeneratedCode.machineBanner}
+                  </div>
+                  <div className="rounded-xl border border-slate-800 bg-[#06080D] overflow-hidden">
+                    <div className="px-4 py-2.5 border-b border-slate-800 bg-slate-900/60 text-xs font-mono text-slate-300">
+                      {researchGeneratedCode.pythonFilename}
+                    </div>
+                    <pre className="p-4 text-xs sm:text-sm font-mono text-slate-100 overflow-x-auto max-h-[420px] overflow-y-auto">
+                      <code>{researchGeneratedCode.pythonCode}</code>
+                    </pre>
+                  </div>
+                  <div className="rounded-xl border border-amber-500/35 bg-amber-950/20 p-4 text-amber-100 text-xs sm:text-sm">
+                    {researchGeneratedCode.warningMessage}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Navigazione */}
+
+          <div className="mt-7 pt-5 border-t border-slate-800 flex items-center justify-between">
+            <button
+              type="button"
+              disabled={researchWizardStep === 1}
+              onClick={() => setResearchWizardStep((s) => Math.max(1, s - 1) as 1 | 2 | 3 | 4)}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-900 hover:bg-slate-800 text-sm font-medium text-slate-200 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Indietro
+            </button>
+            {researchWizardStep < 4 ? (
+              <button
+                type="button"
+                disabled={
+                  (researchWizardStep === 1 && !researchCategory) ||
+                  (researchWizardStep === 2 && !researchScenario) ||
+                  (researchWizardStep === 3 && !researchScenario)
+                }
+                onClick={() => setResearchWizardStep((s) => Math.min(4, s + 1) as 1 | 2 | 3 | 4)}
+                className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-purple-400 hover:bg-purple-300 text-slate-950 text-sm font-semibold transition-colors cursor-pointer disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed"
+              >
+                Avanti
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setResearchWizardStep(1);
+                  setResearchCategory(null);
+                  setResearchScenario(null);
+                  setResearchGeneratedCode(null);
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-900 hover:bg-slate-800 text-sm font-medium text-slate-200 transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+                Scegli un altro scenario
+              </button>
+            )}
+          </div>
+        </section>
       </div>
     );
   }
+
+    
 
   return (
     <div className="flex flex-col flex-1 min-h-0 w-full max-w-[1480px] mx-auto px-4 sm:px-6 pt-3 sm:pt-4 pb-24 relative text-slate-100 overflow-y-auto scrollbar-hide">

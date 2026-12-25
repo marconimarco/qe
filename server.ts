@@ -1195,7 +1195,10 @@ async function startServer() {
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
-        hmr: { server: httpServer, path: "/__vite_hmr" },
+        hmr:
+          process.env.DISABLE_HMR === "true"
+            ? false
+            : { server: httpServer, path: "/__vite_hmr" },
         watch: process.env.DISABLE_HMR === "true" ? { ignored: ["**/*"] } : undefined,
       },
       appType: "spa",

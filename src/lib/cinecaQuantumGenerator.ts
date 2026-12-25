@@ -2033,3 +2033,6 @@ export { generateSolBundleQuboClustering } from './quantumSolvers/quboClustering
 export { generateSolBundleQuboCoverage } from './quantumSolvers/quboCoverage';
 // D1 QUBO Monte Carlo — BLOCCO 21
 export { generateSolBundleQuboMontecarlo } from './quantumSolvers/quboMontecarlo';
+
+// Discovery QML — BLOCCO QML-1
+export { generateDiscoveryBundleQmlKernel } from './discoveryCatalog/qmlKernel';
