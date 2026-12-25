@@ -1,3 +1,8 @@
+import {
+  type CyberProfileRelevanceMap,
+  getModuleRelevanceMap,
+} from './cyberHubProfiles';
+
 export type CyberTabId =
   | 'panoramica'
   | 'quantum_crypto'
@@ -52,6 +57,7 @@ export interface CyberHubModule {
   actionPlan: CyberHubActionPlan;
   expectedDate?: string;
   consultingPath?: string;
+  profileRelevance?: CyberProfileRelevanceMap;
 }
 
 export const CYBER_HUB_TABS: Array<{ id: CyberTabId; label: string; count?: number }> = [
@@ -72,7 +78,7 @@ export const CYBER_REGULATION_OPTIONS: Array<'Tutte le normative' | CyberRegulat
   'NIS2 / ISO 27001',
 ];
 
-export const CYBER_HUB_MODULES: CyberHubModule[] = [
+const RAW_CYBER_HUB_MODULES: CyberHubModule[] = [
   // TAB: Quantum & Crypto (19 moduli)
   {
     id: 1,
@@ -1351,3 +1357,8 @@ export const CYBER_HUB_MODULES: CyberHubModule[] = [
     consultingPath: 'Avvia un ciclo trimestrale di sensibilizzazione e simulazioni con HR o partner specializzato',
   },
 ];
+
+export const CYBER_HUB_MODULES: CyberHubModule[] = RAW_CYBER_HUB_MODULES.map((mod) => ({
+  ...mod,
+  profileRelevance: getModuleRelevanceMap(mod.code),
+}));

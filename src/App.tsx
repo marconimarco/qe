@@ -672,6 +672,8 @@ function AppContent({
           />
         ) : isCyberHubOpen ? (
           <CyberQuantumHub
+            currentUser={currentUser}
+            setSharedQasm={setSharedQasm}
             onBack={() => {
               logUserAccess({
                 userId: currentUser.id,

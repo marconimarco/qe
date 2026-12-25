@@ -20,6 +20,14 @@ import {
   CONSULTING_PATH_I18N,
   EXPECTED_DATE_I18N,
 } from '../components/cyberHub/subpageStringsMeta';
+import {
+  type CyberUserProfileId,
+  getTop5ActionsForProfile,
+} from '../data/cyberHubProfiles';
+import {
+  PROFILE_LABELS_I18N,
+  PROFILE_UI_I18N,
+} from '../components/cyberHub/profileStrings';
 
 export const NEW_DECEMBER_2026_MODULE_IDS: ReadonlySet<number> = new Set([
   31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49,
@@ -109,11 +117,16 @@ export interface CyberHubPdfParams {
   language?: LanguageCode;
   cbomSummary?: StoredCbomScanSummary | null;
   now?: Date;
+  profileId?: CyberUserProfileId | null;
 }
 
 export interface CyberHubReportModel {
   fileName: string;
   language: LanguageCode;
+  profileId: CyberUserProfileId | null;
+  profileHeading: string;
+  profileLabel: string;
+  profileDesc: string;
   generatedAtLabel: string;
   updatedAtIso: string;
   updatedAtLine: string;
@@ -204,7 +217,16 @@ export function buildCyberHubReportModel(params: CyberHubPdfParams): CyberHubRep
     language = 'it',
     cbomSummary = null,
     now = new Date(),
+    profileId = null,
   } = params;
+
+  const profileHeading = pick10(PROFILE_UI_I18N.pdfProfileHeading, language);
+  const profileLabel = profileId
+    ? pick10(PROFILE_LABELS_I18N[profileId].label, language)
+    : pick10(PROFILE_UI_I18N.noProfileLabel, language);
+  const profileDesc = profileId
+    ? pick10(PROFILE_LABELS_I18N[profileId].desc, language)
+    : pick10(PROFILE_UI_I18N.browserOnlyNote, language);
 
   const ui = getCyberHubUi(language);
   const pdf = getCyberHubPdfStrings(language);
@@ -320,21 +342,11 @@ export function buildCyberHubReportModel(params: CyberHubPdfParams): CyberHubRep
     };
   });
 
-  const urgencyRank = (u: CyberHubModule['urgency']) => {
-    if (u === 'Urgente Adesso') return 0;
-    if (u === 'Prossimi 2–4 Anni') return 1;
-    return 2;
-  };
-  const prioritized = [...localizedModules].sort((a, b) => {
-    const urDiff = urgencyRank(a.urgency) - urgencyRank(b.urgency);
-    if (urDiff !== 0) return urDiff;
-    const aInactive = a.status !== 'ATTIVO' ? 0 : 1;
-    const bInactive = b.status !== 'ATTIVO' ? 0 : 1;
-    if (aInactive !== bInactive) return aInactive - bInactive;
-    return a.id - b.id;
-  });
+  const prioritized = getTop5ActionsForProfile(modules, profileId).map((m) =>
+    localizeCyberModule(m, language)
+  );
 
-  const nextActions = prioritized.slice(0, 5).map((m, idx) => ({
+  const nextActions = prioritized.map((m, idx) => ({
     rank: idx + 1,
     code: m.code,
     title: m.title,
@@ -348,6 +360,10 @@ export function buildCyberHubReportModel(params: CyberHubPdfParams): CyberHubRep
   return {
     fileName,
     language,
+    profileId,
+    profileHeading,
+    profileLabel,
+    profileDesc,
     generatedAtLabel,
     updatedAtIso: CYBER_HUB_LAST_UPDATED_ISO,
     updatedAtLine: `${ui.updatedAtPrefix} ${updatedAtFormatted}`,
@@ -490,7 +506,21 @@ function exportUnicodeCanvasPdf(
   ctx.textAlign = 'left';
   ctx.fillStyle = '#451A03';
   guideLines.forEach((line, i) => ctx.fillText(line, marginX + 22, y + 62 + i * 26));
-  y += boxH + 34;
+  y += boxH + 20;
+
+  // Page 1: Selected Profile Box
+  ctx.fillStyle = '#F0F9FF';
+  ctx.strokeStyle = '#0284C7';
+  ctx.lineWidth = 2;
+  ctx.fillRect(marginX, y, usableW, 68);
+  ctx.strokeRect(marginX, y, usableW, 68);
+  ctx.fillStyle = '#0369A1';
+  ctx.font = `bold 18px ${fontStack}`;
+  ctx.fillText(`${model.profileHeading}: ${model.profileLabel}`, marginX + 18, y + 28);
+  ctx.fillStyle = '#334155';
+  ctx.font = `15px ${fontStack}`;
+  ctx.fillText(model.profileDesc.slice(0, 96), marginX + 18, y + 52);
+  y += 92;
 
   // KPIs
   ctx.fillStyle = '#0F172A';
@@ -530,6 +560,33 @@ function exportUnicodeCanvasPdf(
       .forEach((l, li) => ctx.fillText(l, x + 10, y + 96 + li * 18));
   });
   y += 162;
+
+  // Page 1: Profile-prioritized Top 5 Actions
+  if (model.nextActions.length > 0) {
+    ensureSpace(120);
+    ctx.fillStyle = '#0F172A';
+    ctx.font = `bold 22px ${fontStack}`;
+    ctx.fillText(model.nextActionsTitle, marginX, y);
+    y += 20;
+    for (const act of model.nextActions) {
+      ctx.font = `14px ${fontStack}`;
+      const doLines = wrapCanvasText(ctx, `${act.whatToDo} (${act.deadline} — ${act.owner})`, usableW - 44);
+      const rh = 30 + Math.min(doLines.length, 2) * 20;
+      ensureSpace(rh + 6);
+      ctx.fillStyle = '#F8FAFC';
+      ctx.fillRect(marginX, y, usableW, rh);
+      ctx.strokeStyle = '#CBD5E1';
+      ctx.strokeRect(marginX, y, usableW, rh);
+      ctx.fillStyle = '#0F172A';
+      ctx.font = `bold 15px ${fontStack}`;
+      ctx.fillText(`#${act.rank} ${act.code} — ${act.title.slice(0, 56)}`, marginX + 12, y + 21);
+      ctx.fillStyle = '#334155';
+      ctx.font = `14px ${fontStack}`;
+      doLines.slice(0, 2).forEach((l, li) => ctx.fillText(l, marginX + 22, y + 41 + li * 20));
+      y += rh + 6;
+    }
+    y += 20;
+  }
 
   // New December 2026 modules section
   if (model.newModulesHighlight.length > 0) {
@@ -607,33 +664,6 @@ function exportUnicodeCanvasPdf(
     ctx.fillStyle = '#334155';
     noteLines.forEach((l, li) => ctx.fillText(l, marginX + 790, y + 24 + li * 20));
     y += rowH;
-  }
-
-  // Next actions
-  if (model.nextActions.length > 0) {
-    ensureSpace(120);
-    y += 30;
-    ctx.fillStyle = '#0F172A';
-    ctx.font = `bold 23px ${fontStack}`;
-    ctx.fillText(model.nextActionsTitle, marginX, y);
-    y += 22;
-    for (const act of model.nextActions) {
-      ctx.font = `15px ${fontStack}`;
-      const doLines = wrapCanvasText(ctx, `${act.whatToDo} (${act.deadline} — ${act.owner})`, usableW - 60);
-      const rh = 34 + doLines.length * 22;
-      ensureSpace(rh + 8);
-      ctx.fillStyle = '#F8FAFC';
-      ctx.fillRect(marginX, y, usableW, rh);
-      ctx.strokeStyle = '#CBD5E1';
-      ctx.strokeRect(marginX, y, usableW, rh);
-      ctx.fillStyle = '#0F172A';
-      ctx.font = `bold 16px ${fontStack}`;
-      ctx.fillText(`#${act.rank} ${act.code} — ${act.title}`, marginX + 14, y + 24);
-      ctx.fillStyle = '#334155';
-      ctx.font = `15px ${fontStack}`;
-      doLines.forEach((l, li) => ctx.fillText(l, marginX + 26, y + 48 + li * 22));
-      y += rh + 8;
-    }
   }
 
   // Footers & embed into jsPDF
@@ -714,8 +744,27 @@ export function exportCyberHubAuditPdf(params: CyberHubPdfParams): string {
   doc.setFontSize(7.2);
   doc.text(guideLines, 18, boxY + 10.5);
 
+  // --- SELECTED PROFILE BOX (PAGE 1) ---
+  let cursorY = boxY + boxHeight + 5;
+  doc.setFillColor(240, 249, 255);
+  doc.setDrawColor(2, 132, 199);
+  doc.setLineWidth(0.35);
+  doc.roundedRect(14, cursorY, 182, 13, 1.5, 1.5, 'FD');
+  doc.setTextColor(3, 105, 161);
+  doc.setFontSize(7.8);
+  doc.setFont('helvetica', 'bold');
+  doc.text(
+    sanitizeForPdf(`${model.profileHeading.toUpperCase()}: ${model.profileLabel}`),
+    18,
+    cursorY + 5
+  );
+  doc.setTextColor(51, 65, 85);
+  doc.setFontSize(6.9);
+  doc.setFont('helvetica', 'normal');
+  doc.text(sanitizeForPdf(model.profileDesc), 18, cursorY + 9.8);
+
   // --- KPI SECTION ---
-  let cursorY = boxY + boxHeight + 7;
+  cursorY += 19;
   doc.setTextColor(15, 23, 42);
   doc.setFontSize(10.5);
   doc.setFont('helvetica', 'bold');
@@ -753,9 +802,69 @@ export function exportCyberHubAuditPdf(params: CyberHubPdfParams): string {
     margin: { left: 14, right: 14 },
   });
 
-  // --- NEW DECEMBER 2026 MODULES & SUBPAGES HIGHLIGHT ---
+  // --- PAGE 1: TOP 5 PRIORITY ACTIONS FOR SELECTED PROFILE ---
   let nextCursorY =
     (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 100;
+
+  if (model.nextActions.length > 0) {
+    doc.setFontSize(9.8);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(15, 23, 42);
+    doc.text(
+      sanitizeForPdf(
+        model.profileId
+          ? `${model.nextActionsTitle} - ${model.profileLabel}`
+          : model.nextActionsTitle
+      ),
+      14,
+      nextCursorY + 7
+    );
+
+    autoTable(doc, {
+      startY: nextCursorY + 10,
+      head: [
+        [
+          '#',
+          sanitizeForPdf(pdf.colModule),
+          sanitizeForPdf(pdf.colAction),
+          sanitizeForPdf(pdf.colDeadline),
+          sanitizeForPdf(pdf.colOwner),
+        ],
+      ],
+      body: model.nextActions.map((a) => [
+        String(a.rank),
+        sanitizeForPdf(`${a.code} - ${a.title} (${a.urgency}, ${a.status})`),
+        sanitizeForPdf(a.whatToDo),
+        sanitizeForPdf(a.deadline),
+        sanitizeForPdf(a.owner),
+      ]),
+      theme: 'grid',
+      headStyles: {
+        fillColor: [14, 22, 33],
+        textColor: [6, 182, 212],
+        fontSize: 7.0,
+        fontStyle: 'bold',
+      },
+      bodyStyles: { fontSize: 6.6, textColor: [15, 23, 42], valign: 'top' },
+      styles: {
+        cellPadding: 1.7,
+        lineColor: [203, 213, 225],
+        lineWidth: 0.15,
+        overflow: 'linebreak',
+      },
+      columnStyles: {
+        0: { cellWidth: 8, halign: 'center', fontStyle: 'bold' },
+        1: { cellWidth: 42 },
+        2: { cellWidth: 66 },
+        3: { cellWidth: 36 },
+        4: { cellWidth: 30 },
+      },
+      margin: { left: 14, right: 14 },
+    });
+
+    nextCursorY =
+      (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? nextCursorY + 48;
+  }
 
   if (model.newModulesHighlight.length > 0) {
     doc.setFontSize(9.5);
@@ -914,65 +1023,6 @@ export function exportCyberHubAuditPdf(params: CyberHubPdfParams): string {
       }
     },
   });
-
-  // --- FINAL SECTION: RECOMMENDED NEXT ACTIONS ---
-  if (model.nextActions.length > 0) {
-    let nextY =
-      (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 200;
-    if (nextY > 225) {
-      doc.addPage();
-      nextY = 18;
-    } else {
-      nextY += 10;
-    }
-
-    doc.setFontSize(10.5);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(15, 23, 42);
-    doc.text(sanitizeForPdf(model.nextActionsTitle), 14, nextY);
-
-    autoTable(doc, {
-      startY: nextY + 4,
-      head: [
-        [
-          '#',
-          sanitizeForPdf(pdf.colModule),
-          sanitizeForPdf(pdf.colAction),
-          sanitizeForPdf(pdf.colDeadline),
-          sanitizeForPdf(pdf.colOwner),
-        ],
-      ],
-      body: model.nextActions.map((a) => [
-        String(a.rank),
-        sanitizeForPdf(`${a.code} - ${a.title} (${a.urgency}, ${a.status})`),
-        sanitizeForPdf(a.whatToDo),
-        sanitizeForPdf(a.deadline),
-        sanitizeForPdf(a.owner),
-      ]),
-      theme: 'grid',
-      headStyles: {
-        fillColor: [14, 22, 33],
-        textColor: [6, 182, 212],
-        fontSize: 7.4,
-        fontStyle: 'bold',
-      },
-      bodyStyles: { fontSize: 7, textColor: [15, 23, 42], valign: 'top' },
-      styles: {
-        cellPadding: 2,
-        lineColor: [203, 213, 225],
-        lineWidth: 0.15,
-        overflow: 'linebreak',
-      },
-      columnStyles: {
-        0: { cellWidth: 8, halign: 'center', fontStyle: 'bold' },
-        1: { cellWidth: 42 },
-        2: { cellWidth: 66 },
-        3: { cellWidth: 36 },
-        4: { cellWidth: 30 },
-      },
-      margin: { left: 14, right: 14 },
-    });
-  }
 
   // --- FOOTER ---
   const pageCount = doc.getNumberOfPages();

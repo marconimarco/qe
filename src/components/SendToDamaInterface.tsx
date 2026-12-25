@@ -1312,8 +1312,8 @@ export default function SendToDamaInterface({ onBack }: Props) {
 
   if (damaSection === 'hub') {
     return (
-      <div className="flex flex-col flex-1 min-h-0 w-full max-w-[1480px] mx-auto px-4 sm:px-6 pt-3 sm:pt-4 pb-24 relative text-slate-100 overflow-y-auto scrollbar-hide">
-        <nav className="shrink-0 flex items-center justify-between gap-4 border-b border-slate-800/90 pb-3 mb-6">
+      <div className="flex flex-col flex-1 min-h-0 w-full max-w-[1480px] mx-auto px-4 sm:px-6 pt-3 sm:pt-4 pb-12 relative text-slate-100 overflow-y-auto scrollbar-hide">
+        <nav className="shrink-0 flex items-center justify-between gap-4 border-b border-slate-800/90 pb-3">
           <button
             id="dama-back-home-btn"
             type="button"
@@ -1329,75 +1329,77 @@ export default function SendToDamaInterface({ onBack }: Props) {
           </div>
         </nav>
 
-        {/* HEADER + Accesso alle risorse CINECA sopra i due pulsanti */}
-        <header className="mb-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-6">
-              <h1 className="text-2xl sm:text-3xl font-display font-bold tracking-tight text-white mb-2 max-w-2xl">
-                {cUi.headerTitle}
-              </h1>
-              <p className="text-sm text-slate-300 leading-relaxed max-w-2xl">
-                {cUi.headerSubtitle}
+        <div className="flex-1 flex flex-col justify-center w-full py-8 sm:py-12">
+          {/* HEADER + Accesso alle risorse CINECA sopra i due pulsanti */}
+          <header className="mb-8">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <div className="lg:col-span-6">
+                <h1 className="text-2xl sm:text-3xl font-display font-bold tracking-tight text-white mb-2 max-w-2xl">
+                  {cUi.headerTitle}
+                </h1>
+                <p className="text-sm text-slate-300 leading-relaxed max-w-2xl">
+                  {cUi.headerSubtitle}
+                </p>
+              </div>
+
+              {renderAccessOpportunitiesCard(false)}
+            </div>
+          </header>
+
+          <div className="w-full py-2">
+            <div className="mb-5">
+              <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
+                {pick10(DAMA_HUB_I18N.hubSubtitle, language)}
               </p>
             </div>
 
-            {renderAccessOpportunitiesCard(false)}
-          </div>
-        </header>
-
-        <div className="w-full py-2">
-          <div className="mb-5">
-            <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-              {pick10(DAMA_HUB_I18N.hubSubtitle, language)}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <button
-              id="dama-open-prototyping-btn"
-              type="button"
-              onClick={() => setDamaSection('prototyping')}
-              className="group text-left rounded-2xl border border-slate-800 bg-[#0B0F17] hover:border-cyan-400/70 hover:bg-slate-900/90 p-7 transition-all cursor-pointer flex flex-col justify-between min-h-[240px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
-            >
-              <div>
-                <div className="w-12 h-12 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center mb-5 group-hover:bg-cyan-500/20 transition-colors">
-                  <Cpu className="w-6 h-6 text-cyan-300" />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <button
+                id="dama-open-prototyping-btn"
+                type="button"
+                onClick={() => setDamaSection('prototyping')}
+                className="group text-left rounded-2xl border border-slate-800 bg-[#0B0F17] hover:border-cyan-400/70 hover:bg-slate-900/90 p-7 transition-all cursor-pointer flex flex-col justify-between min-h-[240px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              >
+                <div>
+                  <div className="w-12 h-12 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center mb-5 group-hover:bg-cyan-500/20 transition-colors">
+                    <Cpu className="w-6 h-6 text-cyan-300" />
+                  </div>
+                  <h2 className="text-xl sm:text-2xl font-display font-bold text-white mb-3 group-hover:text-cyan-200 transition-colors">
+                    {pick10(DAMA_HUB_I18N.protoTitle, language)}
+                  </h2>
+                  <p className="text-sm text-slate-300 leading-relaxed">
+                    {pick10(DAMA_HUB_I18N.protoDesc, language)}
+                  </p>
                 </div>
-                <h2 className="text-xl sm:text-2xl font-display font-bold text-white mb-3 group-hover:text-cyan-200 transition-colors">
-                  {pick10(DAMA_HUB_I18N.protoTitle, language)}
-                </h2>
-                <p className="text-sm text-slate-300 leading-relaxed">
-                  {pick10(DAMA_HUB_I18N.protoDesc, language)}
-                </p>
-              </div>
-              <div className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-cyan-300 group-hover:text-cyan-200">
-                <span>{pick10(DAMA_HUB_I18N.openSection, language)}</span>
-                <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
-              </div>
-            </button>
-
-            <button
-              id="dama-open-research-btn"
-              type="button"
-              onClick={() => setDamaSection('research')}
-              className="group text-left rounded-2xl border border-slate-800 bg-[#0B0F17] hover:border-purple-400/70 hover:bg-slate-900/90 p-7 transition-all cursor-pointer flex flex-col justify-between min-h-[240px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
-            >
-              <div>
-                <div className="w-12 h-12 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-center mb-5 group-hover:bg-purple-500/20 transition-colors">
-                  <Compass className="w-6 h-6 text-purple-300" />
+                <div className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-cyan-300 group-hover:text-cyan-200">
+                  <span>{pick10(DAMA_HUB_I18N.openSection, language)}</span>
+                  <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
                 </div>
-                <h2 className="text-xl sm:text-2xl font-display font-bold text-white mb-3 group-hover:text-purple-200 transition-colors">
-                  {pick10(DAMA_HUB_I18N.researchTitle, language)}
-                </h2>
-                <p className="text-sm text-slate-300 leading-relaxed">
-                  {pick10(DAMA_HUB_I18N.researchDesc, language)}
-                </p>
-              </div>
-              <div className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-purple-300 group-hover:text-purple-200">
-                <span>{pick10(DAMA_HUB_I18N.openSection, language)}</span>
-                <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
-              </div>
-            </button>
+              </button>
+
+              <button
+                id="dama-open-research-btn"
+                type="button"
+                onClick={() => setDamaSection('research')}
+                className="group text-left rounded-2xl border border-slate-800 bg-[#0B0F17] hover:border-purple-400/70 hover:bg-slate-900/90 p-7 transition-all cursor-pointer flex flex-col justify-between min-h-[240px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+              >
+                <div>
+                  <div className="w-12 h-12 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-center mb-5 group-hover:bg-purple-500/20 transition-colors">
+                    <Compass className="w-6 h-6 text-purple-300" />
+                  </div>
+                  <h2 className="text-xl sm:text-2xl font-display font-bold text-white mb-3 group-hover:text-purple-200 transition-colors">
+                    {pick10(DAMA_HUB_I18N.researchTitle, language)}
+                  </h2>
+                  <p className="text-sm text-slate-300 leading-relaxed">
+                    {pick10(DAMA_HUB_I18N.researchDesc, language)}
+                  </p>
+                </div>
+                <div className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-purple-300 group-hover:text-purple-200">
+                  <span>{pick10(DAMA_HUB_I18N.openSection, language)}</span>
+                  <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
+                </div>
+              </button>
+            </div>
           </div>
         </div>
       </div>

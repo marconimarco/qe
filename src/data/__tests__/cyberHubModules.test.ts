@@ -123,3 +123,82 @@ test('Cyber Hub UI translations cover all 10 languages and PDF report model expo
   assert.equal(model.nextActions.length, 5);
   assert.ok(model.guideBoxBody.startsWith('Guida informativa.'));
 });
+
+test('10-profile layer covers all 49 modules, all 10 languages, reorders without hiding, and feeds Report CDA', async () => {
+  const {
+    CYBER_PROFILE_IDS,
+    CYBER_MODULE_PROFILE_RELEVANCE,
+    getOrderedRegulationsForProfile,
+    getTop5ActionsForProfile,
+    sortWithinUrgencyBands,
+  } = await import('../cyberHubProfiles');
+  const { PROFILE_LABELS_I18N, PROFILE_UI_I18N } = await import(
+    '../../components/cyberHub/profileStrings'
+  );
+
+  // Every module has all 10 profiles with valid alta/media/bassa values
+  assert.equal(Object.keys(CYBER_MODULE_PROFILE_RELEVANCE).length, 49);
+  for (const mod of CYBER_HUB_MODULES) {
+    assert.ok(mod.profileRelevance, `Missing profileRelevance on ${mod.code}`);
+    for (const pid of CYBER_PROFILE_IDS) {
+      const val = mod.profileRelevance?.[pid];
+      assert.ok(
+        val === 'alta' || val === 'media' || val === 'bassa',
+        `Invalid relevance on ${mod.code} for ${pid}: ${String(val)}`
+      );
+    }
+  }
+
+  // All 10 languages populated for every profile UI string and label/desc
+  const ok10 = (arr: readonly string[]) =>
+    arr.length === 10 && arr.every((s) => typeof s === 'string' && s.trim().length > 0);
+  for (const [k, v] of Object.entries(PROFILE_UI_I18N)) {
+    assert.ok(ok10(v), `Missing translation in PROFILE_UI_I18N.${k}`);
+  }
+  for (const pid of CYBER_PROFILE_IDS) {
+    assert.ok(ok10(PROFILE_LABELS_I18N[pid].label), `Missing label for ${pid}`);
+    assert.ok(ok10(PROFILE_LABELS_I18N[pid].desc), `Missing desc for ${pid}`);
+  }
+
+  // Banca vs PMI produce distinct Top 5, urgency order, and regulation order without hiding any module
+  const bankTop5 = getTop5ActionsForProfile(CYBER_HUB_MODULES, 'banca-finanza').map((m) => m.code);
+  const pmiTop5 = getTop5ActionsForProfile(CYBER_HUB_MODULES, 'pmi').map((m) => m.code);
+  assert.equal(bankTop5.length, 5);
+  assert.equal(pmiTop5.length, 5);
+  assert.notDeepEqual(bankTop5, pmiTop5);
+
+  const bankSorted = sortWithinUrgencyBands(CYBER_HUB_MODULES, 'banca-finanza');
+  const pmiSorted = sortWithinUrgencyBands(CYBER_HUB_MODULES, 'pmi');
+  assert.equal(bankSorted.length, 49);
+  assert.equal(pmiSorted.length, 49);
+  assert.notDeepEqual(
+    bankSorted.map((m) => m.code),
+    pmiSorted.map((m) => m.code)
+  );
+
+  const allRegs = ['DORA & TIBER', 'AI Act', 'PSD3 / FIDA', 'EUDI Wallet', 'NIS2 / ISO 27001'] as const;
+  const bankRegs = getOrderedRegulationsForProfile(allRegs, 'banca-finanza');
+  const pmiRegs = getOrderedRegulationsForProfile(allRegs, 'pmi');
+  assert.equal(bankRegs.length, 5);
+  assert.equal(pmiRegs.length, 5);
+  assert.notDeepEqual(bankRegs, pmiRegs);
+
+  // Report CDA model exposes chosen profile & profile-specific Top 5
+  const bankReport = buildCyberHubReportModel({
+    modules: CYBER_HUB_MODULES,
+    totalModules: CYBER_HUB_MODULES.length,
+    activeFilterLabel: 'Panoramica',
+    language: 'it',
+    profileId: 'banca-finanza',
+    now: new Date('2026-12-25T10:00:00Z'),
+  });
+  assert.equal(bankReport.profileId, 'banca-finanza');
+  assert.equal(bankReport.profileLabel, 'Banca / Finanza');
+  assert.deepEqual(
+    bankReport.nextActions.map((a) => a.code),
+    bankTop5
+  );
+  assert.equal(bankReport.counts.total, 49);
+  assert.equal(bankReport.counts.active, 22);
+});
+

@@ -9,13 +9,10 @@ import {
   ChevronUp,
   ClipboardList,
   Compass,
-  ExternalLink,
   FileDown,
   Info,
-  ListOrdered,
   Radar,
   RotateCcw,
-  Scale,
   Search,
   SlidersHorizontal,
   X,
@@ -30,6 +27,15 @@ import {
   CyberTabId,
   CyberUrgency,
 } from '../data/cyberHubModules';
+import {
+  type CyberProfileChoice,
+  type CyberUserProfileId,
+  getModuleRelevance,
+  getOrderedRegulationsForProfile,
+  readStoredCyberProfile,
+  sortWithinUrgencyBands,
+  writeStoredCyberProfile,
+} from '../data/cyberHubProfiles';
 import { exportCyberHubAuditPdf } from '../lib/cyberHubPdfReport';
 import { useTranslation } from '../lib/TranslationContext';
 import {
@@ -85,36 +91,65 @@ import { OperationalChecklistSubPage } from './cyberHub/OperationalChecklistSubP
 import { D26B } from './cyberHub/subpageStringsDec2026b';
 import { CONSULTING_PATH_I18N, EXPECTED_DATE_I18N } from './cyberHub/subpageStringsMeta';
 import { HUB_WIZARD_I18N } from './cyberHub/hubWizardStrings';
+import {
+  CyberProfileBar,
+  CyberProfilePicker,
+} from './cyberHub/ProfileSelectorAndTop5';
+import { PROFILE_UI_I18N } from './cyberHub/profileStrings';
 import { pick10 } from '../lib/cyberHubSubpageI18n';
+import CbomScanner from './pqc/CbomScanner';
+import QuantumLocker from './pqc/QuantumLocker';
+import QuantumKeyGen from './pqc/QuantumKeyGen';
+import QuantumChat from './pqc/QuantumChat';
+import IBMQuantumInterface from './IBMQuantumInterface';
+import SendToDamaInterface from './SendToDamaInterface';
+import TestPage from './TestPage';
+import { CurrentUserSession, isIconAllowedForUser } from '../services/authService';
 
 interface Props {
   onBack: () => void;
   onNavigateToTool: (target: CyberInternalTarget) => void;
+  currentUser?: CurrentUserSession | null;
+  setSharedQasm?: (code: string) => void;
 }
+
+const INLINE_TOOL_LABELS: Record<CyberInternalTarget, string> = {
+  pqc_cbom: 'CBOM Scanner & Inventario',
+  pqc_locker: 'Quantum Locker (PQC)',
+  pqc_keygen: 'Quantum Key-Gen (PQC)',
+  pqc_chat: 'PQC E2EE Chat',
+  send_to_ibm: 'IBM Quantum Interface',
+  send_to_dama: 'CINECA DAMA Quantum',
+  agent_ai: 'Agent AI Workspace',
+};
 
 type UrgencyFilter = 'all' | CyberUrgency;
 type StatusFilter = 'all' | 'active' | 'inactive';
-type WizardMode = 'urgency' | 'steps' | 'regulation';
-type GuidedStepChoice = 'all' | 1 | 2 | 3;
 
-const GUIDED_STEP_MODULE_IDS: Record<1 | 2 | 3, number[]> = {
-  1: [1, 44, 45, 49, 46], // CBOM Scanner, SBOM, Cloud, BCG Budget, NSA Banks
-  2: [2, 32, 33, 34, 12, 14, 15, 48], // HNDL, HTTPS/Chrome 164, VPN, Bitcoin, DORA/NIS2, AI Act, Reporting, CSA
-  3: [3, 4, 5, 6, 7, 8, 9, 10], // PQC Migration, PKI/Locker, DSPM, Crypto-Agility, Legacy, Code Signing, QKD, QRNG
-};
-
-export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
+export default function CyberQuantumHub({
+  onBack,
+  onNavigateToTool,
+  currentUser,
+  setSharedQasm,
+}: Props) {
   const { language } = useTranslation();
   const ui = getCyberHubUi(language);
   const w10 = (key: keyof typeof HUB_WIZARD_I18N) => pick10(HUB_WIZARD_I18N[key], language);
+  const p10 = (key: keyof typeof PROFILE_UI_I18N) => pick10(PROFILE_UI_I18N[key], language);
   const updatedAtLine = `${ui.updatedAtPrefix} ${formatCyberHubUpdatedDate(
     language,
     CYBER_HUB_LAST_UPDATED_ISO
   )}`;
 
-  const [wizardMode, setWizardMode] = useState<WizardMode | null>(null);
-  const [wizardReady, setWizardReady] = useState(false);
-  const [guidedStepChoice, setGuidedStepChoice] = useState<GuidedStepChoice>('all');
+  // 4th layer: browser-only user profile (never sent to any server)
+  const [profileChoice, setProfileChoice] = useState<CyberProfileChoice>(() =>
+    readStoredCyberProfile()
+  );
+  const [isChangingProfile, setIsChangingProfile] = useState(false);
+  const activeProfileId: CyberUserProfileId | null =
+    profileChoice && profileChoice !== 'skipped' ? profileChoice : null;
+
+  const isCatalogVisible = profileChoice !== null && !isChangingProfile;
   const [showAdvancedControls, setShowAdvancedControls] = useState(false);
 
   const [activeTab, setActiveTab] = useState<CyberTabId>('panoramica');
@@ -130,9 +165,10 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
   const [expandedPlanIds, setExpandedPlanIds] = useState<Record<number, boolean>>({});
   const [expandedWizardModuleId, setExpandedWizardModuleId] = useState<number | null>(null);
   const [crossLinkModuleId, setCrossLinkModuleId] = useState<number | null>(null);
-  const [isInlineCollapsed, setIsInlineCollapsed] = useState(false);
+  const [isInlineCollapsed, setIsInlineCollapsed] = useState(true);
   const [completedWizardModuleIds, setCompletedWizardModuleIds] = useState<Record<number, boolean>>({});
   const [wizardPathCompleted, setWizardPathCompleted] = useState(false);
+  const [inlineToolTarget, setInlineToolTarget] = useState<CyberInternalTarget | null>(null);
 
   useEffect(() => {
     setCbomSummary(readStoredCbomSummary());
@@ -158,30 +194,6 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
       ? CYBER_HUB_MODULES
       : CYBER_HUB_MODULES.filter((m) => m.tab === activeTab);
   }, [activeTab]);
-
-  const urgencyCounts = useMemo(() => {
-    return {
-      all: tabModules.length,
-      urgent: tabModules.filter((m) => m.urgency === 'Urgente Adesso').length,
-      medium: tabModules.filter((m) => m.urgency === 'Prossimi 2–4 Anni').length,
-      long: tabModules.filter((m) => m.urgency === 'Medio-Lungo Termine').length,
-    };
-  }, [tabModules]);
-
-  const topNextActions = useMemo(() => {
-    const rank = (u: CyberUrgency) => (u === 'Urgente Adesso' ? 0 : u === 'Prossimi 2–4 Anni' ? 1 : 2);
-    return [...CYBER_HUB_MODULES]
-      .sort((a, b) => {
-        const d = rank(a.urgency) - rank(b.urgency);
-        if (d !== 0) return d;
-        const ai = a.status !== 'ATTIVO' ? 0 : 1;
-        const bi = b.status !== 'ATTIVO' ? 0 : 1;
-        if (ai !== bi) return ai - bi;
-        return a.id - b.id;
-      })
-      .slice(0, 5)
-      .map((m) => localizeCyberModule(m, language));
-  }, [language]);
 
   const matchesNonTabFilters = (
     mod: CyberHubModule,
@@ -216,73 +228,54 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
     return true;
   };
 
-  const filteredModules = useMemo(() => {
-    const urgencyRank = (u: CyberUrgency) =>
-      u === 'Urgente Adesso' ? 0 : u === 'Prossimi 2–4 Anni' ? 1 : 2;
-
-    let base = tabModules.filter((mod) =>
-      matchesNonTabFilters(mod, urgencyFilter, statusFilter, regulationFilter, searchQuery)
+  const nonUrgencyFiltered = useMemo(() => {
+    return tabModules.filter((mod) =>
+      matchesNonTabFilters(mod, 'all', statusFilter, regulationFilter, searchQuery)
     );
+  }, [tabModules, statusFilter, regulationFilter, searchQuery, language]);
 
-    if (wizardMode === 'steps' && wizardReady) {
-      const orderedStepIds =
-        guidedStepChoice === 'all'
-          ? [
-              ...GUIDED_STEP_MODULE_IDS[1],
-              ...GUIDED_STEP_MODULE_IDS[2],
-              ...GUIDED_STEP_MODULE_IDS[3],
-            ]
-          : GUIDED_STEP_MODULE_IDS[guidedStepChoice];
-      const rankMap = new Map<number, number>(orderedStepIds.map((id, idx) => [id, idx]));
-      base = base
-        .filter((m) => rankMap.has(m.id))
-        .sort((a, b) => (rankMap.get(a.id) ?? 999) - (rankMap.get(b.id) ?? 999));
-      return base;
-    }
-
-    if (wizardMode === 'urgency' || wizardMode === 'regulation') {
-      return [...base].sort((a, b) => {
-        const urDiff = urgencyRank(a.urgency) - urgencyRank(b.urgency);
-        if (urDiff !== 0) return urDiff;
-        const aAct = a.status === 'ATTIVO' ? 0 : 1;
-        const bAct = b.status === 'ATTIVO' ? 0 : 1;
-        if (aAct !== bAct) return aAct - bAct;
-        return a.id - b.id;
-      });
-    }
-
-    return base;
-  }, [
-    tabModules,
-    urgencyFilter,
-    statusFilter,
-    regulationFilter,
-    searchQuery,
-    language,
-    wizardMode,
-    wizardReady,
-    guidedStepChoice,
-  ]);
-
-  const regulationCounts = useMemo(() => {
-    const map: Record<string, number> = {
-      'Tutte le normative': CYBER_HUB_MODULES.length,
-    };
-    for (const reg of CYBER_REGULATION_OPTIONS) {
-      if (reg === 'Tutte le normative') continue;
-      map[reg] = CYBER_HUB_MODULES.filter((m) => m.regulations.includes(reg)).length;
-    }
-    return map;
-  }, []);
-
-  const allUrgencyCounts = useMemo(() => {
+  const urgencyCounts = useMemo(() => {
     return {
-      all: CYBER_HUB_MODULES.length,
-      urgent: CYBER_HUB_MODULES.filter((m) => m.urgency === 'Urgente Adesso').length,
-      medium: CYBER_HUB_MODULES.filter((m) => m.urgency === 'Prossimi 2–4 Anni').length,
-      long: CYBER_HUB_MODULES.filter((m) => m.urgency === 'Medio-Lungo Termine').length,
+      all: nonUrgencyFiltered.length,
+      urgent: nonUrgencyFiltered.filter((m) => m.urgency === 'Urgente Adesso').length,
+      medium: nonUrgencyFiltered.filter((m) => m.urgency === 'Prossimi 2–4 Anni').length,
+      long: nonUrgencyFiltered.filter((m) => m.urgency === 'Medio-Lungo Termine').length,
     };
-  }, []);
+  }, [nonUrgencyFiltered]);
+
+  const handleSelectProfile = (id: CyberUserProfileId) => {
+    setProfileChoice(id);
+    writeStoredCyberProfile(id);
+    setIsChangingProfile(false);
+    resetInlineSelectionForNewFilter();
+  };
+
+  const handleSkipProfile = () => {
+    setProfileChoice('skipped');
+    writeStoredCyberProfile('skipped');
+    setIsChangingProfile(false);
+    resetInlineSelectionForNewFilter();
+  };
+
+  const handleOpenProfileChanger = () => {
+    setIsChangingProfile(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const orderedRegulations = useMemo(() => {
+    const onlyRegs = CYBER_REGULATION_OPTIONS.filter(
+      (r): r is CyberRegulation => r !== 'Tutte le normative'
+    );
+    return getOrderedRegulationsForProfile(onlyRegs, activeProfileId);
+  }, [activeProfileId]);
+
+  const filteredModules = useMemo(() => {
+    const base =
+      urgencyFilter === 'all'
+        ? nonUrgencyFiltered
+        : nonUrgencyFiltered.filter((mod) => mod.urgency === urgencyFilter);
+    return sortWithinUrgencyBands(base, activeProfileId);
+  }, [nonUrgencyFiltered, urgencyFilter, activeProfileId]);
 
   const handleSelectTab = (nextTab: CyberTabId) => {
     setActiveTab(nextTab);
@@ -313,12 +306,38 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
   const resetInlineSelectionForNewFilter = () => {
     setCrossLinkModuleId(null);
     setExpandedWizardModuleId(null);
-    setIsInlineCollapsed(false);
+    setIsInlineCollapsed(true);
     setWizardPathCompleted(false);
+    setInlineToolTarget(null);
+    setCbomSummary(readStoredCbomSummary());
+  };
+
+  const handleOpenTool = (target: CyberInternalTarget) => {
+    if (isCatalogVisible) {
+      if (currentUser && !isIconAllowedForUser(currentUser, target)) {
+        onNavigateToTool(target);
+        return;
+      }
+      setInlineToolTarget(target);
+      window.setTimeout(() => {
+        const el = document.getElementById('cyber-inline-tool-panel');
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }, 40);
+      return;
+    }
+    onNavigateToTool(target);
+  };
+
+  const handleCloseInlineTool = () => {
+    setInlineToolTarget(null);
+    setCbomSummary(readStoredCbomSummary());
+    scrollToInlineWizardModule();
   };
 
   const handleOpenLinkedModule = (id: number) => {
-    if (wizardReady) {
+    if (isCatalogVisible) {
       const inCurrentList = filteredModules.some((m) => m.id === id);
       if (inCurrentList) {
         setCrossLinkModuleId(null);
@@ -326,6 +345,7 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
       } else {
         setCrossLinkModuleId(id);
       }
+      setInlineToolTarget(null);
       setIsInlineCollapsed(false);
       setWizardPathCompleted(false);
       scrollToInlineWizardModule();
@@ -336,9 +356,10 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
   };
 
   const handleOpenModule = (mod: CyberHubModule) => {
-    if (wizardReady) {
+    if (isCatalogVisible) {
       setCrossLinkModuleId(null);
       setExpandedWizardModuleId(mod.id);
+      setInlineToolTarget(null);
       setIsInlineCollapsed(false);
       setWizardPathCompleted(false);
       scrollToInlineWizardModule();
@@ -353,22 +374,20 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
   };
 
   const handleExportPdf = () => {
-    const exportList = wizardReady ? filteredModules : CYBER_HUB_MODULES;
+    const exportList = isCatalogVisible ? filteredModules : CYBER_HUB_MODULES;
     const tabLabel = ui.tabs[activeTab] ?? ui.tabs.panoramica;
     const urgencyLabel =
       urgencyFilter === 'all' ? ui.urgencyAll : getLocalizedUrgency(urgencyFilter, ui);
     const regLabel =
       regulationFilter === 'Tutte le normative' ? ui.allRegulationsLabel : regulationFilter;
-    const pathLabel =
-      wizardReady && wizardMode === 'steps'
-        ? `Step ${guidedStepChoice === 'all' ? '1-2-3' : guidedStepChoice}`
-        : `${tabLabel} · ${urgencyLabel} · ${regLabel}`;
+    const pathLabel = `${tabLabel} · ${urgencyLabel} · ${regLabel}`;
     const fileName = exportCyberHubAuditPdf({
       modules: exportList,
       totalModules: CYBER_HUB_MODULES.length,
       activeFilterLabel: pathLabel,
       language,
       cbomSummary,
+      profileId: activeProfileId,
     });
     setPdfConfirmToast(
       ui.pdfToastMsg
@@ -386,31 +405,11 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
     setStatusFilter('all');
     setRegulationFilter('Tutte le normative');
     setSearchQuery('');
-    if (wizardMode === 'steps') {
-      setGuidedStepChoice('all');
-    }
     resetInlineSelectionForNewFilter();
   };
 
-  const resetWizard = () => {
-    setWizardMode(null);
-    setWizardReady(false);
-    setGuidedStepChoice('all');
-    setShowAdvancedControls(false);
-    setActiveTab('panoramica');
-    setUrgencyFilter('all');
-    setStatusFilter('all');
-    setRegulationFilter('Tutte le normative');
-    setSearchQuery('');
-    setExpandedWizardModuleId(null);
-    setCrossLinkModuleId(null);
-    setIsInlineCollapsed(false);
-    setCompletedWizardModuleIds({});
-    setWizardPathCompleted(false);
-  };
-
   const activeInlineModuleId = useMemo(() => {
-    if (!wizardReady || isInlineCollapsed) return null;
+    if (!isCatalogVisible || isInlineCollapsed) return null;
     if (crossLinkModuleId !== null) return crossLinkModuleId;
     if (
       expandedWizardModuleId !== null &&
@@ -419,7 +418,7 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
       return expandedWizardModuleId;
     }
     return filteredModules[0]?.id ?? null;
-  }, [wizardReady, isInlineCollapsed, crossLinkModuleId, expandedWizardModuleId, filteredModules]);
+  }, [isCatalogVisible, isInlineCollapsed, crossLinkModuleId, expandedWizardModuleId, filteredModules]);
 
   const activeInlineRawMod = useMemo(() => {
     if (activeInlineModuleId === null) return null;
@@ -440,6 +439,8 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
       const prevMod = filteredModules[activeInlineIndex - 1];
       setCrossLinkModuleId(null);
       setExpandedWizardModuleId(prevMod.id);
+      setInlineToolTarget(null);
+      setCbomSummary(readStoredCbomSummary());
       setIsInlineCollapsed(false);
       setWizardPathCompleted(false);
       scrollToInlineWizardModule();
@@ -449,6 +450,8 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
   const handleCompleteAndNext = () => {
     if (activeInlineModuleId === null) return;
     setCompletedWizardModuleIds((prev) => ({ ...prev, [activeInlineModuleId]: true }));
+    setInlineToolTarget(null);
+    setCbomSummary(readStoredCbomSummary());
 
     if (crossLinkModuleId !== null) {
       // Returned from a cross-linked module outside the current filtered queue
@@ -473,6 +476,8 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
   const handleRestartWizardQueue = () => {
     setCrossLinkModuleId(null);
     setExpandedWizardModuleId(filteredModules[0]?.id ?? null);
+    setInlineToolTarget(null);
+    setCbomSummary(readStoredCbomSummary());
     setIsInlineCollapsed(false);
     setWizardPathCompleted(false);
     scrollToInlineWizardModule();
@@ -481,9 +486,9 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
   const renderDedicatedSubPage = (mod: CyberHubModule) => {
     switch (mod.id) {
       case 2:
-        return <HndlRiskAnalyzerSubPage onNavigateToTool={onNavigateToTool} />;
+        return <HndlRiskAnalyzerSubPage onNavigateToTool={handleOpenTool} />;
       case 6:
-        return <CryptoAgilitySubPage onNavigateToTool={onNavigateToTool} />;
+        return <CryptoAgilitySubPage onNavigateToTool={handleOpenTool} />;
       case 7:
         return <LegacyPaymentsSubPage />;
       case 8:
@@ -521,11 +526,11 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
       case 31:
         return <ModularQuantumProcessorsSubPage />;
       case 32:
-        return <HttpsMagnoliaChrome164SubPage onNavigateToTool={onNavigateToTool} />;
+        return <HttpsMagnoliaChrome164SubPage onNavigateToTool={handleOpenTool} />;
       case 33:
         return <DausosVpnSubPage />;
       case 34:
-        return <BitcoinExposedKeysSubPage onNavigateToTool={onNavigateToTool} />;
+        return <BitcoinExposedKeysSubPage onNavigateToTool={handleOpenTool} />;
       case 35:
         return <EuQuantumActProposalSubPage />;
       case 36:
@@ -556,7 +561,7 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
             <div className="pt-2">
               <button
                 type="button"
-                onClick={() => onNavigateToTool('pqc_cbom')}
+                onClick={() => handleOpenTool('pqc_cbom')}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#06B6D4] hover:bg-cyan-400 text-[#06090E] text-xs font-mono font-bold transition-colors cursor-pointer"
               >
                 <span>{ui.actionPlanLabels.openLinkedToolBtn} (CBOM)</span>
@@ -576,7 +581,7 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
         );
       }
       case 46:
-        return <BanksNsaAdvisorySubPage onNavigateToTool={onNavigateToTool} />;
+        return <BanksNsaAdvisorySubPage onNavigateToTool={handleOpenTool} />;
       case 47:
         return <DompePharmaCaseStudySubPage />;
       case 48:
@@ -588,7 +593,7 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
       case 49:
         return (
           <BcgPqcCostSubPage
-            onNavigateToTool={onNavigateToTool}
+            onNavigateToTool={handleOpenTool}
             onOpenModuleById={(id) => handleOpenLinkedModule(id)}
           />
         );
@@ -810,295 +815,34 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
           </div>
         </section>
 
-        {/* Guided Entry Wizard */}
-        {!wizardReady ? (
-          <section
-            id="cyber-hub-entry-wizard"
-            className="bg-[#0B111A] border border-slate-700/90 rounded-2xl p-5 sm:p-8 space-y-6"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="space-y-1">
-                <span className="inline-block text-[11px] font-mono font-bold uppercase tracking-wider text-[#06B6D4]">
-                  {wizardMode === null ? w10('step1Badge') : w10('step2Badge')}
-                </span>
-                <h2 className="text-lg sm:text-2xl font-display font-bold text-white">
-                  {wizardMode === null
-                    ? w10('title')
-                    : wizardMode === 'urgency'
-                    ? w10('step2UrgencyT')
-                    : wizardMode === 'steps'
-                    ? w10('step2StepsT')
-                    : w10('step2RegT')}
-                </h2>
-                {wizardMode === null && (
-                  <p className="text-sm text-slate-400 max-w-2xl">{w10('subtitle')}</p>
-                )}
-              </div>
-
-              {wizardMode !== null && (
-                <button
-                  type="button"
-                  onClick={() => setWizardMode(null)}
-                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#0E1621] hover:bg-slate-800 border border-slate-700 text-xs font-mono text-slate-200 cursor-pointer transition-colors"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>{w10('backBtn')}</span>
-                </button>
-              )}
-            </div>
-
-            {wizardMode === null && (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <button
-                  id="cyber-wizard-choice-urgency"
-                  type="button"
-                  onClick={() => setWizardMode('urgency')}
-                  className="group text-left bg-[#0E1621] hover:bg-[#131E2E] border border-slate-700 hover:border-[#F59E0B] rounded-xl p-5 sm:p-6 space-y-3 transition-colors cursor-pointer"
-                >
-                  <div className="w-10 h-10 rounded-lg bg-[#F59E0B]/15 border border-[#F59E0B]/40 flex items-center justify-center text-[#F59E0B]">
-                    <AlertTriangle className="w-5 h-5" />
-                  </div>
-                  <h3 className="text-base font-display font-bold text-white group-hover:text-[#FBBF24] transition-colors">
-                    {w10('choiceUrgencyT')}
-                  </h3>
-                  <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-                    {w10('choiceUrgencyD')}
-                  </p>
-                  <span className="inline-flex items-center gap-1 text-xs font-mono font-bold text-[#F59E0B]">
-                    <span>{allUrgencyCounts.urgent} / {allUrgencyCounts.medium} / {allUrgencyCounts.long}</span>
-                    <ChevronRight className="w-4 h-4" />
-                  </span>
-                </button>
-
-                <button
-                  id="cyber-wizard-choice-steps"
-                  type="button"
-                  onClick={() => setWizardMode('steps')}
-                  className="group text-left bg-[#0E1621] hover:bg-[#131E2E] border border-slate-700 hover:border-[#06B6D4] rounded-xl p-5 sm:p-6 space-y-3 transition-colors cursor-pointer"
-                >
-                  <div className="w-10 h-10 rounded-lg bg-[#06B6D4]/15 border border-[#06B6D4]/40 flex items-center justify-center text-[#06B6D4]">
-                    <ListOrdered className="w-5 h-5" />
-                  </div>
-                  <h3 className="text-base font-display font-bold text-white group-hover:text-[#06B6D4] transition-colors">
-                    {w10('choiceStepsT')}
-                  </h3>
-                  <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-                    {w10('choiceStepsD')}
-                  </p>
-                  <span className="inline-flex items-center gap-1 text-xs font-mono font-bold text-[#06B6D4]">
-                    <span>STEP 1 → 2 → 3</span>
-                    <ChevronRight className="w-4 h-4" />
-                  </span>
-                </button>
-
-                <button
-                  id="cyber-wizard-choice-regulation"
-                  type="button"
-                  onClick={() => setWizardMode('regulation')}
-                  className="group text-left bg-[#0E1621] hover:bg-[#131E2E] border border-slate-700 hover:border-[#10B981] rounded-xl p-5 sm:p-6 space-y-3 transition-colors cursor-pointer"
-                >
-                  <div className="w-10 h-10 rounded-lg bg-[#10B981]/15 border border-[#10B981]/40 flex items-center justify-center text-[#00E676]">
-                    <Scale className="w-5 h-5" />
-                  </div>
-                  <h3 className="text-base font-display font-bold text-white group-hover:text-[#00E676] transition-colors">
-                    {w10('choiceRegT')}
-                  </h3>
-                  <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-                    {w10('choiceRegD')}
-                  </p>
-                  <span className="inline-flex items-center gap-1 text-xs font-mono font-bold text-[#00E676]">
-                    <span>5+ · {CYBER_HUB_MODULES.length} {w10('modulesCountWord')}</span>
-                    <ChevronRight className="w-4 h-4" />
-                  </span>
-                </button>
-              </div>
-            )}
-
-            {wizardMode === 'urgency' && (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {[
-                  {
-                    id: 'Urgente Adesso' as CyberUrgency,
-                    label: ui.urgencyNow,
-                    count: allUrgencyCounts.urgent,
-                    dot: 'bg-red-500',
-                    border: 'hover:border-[#F59E0B]',
-                    text: 'text-[#F59E0B]',
-                  },
-                  {
-                    id: 'Prossimi 2–4 Anni' as CyberUrgency,
-                    label: ui.urgencyMid,
-                    count: allUrgencyCounts.medium,
-                    dot: 'bg-yellow-400',
-                    border: 'hover:border-yellow-400',
-                    text: 'text-yellow-300',
-                  },
-                  {
-                    id: 'Medio-Lungo Termine' as CyberUrgency,
-                    label: ui.urgencyLong,
-                    count: allUrgencyCounts.long,
-                    dot: 'bg-[#06B6D4]',
-                    border: 'hover:border-[#06B6D4]',
-                    text: 'text-[#06B6D4]',
-                  },
-                ].map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveTab('panoramica');
-                      setRegulationFilter('Tutte le normative');
-                      setUrgencyFilter(opt.id);
-                      resetInlineSelectionForNewFilter();
-                      setWizardReady(true);
-                    }}
-                    className={`text-left bg-[#0E1621] hover:bg-[#131E2E] border border-slate-700 ${opt.border} rounded-xl p-5 space-y-2.5 transition-colors cursor-pointer`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-2 text-sm font-mono font-bold text-white">
-                        <span className={`w-2.5 h-2.5 rounded-full ${opt.dot}`} />
-                        {opt.label}
-                      </span>
-                      <span className={`text-xs font-mono font-bold tabular-nums ${opt.text}`}>
-                        {opt.count} {w10('modulesCountWord')}
-                      </span>
-                    </div>
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab('panoramica');
-                    setRegulationFilter('Tutte le normative');
-                    setUrgencyFilter('all');
-                    resetInlineSelectionForNewFilter();
-                    setWizardReady(true);
-                  }}
-                  className="md:col-span-3 text-center py-2.5 rounded-lg bg-[#0E1621] hover:bg-slate-800 border border-slate-700 text-xs font-mono text-slate-200 cursor-pointer transition-colors"
-                >
-                  {w10('showAllUrgenciesBtn')} ({CYBER_HUB_MODULES.length})
-                </button>
-              </div>
-            )}
-
-            {wizardMode === 'steps' && (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {(
-                  [
-                    {
-                      step: 1 as const,
-                      title: w10('step1Title'),
-                      hint: w10('step1Hint'),
-                      border: 'hover:border-[#06B6D4]',
-                      accent: 'text-[#06B6D4]',
-                      count: GUIDED_STEP_MODULE_IDS[1].length,
-                    },
-                    {
-                      step: 2 as const,
-                      title: w10('step2Title'),
-                      hint: w10('step2Hint'),
-                      border: 'hover:border-[#F59E0B]',
-                      accent: 'text-[#F59E0B]',
-                      count: GUIDED_STEP_MODULE_IDS[2].length,
-                    },
-                    {
-                      step: 3 as const,
-                      title: w10('step3Title'),
-                      hint: w10('step3Hint'),
-                      border: 'hover:border-[#10B981]',
-                      accent: 'text-[#00E676]',
-                      count: GUIDED_STEP_MODULE_IDS[3].length,
-                    },
-                  ]
-                ).map((item) => (
-                  <button
-                    key={item.step}
-                    type="button"
-                    onClick={() => {
-                      setActiveTab('panoramica');
-                      setUrgencyFilter('all');
-                      setRegulationFilter('Tutte le normative');
-                      setGuidedStepChoice(item.step);
-                      resetInlineSelectionForNewFilter();
-                      setWizardReady(true);
-                    }}
-                    className={`text-left bg-[#0E1621] hover:bg-[#131E2E] border border-slate-700 ${item.border} rounded-xl p-5 space-y-2.5 transition-colors cursor-pointer`}
-                  >
-                    <div className="flex items-center justify-between gap-2 text-xs font-mono font-bold">
-                      <span className={item.accent}>STEP {item.step}</span>
-                      <span className="text-slate-400 tabular-nums">
-                        {item.count} {w10('modulesCountWord')}
-                      </span>
-                    </div>
-                    <h3 className="text-base font-display font-bold text-white">{item.title}</h3>
-                    <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">{item.hint}</p>
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab('panoramica');
-                    setUrgencyFilter('all');
-                    setRegulationFilter('Tutte le normative');
-                    setGuidedStepChoice('all');
-                    resetInlineSelectionForNewFilter();
-                    setWizardReady(true);
-                  }}
-                  className="md:col-span-3 text-center py-2.5 rounded-lg bg-[#0E1621] hover:bg-slate-800 border border-slate-700 text-xs font-mono text-slate-200 cursor-pointer transition-colors"
-                >
-                  {w10('showAllStepsModules')}
-                </button>
-              </div>
-            )}
-
-            {wizardMode === 'regulation' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                {CYBER_REGULATION_OPTIONS.map((reg) => {
-                  const label = reg === 'Tutte le normative' ? ui.allRegulationsLabel : reg;
-                  const count = regulationCounts[reg] ?? 0;
-                  return (
-                    <button
-                      key={reg}
-                      type="button"
-                      onClick={() => {
-                        setActiveTab('panoramica');
-                        setUrgencyFilter('all');
-                        setRegulationFilter(reg as 'Tutte le normative' | CyberRegulation);
-                        resetInlineSelectionForNewFilter();
-                        setWizardReady(true);
-                      }}
-                      className="flex items-center justify-between gap-3 bg-[#0E1621] hover:bg-[#131E2E] border border-slate-700 hover:border-[#10B981] rounded-xl p-4 text-left transition-colors cursor-pointer"
-                    >
-                      <span className="text-sm font-mono font-bold text-white">{label}</span>
-                      <span className="text-xs font-mono font-bold text-[#00E676] tabular-nums shrink-0">
-                        {count}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </section>
+        {/* 4th Layer: Profile Selector -> Persistent Profile Bar + Unified Urgency-by-Profile Catalog */}
+        {!isCatalogVisible ? (
+          <CyberProfilePicker
+            language={language}
+            currentChoice={profileChoice}
+            onSelectProfile={handleSelectProfile}
+            onSkip={handleSkipProfile}
+          />
         ) : (
-          <div
-            id="cyber-hub-active-wizard"
-            className="bg-[#0B111A] border border-slate-700/90 rounded-2xl p-4 sm:p-6 space-y-5"
-          >
-            {/* Compact Wizard Navigation Bar once a path is selected */}
-            <section className="space-y-3 pb-4 border-b border-slate-800">
-              <div className="flex flex-wrap items-center justify-between gap-2.5">
-                <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
-                  <Compass className="w-4 h-4 text-[#06B6D4] shrink-0" />
-                  <span className="text-white font-bold">
-                    {wizardMode === 'urgency'
-                      ? w10('choiceUrgencyT')
-                      : wizardMode === 'steps'
-                      ? w10('choiceStepsT')
-                      : w10('choiceRegT')}
-                  </span>
-                </div>
+          <div className="space-y-5">
+            <CyberProfileBar
+              language={language}
+              profileId={activeProfileId}
+              onChangeProfile={handleOpenProfileChanger}
+            />
 
-                <div className="flex flex-wrap items-center gap-2">
+            <div
+              id="cyber-hub-active-wizard"
+              className="bg-[#0B111A] border border-slate-700/90 rounded-2xl p-4 sm:p-6 space-y-5"
+            >
+              {/* Compact Urgency-by-Profile Navigation Bar */}
+              <section className="space-y-3 pb-4 border-b border-slate-800">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+                    <Compass className="w-4 h-4 text-[#06B6D4] shrink-0" />
+                    <span className="text-white font-bold">{w10('choiceUrgencyT')}</span>
+                  </div>
+
                   <button
                     type="button"
                     onClick={() => setShowAdvancedControls((v) => !v)}
@@ -1109,26 +853,16 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
                       {showAdvancedControls ? w10('hideFiltersBtn') : w10('showFiltersBtn')}
                     </span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={resetWizard}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#06B6D4]/15 hover:bg-[#06B6D4] border border-[#06B6D4]/60 text-[11px] font-mono font-bold text-[#06B6D4] hover:text-[#06090E] cursor-pointer transition-colors"
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5" />
-                    <span>{w10('changePathBtn')}</span>
-                  </button>
                 </div>
-              </div>
 
-              {/* Quick switchers matching chosen categorization */}
-              {wizardMode === 'urgency' && (
+                {/* Urgency subcategory pills */}
                 <div className="flex flex-wrap items-center gap-2">
                   {(
                     [
-                      { id: 'all' as UrgencyFilter, label: `${ui.urgencyAll} (${allUrgencyCounts.all})` },
-                      { id: 'Urgente Adesso' as UrgencyFilter, label: `${ui.urgencyNow} (${allUrgencyCounts.urgent})` },
-                      { id: 'Prossimi 2–4 Anni' as UrgencyFilter, label: `${ui.urgencyMid} (${allUrgencyCounts.medium})` },
-                      { id: 'Medio-Lungo Termine' as UrgencyFilter, label: `${ui.urgencyLong} (${allUrgencyCounts.long})` },
+                      { id: 'all' as UrgencyFilter, label: `${ui.urgencyAll} (${urgencyCounts.all})` },
+                      { id: 'Urgente Adesso' as UrgencyFilter, label: `${ui.urgencyNow} (${urgencyCounts.urgent})` },
+                      { id: 'Prossimi 2–4 Anni' as UrgencyFilter, label: `${ui.urgencyMid} (${urgencyCounts.medium})` },
+                      { id: 'Medio-Lungo Termine' as UrgencyFilter, label: `${ui.urgencyLong} (${urgencyCounts.long})` },
                     ]
                   ).map((opt) => (
                     <button
@@ -1148,98 +882,7 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
                     </button>
                   ))}
                 </div>
-              )}
-
-              {wizardMode === 'steps' && (
-                <div className="space-y-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {(
-                      [
-                        { id: 1 as GuidedStepChoice, label: `STEP 1: ${ui.step1Label}` },
-                        { id: 2 as GuidedStepChoice, label: `STEP 2: ${ui.step2Label}` },
-                        { id: 3 as GuidedStepChoice, label: `STEP 3: ${ui.step3Label}` },
-                        { id: 'all' as GuidedStepChoice, label: w10('showAllStepsModules') },
-                      ]
-                    ).map((opt) => (
-                      <button
-                        key={String(opt.id)}
-                        type="button"
-                        onClick={() => {
-                          setGuidedStepChoice(opt.id);
-                          resetInlineSelectionForNewFilter();
-                        }}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-mono font-semibold border cursor-pointer transition-colors ${
-                          guidedStepChoice === opt.id
-                            ? 'bg-[#06B6D4]/20 border-[#06B6D4] text-[#06B6D4]'
-                            : 'bg-[#0E1621] border-slate-700 text-slate-300 hover:border-slate-500'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                  {guidedStepChoice !== 'all' && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[#0E1621] border border-slate-700/80 px-4 py-3">
-                      <div className="space-y-0.5">
-                        <p className="text-xs font-mono font-bold text-white">
-                          STEP {guidedStepChoice}:{' '}
-                          {guidedStepChoice === 1
-                            ? w10('step1Title')
-                            : guidedStepChoice === 2
-                            ? w10('step2Title')
-                            : w10('step3Title')}
-                        </p>
-                        <p className="text-xs text-slate-400">
-                          {guidedStepChoice === 1
-                            ? w10('step1Hint')
-                            : guidedStepChoice === 2
-                            ? w10('step2Hint')
-                            : w10('step3Hint')}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (guidedStepChoice === 1) onNavigateToTool('pqc_cbom');
-                          else if (guidedStepChoice === 2) handleOpenLinkedModule(2);
-                          else onNavigateToTool('pqc_locker');
-                        }}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#06B6D4] hover:bg-cyan-400 text-[#06090E] text-xs font-mono font-bold cursor-pointer whitespace-nowrap shrink-0"
-                      >
-                        <span>{w10('openStepToolBtn')}</span>
-                        <ChevronRight className="w-4 h-4" />
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {wizardMode === 'regulation' && (
-                <div className="flex flex-wrap items-center gap-2">
-                  {CYBER_REGULATION_OPTIONS.map((reg) => {
-                    const label = reg === 'Tutte le normative' ? ui.allRegulationsLabel : reg;
-                    const count = regulationCounts[reg] ?? 0;
-                    return (
-                      <button
-                        key={reg}
-                        type="button"
-                        onClick={() => {
-                          setRegulationFilter(reg as 'Tutte le normative' | CyberRegulation);
-                          resetInlineSelectionForNewFilter();
-                        }}
-                        className={`px-3 py-1.5 rounded-full text-xs font-mono font-semibold border cursor-pointer transition-colors ${
-                          regulationFilter === reg
-                            ? 'bg-[#10B981]/20 border-[#10B981] text-[#00E676]'
-                            : 'bg-[#0E1621] border-slate-700 text-slate-300 hover:border-slate-500'
-                        }`}
-                      >
-                        {label} ({count})
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
+              </section>
 
             {/* Progress Bar & Clickable Sequence Strip inside the Wizard */}
             {filteredModules.length > 0 && (
@@ -1282,6 +925,8 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
                         onClick={() => {
                           setCrossLinkModuleId(null);
                           setExpandedWizardModuleId(rawMod.id);
+                          setInlineToolTarget(null);
+                          setCbomSummary(readStoredCbomSummary());
                           setIsInlineCollapsed(false);
                           setWizardPathCompleted(false);
                           scrollToInlineWizardModule();
@@ -1333,13 +978,6 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>{w10('restartQueueBtn')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={resetWizard}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#10B981] hover:bg-emerald-400 text-[#06090E] text-xs font-mono font-bold cursor-pointer"
-                  >
-                    <span>{w10('changePathBtn')}</span>
                   </button>
                 </div>
               </section>
@@ -1426,7 +1064,11 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
 
                     <button
                       type="button"
-                      onClick={() => setIsInlineCollapsed(true)}
+                      onClick={() => {
+                        setInlineToolTarget(null);
+                        setCbomSummary(readStoredCbomSummary());
+                        setIsInlineCollapsed(true);
+                      }}
                       className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B111A] hover:bg-slate-800 border border-slate-700 text-[11px] font-mono text-slate-300 hover:text-white cursor-pointer whitespace-nowrap shrink-0 self-start"
                     >
                       <ChevronUp className="w-3.5 h-3.5" />
@@ -1529,20 +1171,80 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
                               </li>
                             ))}
                           </ul>
-                          {expandedMod.routeKind === 'existing' && expandedMod.targetSectorId && (
-                            <div className="pt-2">
-                              <button
-                                type="button"
-                                onClick={() => onNavigateToTool(expandedMod.targetSectorId!)}
-                                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0B111A] hover:bg-[#06B6D4] border border-[#06B6D4]/70 text-[#06B6D4] hover:text-[#06090E] text-xs font-mono font-bold transition-colors cursor-pointer"
-                              >
-                                <ExternalLink className="w-3.5 h-3.5" />
-                                <span>{w10('launchExternalToolBtn')}</span>
-                              </button>
-                            </div>
-                          )}
+                          {expandedMod.routeKind === 'existing' &&
+                            expandedMod.targetSectorId &&
+                            inlineToolTarget !== expandedMod.targetSectorId && (
+                              <div className="pt-2">
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenTool(expandedMod.targetSectorId!)}
+                                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#06B6D4] hover:bg-cyan-400 border border-[#06B6D4] text-[#06090E] text-xs font-mono font-bold transition-colors cursor-pointer"
+                                >
+                                  <span>{w10('launchExternalToolBtn')}</span>
+                                  <ChevronRight className="w-4 h-4" />
+                                </button>
+                              </div>
+                            )}
                         </section>
                       </div>
+                    )}
+
+                    {/* Embedded Operational Tool Panel (stays INSIDE the same wizard module) */}
+                    {inlineToolTarget && (
+                      <section
+                        id="cyber-inline-tool-panel"
+                        className="scroll-mt-4 rounded-xl border-2 border-[#06B6D4]/75 bg-[#06090E] overflow-hidden"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-[#0B111A] border-b border-slate-800">
+                          <div className="flex flex-wrap items-center gap-2 text-xs font-mono min-w-0">
+                            <span className="px-2 py-0.5 rounded bg-[#06B6D4]/20 border border-[#06B6D4]/60 text-[#06B6D4] font-bold uppercase tracking-wide">
+                              {w10('inlineToolBadge')}
+                            </span>
+                            <span className="text-white font-bold truncate">
+                              {INLINE_TOOL_LABELS[inlineToolTarget]}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handleCloseInlineTool}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0E1621] hover:bg-slate-800 border border-slate-700 text-[11px] font-mono font-semibold text-slate-200 hover:text-white cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                            <span>{w10('closeInlineToolBtn')}</span>
+                          </button>
+                        </div>
+
+                        <div className="p-3 sm:p-5">
+                          {inlineToolTarget === 'pqc_cbom' ? (
+                            <CbomScanner onBack={handleCloseInlineTool} />
+                          ) : inlineToolTarget === 'pqc_locker' ? (
+                            <QuantumLocker onBack={handleCloseInlineTool} />
+                          ) : inlineToolTarget === 'pqc_keygen' ? (
+                            <QuantumKeyGen onBack={handleCloseInlineTool} />
+                          ) : inlineToolTarget === 'pqc_chat' ? (
+                            <div className="max-h-[78vh] overflow-y-auto">
+                              <QuantumChat onBack={handleCloseInlineTool} />
+                            </div>
+                          ) : inlineToolTarget === 'send_to_ibm' ? (
+                            <div className="max-h-[78vh] overflow-y-auto">
+                              <IBMQuantumInterface onBack={handleCloseInlineTool} />
+                            </div>
+                          ) : inlineToolTarget === 'send_to_dama' ? (
+                            <div className="max-h-[78vh] overflow-y-auto">
+                              <SendToDamaInterface onBack={handleCloseInlineTool} />
+                            </div>
+                          ) : inlineToolTarget === 'agent_ai' ? (
+                            <div className="max-h-[78vh] overflow-y-auto">
+                              <TestPage
+                                currentUser={currentUser}
+                                onBack={handleCloseInlineTool}
+                                onOpenIbm={() => handleOpenTool('send_to_ibm')}
+                                setSharedQasm={setSharedQasm}
+                              />
+                            </div>
+                          ) : null}
+                        </div>
+                      </section>
                     )}
                   </div>
 
@@ -1644,7 +1346,7 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
                         }
                         className="w-full bg-[#06090E] border border-slate-700/80 focus:border-[#06B6D4] rounded-lg px-3.5 py-2.5 text-sm font-mono text-slate-200 outline-none cursor-pointer"
                       >
-                        {CYBER_REGULATION_OPTIONS.map((reg) => (
+                        {(['Tutte le normative', ...orderedRegulations] as Array<'Tutte le normative' | CyberRegulation>).map((reg) => (
                           <option key={reg} value={reg} className="bg-[#0B111A] text-white">
                             {reg === 'Tutte le normative' ? ui.allRegulationsLabel : reg}
                           </option>
@@ -1653,57 +1355,7 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[11px] font-mono uppercase tracking-wider text-slate-500 mr-1">
-                        {ui.urgencyLabel}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setUrgencyFilter('all')}
-                        className={`px-3 py-1 rounded-full text-xs font-mono border cursor-pointer ${
-                          urgencyFilter === 'all'
-                            ? 'bg-[#06B6D4]/20 border-[#06B6D4] text-[#06B6D4]'
-                            : 'bg-[#0E1621] border-slate-700 text-slate-300'
-                        }`}
-                      >
-                        {ui.urgencyAll} ({urgencyCounts.all})
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setUrgencyFilter('Urgente Adesso')}
-                        className={`px-3 py-1 rounded-full text-xs font-mono border cursor-pointer ${
-                          urgencyFilter === 'Urgente Adesso'
-                            ? 'bg-[#F59E0B]/20 border-[#F59E0B] text-[#F59E0B]'
-                            : 'bg-[#0E1621] border-slate-700 text-slate-300'
-                        }`}
-                      >
-                        {ui.urgencyNow} ({urgencyCounts.urgent})
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setUrgencyFilter('Prossimi 2–4 Anni')}
-                        className={`px-3 py-1 rounded-full text-xs font-mono border cursor-pointer ${
-                          urgencyFilter === 'Prossimi 2–4 Anni'
-                            ? 'bg-yellow-500/20 border-yellow-400 text-yellow-300'
-                            : 'bg-[#0E1621] border-slate-700 text-slate-300'
-                        }`}
-                      >
-                        {ui.urgencyMid} ({urgencyCounts.medium})
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setUrgencyFilter('Medio-Lungo Termine')}
-                        className={`px-3 py-1 rounded-full text-xs font-mono border cursor-pointer ${
-                          urgencyFilter === 'Medio-Lungo Termine'
-                            ? 'bg-[#06B6D4]/20 border-[#06B6D4] text-[#06B6D4]'
-                            : 'bg-[#0E1621] border-slate-700 text-slate-300'
-                        }`}
-                      >
-                        {ui.urgencyLong} ({urgencyCounts.long})
-                      </button>
-                    </div>
-
+                  <div className="flex flex-wrap items-center justify-end gap-2.5">
                     <div className="flex items-center gap-1.5">
                       <span className="text-[11px] font-mono uppercase tracking-wider text-slate-500">
                         {ui.statusFilterLabel}
@@ -1797,7 +1449,7 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
               )}
             </div>
 
-        {/* 3-Column Module Grid */}
+        {/* Grouped Urgency Subcategories (3-Column Grid inside each band, sorted by profile relevance) */}
         {filteredModules.length === 0 ? (
           <div className="bg-[#0E1621] border border-slate-800 rounded-xl p-10 text-center space-y-3">
             <p className="text-base font-display font-semibold text-white">{ui.emptyTitle}</p>
@@ -1811,8 +1463,67 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredModules.map((rawMod) => {
+          <div className="space-y-8">
+            {(
+              [
+                {
+                  id: 'Urgente Adesso' as CyberUrgency,
+                  label: ui.urgencyNow,
+                  dot: 'bg-red-500',
+                  border: 'border-[#F59E0B]/45',
+                  bg: 'bg-[#F59E0B]/10',
+                  text: 'text-[#F59E0B]',
+                },
+                {
+                  id: 'Prossimi 2–4 Anni' as CyberUrgency,
+                  label: ui.urgencyMid,
+                  dot: 'bg-yellow-400',
+                  border: 'border-yellow-400/40',
+                  bg: 'bg-yellow-400/10',
+                  text: 'text-yellow-300',
+                },
+                {
+                  id: 'Medio-Lungo Termine' as CyberUrgency,
+                  label: ui.urgencyLong,
+                  dot: 'bg-[#06B6D4]',
+                  border: 'border-[#06B6D4]/40',
+                  bg: 'bg-[#06B6D4]/10',
+                  text: 'text-[#06B6D4]',
+                },
+              ]
+            ).map((band) => {
+              const bandMods = filteredModules.filter((m) => m.urgency === band.id);
+              if (bandMods.length === 0) return null;
+              const altaCount = activeProfileId
+                ? bandMods.filter((m) => getModuleRelevance(m.code, activeProfileId) === 'alta').length
+                : 0;
+
+              return (
+                <section key={band.id} className="space-y-4">
+                  <div
+                    className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border ${band.border} ${band.bg} px-4 py-3`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${band.dot}`} />
+                      <h3 className={`text-sm sm:text-base font-mono font-bold uppercase tracking-wide ${band.text}`}>
+                        {band.label}
+                      </h3>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums">
+                      {altaCount > 0 && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#10B981]/15 border border-[#10B981]/50 text-[10px] font-bold uppercase text-[#00E676]">
+                          <Check className="w-3 h-3 shrink-0" />
+                          <span>{altaCount} · {p10('recommendedBadge')}</span>
+                        </span>
+                      )}
+                      <span className="text-slate-200 font-semibold">
+                        {bandMods.length} {w10('modulesCountWord')}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {bandMods.map((rawMod) => {
               const mod = localizeCyberModule(rawMod, language);
               const isActive = mod.status === 'ATTIVO';
               const isCineca =
@@ -1833,6 +1544,9 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
               const isPlanOpen = !!expandedPlanIds[mod.id];
               const isCardExpanded = activeInlineModuleId === mod.id && crossLinkModuleId === null;
               const isCardDone = !!completedWizardModuleIds[mod.id];
+              const profileRel = activeProfileId
+                ? getModuleRelevance(mod.code, activeProfileId)
+                : null;
 
               return (
                 <article
@@ -1891,6 +1605,21 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
                         <span className="text-slate-500 tabular-nums">{mod.code}</span>
                       </div>
                     </div>
+
+                    {profileRel && (
+                      <div className="flex items-center gap-2 text-[10px] font-mono font-bold uppercase tracking-wide">
+                        {profileRel === 'alta' ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#10B981]/15 border border-[#10B981]/60 text-[#00E676]">
+                            <Check className="w-3 h-3 shrink-0" />
+                            <span>{p10('recommendedBadge')}</span>
+                          </span>
+                        ) : profileRel === 'media' ? (
+                          <span className="text-slate-400">{p10('relevanceMedium')}</span>
+                        ) : (
+                          <span className="text-slate-500">{p10('relevanceLow')}</span>
+                        )}
+                      </div>
+                    )}
 
                     {/* Uppercase Title */}
                     <h2 className="text-sm font-mono font-bold uppercase tracking-wide text-white leading-snug">
@@ -2036,9 +1765,14 @@ export default function CyberQuantumHub({ onBack, onNavigateToTool }: Props) {
                   </div>
                 </article>
               );
+                    })}
+                  </div>
+                </section>
+              );
             })}
           </div>
         )}
+            </div>
           </div>
         )}
       </div>
