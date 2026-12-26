@@ -2028,11 +2028,15 @@ export { generateSolBundleQuboQaoa } from './quantumSolvers/quboQaoa';
 export { generateSolBundleNoxVqe } from './quantumSolvers/noxVqe';
 // A10 QUBO Clustering — BLOCCO 15
 export { generateSolBundleQuboClustering } from './quantumSolvers/quboClustering';
-
 // A8 QUBO Coverage — BLOCCO 20
 export { generateSolBundleQuboCoverage } from './quantumSolvers/quboCoverage';
 // D1 QUBO Monte Carlo — BLOCCO 21
 export { generateSolBundleQuboMontecarlo } from './quantumSolvers/quboMontecarlo';
-
 // Discovery QML — BLOCCO QML-1
-export { generateDiscoveryBundleQmlKernel } from './discoveryCatalog/qmlKernel';
+export { generateDiscoveryBundleQmlKernel } from './discoverySolvers/qmlKernel';
+// Discovery QUBO — BLOCCO QUBO-1
+export { generateDiscoveryBundleQuboGeneric } from './discoverySolvers/quboGeneric';
+// Discovery funnel — BLOCCO FUNNEL-1
+export { generateDiscoveryBundleFunnelGeneric } from './discoverySolvers/funnelGeneric';
+// Discovery simulazione — BLOCCO SIM-1
+export { generateDiscoveryBundleSimulazioneGeneric } from './discoverySolvers/simulazioneGeneric';

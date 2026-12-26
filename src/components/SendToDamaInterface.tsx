@@ -51,6 +51,9 @@ import {
   ValidationResult,
   diagnoseCinecaError,
   generateDiscoveryBundleQmlKernel,
+  generateDiscoveryBundleQuboGeneric,
+  generateDiscoveryBundleFunnelGeneric,
+  generateDiscoveryBundleSimulazioneGeneric,
   generateNoxBundle,
   generateSolBundle,
   generateSolBundleQuboBusiness,
@@ -510,7 +513,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
   const [forceShowOpportunities, setForceShowOpportunities] = useState<boolean>(false);
   const [isDiagnosticsOpenFromNav, setIsDiagnosticsOpenFromNav] = useState<boolean>(false);
 
-    // Research wizard state (catalogo di scoperta)
+        // Research wizard state (catalogo di scoperta)
   const [researchWizardStep, setResearchWizardStep] = useState<1 | 2 | 3 | 4>(1);
   const [researchCategory, setResearchCategory] = useState<CategoryName | null>(null);
   const [researchScenario, setResearchScenario] = useState<DiscoveryScenario | null>(null);
@@ -519,6 +522,17 @@ export default function SendToDamaInterface({ onBack }: Props) {
   const [researchQmlReps, setResearchQmlReps] = useState<number>(2);
   const [researchQmlEntanglement, setResearchQmlEntanglement] = useState<'linear' | 'full' | 'circular'>('linear');
   const [researchQmlShots, setResearchQmlShots] = useState<number>(1024);
+  const [researchQuboNumNodes, setResearchQuboNumNodes] = useState<number>(5);
+  const [researchQuboCardinality, setResearchQuboCardinality] = useState<number>(3);
+  const [researchQuboEdgesText, setResearchQuboEdgesText] = useState<string>('0-1, 1-2, 2-3, 3-4, 0-4');
+  const [researchQuboWeightsText, setResearchQuboWeightsText] = useState<string>('');
+  const [researchFunnelNumCandidates, setResearchFunnelNumCandidates] = useState<number>(5);
+  const [researchFunnelStages, setResearchFunnelStages] = useState<number>(3);
+  const [researchFunnelTopK, setResearchFunnelTopK] = useState<number>(3);
+  const [researchFunnelThreshold, setResearchFunnelThreshold] = useState<number>(0.5);
+  const [researchSimProblemSize, setResearchSimProblemSize] = useState<number>(10000);
+  const [researchSimCpuCores, setResearchSimCpuCores] = useState<number>(8);
+  const [researchSimMaxIter, setResearchSimMaxIter] = useState<number>(100);
 
   // Ripristino silenzioso parametri da localStorage, ma il wizard riparte sempre da Step 1 (Seleziona categoria)
   useEffect(() => {
@@ -899,6 +913,54 @@ export default function SendToDamaInterface({ onBack }: Props) {
         }
       }
       // === fine Discovery QML ===
+
+            // === Discovery QUBO — BLOCCO QUBO-1 ===
+      if (selectedScenario.id.startsWith('discovery-')) {
+        const discoveryScenario = DISCOVERY_ALL.find(
+          (s) => s.id === selectedScenario.id
+        );
+        if (discoveryScenario?.archetype === 'QUBO') {
+          return generateDiscoveryBundleQuboGeneric(
+            selectedScenario,
+            solParams,
+            schemaValidation.data,
+            effectiveExecutionMode
+          );
+        }
+      }
+      // === fine Discovery QUBO ===
+
+            // === Discovery funnel — BLOCCO FUNNEL-1 ===
+      if (selectedScenario.id.startsWith('discovery-')) {
+        const discoveryScenario = DISCOVERY_ALL.find(
+          (s) => s.id === selectedScenario.id
+        );
+        if (discoveryScenario?.archetype === 'funnel') {
+          return generateDiscoveryBundleFunnelGeneric(
+            selectedScenario,
+            solParams,
+            schemaValidation.data,
+            effectiveExecutionMode
+          );
+        }
+      }
+      // === fine Discovery funnel ===
+
+            // === Discovery simulazione — BLOCCO SIM-1 ===
+      if (selectedScenario.id.startsWith('discovery-')) {
+        const discoveryScenario = DISCOVERY_ALL.find(
+          (s) => s.id === selectedScenario.id
+        );
+        if (discoveryScenario?.archetype === 'simulazione') {
+          return generateDiscoveryBundleSimulazioneGeneric(
+            selectedScenario,
+            solParams,
+            schemaValidation.data,
+            effectiveExecutionMode
+          );
+        }
+      }
+      // === fine Discovery simulazione ===
 
       return generateSolBundle(
         selectedScenario,
@@ -1622,158 +1684,311 @@ export default function SendToDamaInterface({ onBack }: Props) {
             </div>
           )}
 
-          {/* STEP 3: PARAMETRI */}
-          {researchWizardStep === 3 && researchScenario && (
-            <div className="space-y-6">
-              <div className="rounded-xl border border-slate-800 bg-[#080B12] p-4 space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-display font-semibold text-white">
-                    {researchScenario.title}
-                  </span>
-                  <span className="px-2 py-0.5 rounded border border-purple-500/40 bg-purple-950/35 text-purple-200 text-xs font-mono">
-                    {researchScenario.archetype}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-400">{researchScenario.description}</p>
+                  {/* STEP 3: PARAMETRI */}
+        {researchWizardStep === 3 && researchScenario && (
+          <div className="space-y-6">
+            <div className="rounded-xl border border-slate-800 bg-[#080B12] p-4 space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-display font-semibold text-white">
+                  {researchScenario.title}
+                </span>
+                <span className="px-2 py-0.5 rounded border border-purple-500/40 bg-purple-950/35 text-purple-200 text-xs font-mono">
+                  {researchScenario.archetype}
+                </span>
               </div>
-
-              {researchScenario.archetype === 'QML' ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                  <div>
-                    <label className="block text-sm font-medium text-slate-200 mb-2">
-                      Dimensione feature (D)
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={20}
-                      value={researchQmlFeatureDimension}
-                      onChange={(e) => setResearchQmlFeatureDimension(Number(e.target.value))}
-                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                    />
-                    <p className="mt-1 text-xs text-slate-400">
-                      Numero di feature per campione (1–20).
-                    </p>
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-slate-200 mb-2">
-                      Reps
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={5}
-                      value={researchQmlReps}
-                      onChange={(e) => setResearchQmlReps(Number(e.target.value))}
-                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-slate-200 mb-2">
-                      Entanglement
-                    </label>
-                    <select
-                      value={researchQmlEntanglement}
-                      onChange={(e) =>
-                        setResearchQmlEntanglement(e.target.value as 'linear' | 'full' | 'circular')
-                      }
-                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-purple-400"
-                    >
-                      <option value="linear">linear</option>
-                      <option value="full">full</option>
-                      <option value="circular">circular</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-slate-200 mb-2">
-                      Shots
-                    </label>
-                    <input
-                      type="number"
-                      min={100}
-                      max={100000}
-                      step={100}
-                      value={researchQmlShots}
-                      onChange={(e) => setResearchQmlShots(Number(e.target.value))}
-                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                    />
-                  </div>
-                </div>
-              ) : (
-                <div className="rounded-xl border border-slate-700/80 bg-[#080B12] p-4 text-sm text-slate-300">
-                  Per l'archetipo <strong className="text-white">{researchScenario.archetype}</strong> la pipeline non è ancora disponibile. Domani aggiungiamo VQE, DFT, MD, funnel, simulazione, ML, MILP, QUBO, DP.
-                </div>
-              )}
+              <p className="text-xs text-slate-400">{researchScenario.description}</p>
             </div>
-          )}
 
-                    {/* STEP 4: RIEPILOGO + CODICE */}
-          {researchWizardStep === 4 && researchScenario && (
-            <div className="space-y-6">
-              <div className="rounded-xl border border-slate-800 bg-[#080B12] p-5 space-y-3">
-                <h3 className="text-base font-display font-semibold text-white">Riepilogo</h3>
-                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-xs sm:text-sm">
-                  <div><dt className="text-slate-400">Categoria</dt><dd className="text-white">{researchScenario.category}</dd></div>
-                  <div><dt className="text-slate-400">Scenario</dt><dd className="text-white">{researchScenario.title}</dd></div>
-                  <div><dt className="text-slate-400">Archetipo</dt><dd className="text-purple-200">{researchScenario.archetype}</dd></div>
-                  <div><dt className="text-slate-400">Destinazione</dt><dd className="text-white">{researchScenario.destination}</dd></div>
-                </dl>
-
-                {researchScenario.archetype === 'QML' ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const discoveryBundle = generateDiscoveryBundleQmlKernel(
-                        researchScenario as unknown as QuantumScenario,
-                        DEFAULT_SOL_PARAMS,
-                        {
-                          featuresMatrix: Array.from({ length: 4 }, (_, i) =>
-                            Array.from({ length: researchQmlFeatureDimension }, (_, j) =>
-                              Number(((i + j) / 10).toFixed(2))
-                            )
-                          ),
-                          targetWeights: [0, 1, 0, 1],
-                          featureDimension: researchQmlFeatureDimension,
-                          reps: researchQmlReps,
-                          entanglement: researchQmlEntanglement,
-                          shots: researchQmlShots,
-                        } as unknown as ValidatedStep1Data,
-                        'emulator'
-                      );
-                      setResearchGeneratedCode(discoveryBundle);
-                    }}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-purple-400 hover:bg-purple-300 text-slate-950 text-sm font-semibold transition-colors cursor-pointer"
+            {researchScenario.archetype === 'QML' ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                <div>
+                  <label className="block text-sm font-medium text-slate-200 mb-2">
+                    Dimensione feature (D)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={researchQmlFeatureDimension}
+                    onChange={(e) => setResearchQmlFeatureDimension(Number(e.target.value))}
+                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
+                  />
+                  <p className="mt-1 text-xs text-slate-400">
+                    Numero di feature per campione (1–20).
+                  </p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-200 mb-2">
+                    Reps
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={5}
+                    value={researchQmlReps}
+                    onChange={(e) => setResearchQmlReps(Number(e.target.value))}
+                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-200 mb-2">
+                    Entanglement
+                  </label>
+                  <select
+                    value={researchQmlEntanglement}
+                    onChange={(e) =>
+                      setResearchQmlEntanglement(e.target.value as 'linear' | 'full' | 'circular')
+                    }
+                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-purple-400"
                   >
-                    <Terminal className="w-4 h-4" />
-                    Genera codice
-                  </button>
-                ) : (
-                  <div className="rounded-lg border border-amber-500/40 bg-amber-950/20 p-3 text-xs text-amber-200">
-                    Per l'archetipo <strong>{researchScenario.archetype}</strong> la generazione automatica del codice non è ancora disponibile.
-                  </div>
-                )}
+                    <option value="linear">linear</option>
+                    <option value="full">full</option>
+                    <option value="circular">circular</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-200 mb-2">
+                    Shots
+                  </label>
+                  <input
+                    type="number"
+                    min={100}
+                    max={100000}
+                    step={100}
+                    value={researchQmlShots}
+                    onChange={(e) => setResearchQmlShots(Number(e.target.value))}
+                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
+                  />
+                </div>
               </div>
+            ) : researchScenario.archetype === 'QUBO' ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                <div>
+                  <label className="block text-sm font-medium text-slate-200 mb-2">
+                    Numero nodi (N)
+                  </label>
+                  <input
+                    type="number"
+                    min={2}
+                    max={256}
+                    value={researchQuboNumNodes}
+                    onChange={(e) => setResearchQuboNumNodes(Number(e.target.value))}
+                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
+                  />
+                  <p className="mt-1 text-xs text-slate-400">
+                    Nodi del grafo (2–256).
+                  </p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-200 mb-2">
+                    Cardinalità (k)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={researchQuboNumNodes}
+                    value={researchQuboCardinality}
+                    onChange={(e) => setResearchQuboCardinality(Number(e.target.value))}
+                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
+                  />
+                  <p className="mt-1 text-xs text-slate-400">
+                    Numero di nodi da selezionare.
+                  </p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-200 mb-2">
+                    Archi (i-j, separati da virgola)
+                  </label>
+                  <input
+                    type="text"
+                    value={researchQuboEdgesText}
+                    onChange={(e) => setResearchQuboEdgesText(e.target.value)}
+                    placeholder="0-1, 1-2, 2-3, 3-4, 0-4"
+                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
+                  />
+                  <p className="mt-1 text-xs text-slate-400">
+                    Archi di conflitto tra nodi.
+                  </p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-200 mb-2">
+                    Pesi (separati da virgola, opzionale)
+                  </label>
+                  <input
+                    type="text"
+                    value={researchQuboWeightsText}
+                    onChange={(e) => setResearchQuboWeightsText(e.target.value)}
+                    placeholder="1.0, 2.0, 1.5, ..."
+                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
+                  />
+                  <p className="mt-1 text-xs text-slate-400">
+                    Peso per nodo (default 1.0).
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-slate-700/80 bg-[#080B12] p-4 text-sm text-slate-300">
+                Per l'archetipo <strong className="text-white">{researchScenario.archetype}</strong> la pipeline non è ancora disponibile. Prossimi archetipi: funnel, simulazione, ML, MILP, VQE, DFT, MD, DP.
+              </div>
+            )}
+          </div>
+        )}
 
-              {researchGeneratedCode && (
-                <div className="space-y-4">
-                  <div className="rounded-lg border border-purple-500/40 bg-purple-950/20 px-4 py-3 text-purple-200 font-mono text-sm">
-                    {researchGeneratedCode.machineBanner}
-                  </div>
-                  <div className="rounded-xl border border-slate-800 bg-[#06080D] overflow-hidden">
-                    <div className="px-4 py-2.5 border-b border-slate-800 bg-slate-900/60 text-xs font-mono text-slate-300">
-                      {researchGeneratedCode.pythonFilename}
-                    </div>
-                    <pre className="p-4 text-xs sm:text-sm font-mono text-slate-100 overflow-x-auto max-h-[420px] overflow-y-auto">
-                      <code>{researchGeneratedCode.pythonCode}</code>
-                    </pre>
-                  </div>
-                  <div className="rounded-xl border border-amber-500/35 bg-amber-950/20 p-4 text-amber-100 text-xs sm:text-sm">
-                    {researchGeneratedCode.warningMessage}
-                  </div>
+                            {/* STEP 4: RIEPILOGO + CODICE */}
+        {researchWizardStep === 4 && researchScenario && (
+          <div className="space-y-6">
+            <div className="rounded-xl border border-slate-800 bg-[#080B12] p-5 space-y-3">
+              <h3 className="text-base font-display font-semibold text-white">Riepilogo</h3>
+              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-xs sm:text-sm">
+                <div><dt className="text-slate-400">Categoria</dt><dd className="text-white">{researchScenario.category}</dd></div>
+                <div><dt className="text-slate-400">Scenario</dt><dd className="text-white">{researchScenario.title}</dd></div>
+                <div><dt className="text-slate-400">Archetipo</dt><dd className="text-purple-200">{researchScenario.archetype}</dd></div>
+                <div><dt className="text-slate-400">Destinazione</dt><dd className="text-white">{researchScenario.destination}</dd></div>
+              </dl>
+                            {researchScenario.archetype === 'QML' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const discoveryBundle = generateDiscoveryBundleQmlKernel(
+                      researchScenario as unknown as QuantumScenario,
+                      DEFAULT_SOL_PARAMS,
+                      {
+                        featuresMatrix: Array.from({ length: 4 }, (_, i) =>
+                          Array.from({ length: researchQmlFeatureDimension }, (_, j) =>
+                            Number(((i + j) / 10).toFixed(2))
+                          )
+                        ),
+                        targetWeights: [0, 1, 0, 1],
+                        featureDimension: researchQmlFeatureDimension,
+                        reps: researchQmlReps,
+                        entanglement: researchQmlEntanglement,
+                        shots: researchQmlShots,
+                      } as unknown as ValidatedStep1Data,
+                      'emulator'
+                    );
+                    setResearchGeneratedCode(discoveryBundle);
+                  }}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-purple-400 hover:bg-purple-300 text-slate-950 text-sm font-semibold transition-colors cursor-pointer"
+                >
+                  <Terminal className="w-4 h-4" />
+                  Genera codice
+                </button>
+              ) : researchScenario.archetype === 'QUBO' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const discoveryBundle = generateDiscoveryBundleQuboGeneric(
+                      researchScenario as unknown as QuantumScenario,
+                      DEFAULT_SOL_PARAMS,
+                      {
+                        numNodes: researchQuboNumNodes,
+                        cardinality: researchQuboCardinality,
+                        edges: researchQuboEdgesText
+                          .split(/[,\s]+/)
+                          .map((s) => s.trim())
+                          .filter((s) => s.includes('-'))
+                          .map((s) => {
+                            const [a, b] = s.split('-').map(Number);
+                            return [a, b] as [number, number];
+                          })
+                          .filter(
+                            ([u, v]) =>
+                              Number.isInteger(u) &&
+                              Number.isInteger(v) &&
+                              u >= 0 &&
+                              v >= 0 &&
+                              u < researchQuboNumNodes &&
+                              v < researchQuboNumNodes &&
+                              u !== v
+                          ),
+                        weights: researchQuboWeightsText
+                          .split(/[,\s]+/)
+                          .map((s) => Number(s.trim()))
+                          .filter((n) => Number.isFinite(n) && n > 0),
+                      } as unknown as ValidatedStep1Data,
+                      'emulator'
+                    );
+                    setResearchGeneratedCode(discoveryBundle);
+                  }}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-purple-400 hover:bg-purple-300 text-slate-950 text-sm font-semibold transition-colors cursor-pointer"
+                >
+                  <Terminal className="w-4 h-4" />
+                  Genera codice
+                </button>
+              ) : researchScenario.archetype === 'funnel' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const discoveryBundle = generateDiscoveryBundleFunnelGeneric(
+                      researchScenario as unknown as QuantumScenario,
+                      DEFAULT_SOL_PARAMS,
+                      {
+                        candidates: Array.from({ length: researchFunnelNumCandidates }, (_, i) => ({
+                          id: `cand_${i + 1}`,
+                          score: Number((0.95 - i * 0.05).toFixed(2)),
+                        })),
+                        stages: researchFunnelStages,
+                        topK: researchFunnelTopK,
+                        threshold: researchFunnelThreshold,
+                      } as unknown as ValidatedStep1Data,
+                      'emulator'
+                    );
+                    setResearchGeneratedCode(discoveryBundle);
+                  }}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-purple-400 hover:bg-purple-300 text-slate-950 text-sm font-semibold transition-colors cursor-pointer"
+                >
+                  <Terminal className="w-4 h-4" />
+                  Genera codice
+                </button>
+              ) : researchScenario.archetype === 'simulazione' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const discoveryBundle = generateDiscoveryBundleSimulazioneGeneric(
+                      researchScenario as unknown as QuantumScenario,
+                      DEFAULT_SOL_PARAMS,
+                      {
+                        problemSize: researchSimProblemSize,
+                        cpuCores: researchSimCpuCores,
+                        maxIter: researchSimMaxIter,
+                        scenarioParams: {},
+                      } as unknown as ValidatedStep1Data,
+                      'emulator'
+                    );
+                    setResearchGeneratedCode(discoveryBundle);
+                  }}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-purple-400 hover:bg-purple-300 text-slate-950 text-sm font-semibold transition-colors cursor-pointer"
+                >
+                  <Terminal className="w-4 h-4" />
+                  Genera codice
+                </button>
+              ) : (
+                <div className="rounded-lg border border-amber-500/40 bg-amber-950/20 p-3 text-xs text-amber-200">
+                  Per l'archetipo <strong>{researchScenario.archetype}</strong> la generazione automatica del codice non è ancora disponibile. Prossimi archetipi: ML, MILP, VQE, DFT, MD, DP.
                 </div>
               )}
             </div>
-          )}
+
+            {researchGeneratedCode && (
+              <div className="space-y-4">
+                <div className="rounded-lg border border-purple-500/40 bg-purple-950/20 px-4 py-3 text-purple-200 font-mono text-sm">
+                  {researchGeneratedCode.machineBanner}
+                </div>
+                <div className="rounded-xl border border-slate-800 bg-[#06080D] overflow-hidden">
+                  <div className="px-4 py-2.5 border-b border-slate-800 bg-slate-900/60 text-xs font-mono text-slate-300">
+                    {researchGeneratedCode.pythonFilename}
+                  </div>
+                  <pre className="p-4 text-xs sm:text-sm font-mono text-slate-100 overflow-x-auto max-h-[420px] overflow-y-auto">
+                    <code>{researchGeneratedCode.pythonCode}</code>
+                  </pre>
+                </div>
+                <div className="rounded-xl border border-amber-500/35 bg-amber-950/20 p-4 text-amber-100 text-xs sm:text-sm">
+                  {researchGeneratedCode.warningMessage}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
           {/* Navigazione */}
 
