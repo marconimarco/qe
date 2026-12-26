@@ -1192,14 +1192,35 @@ async function startServer() {
   });
 
   if (process.env.NODE_ENV !== "production") {
+    const hmrDisabled = process.env.DISABLE_HMR === "true";
     const vite = await createViteServer({
+      plugins: hmrDisabled
+        ? [
+            {
+              name: "disable-vite-client-ws",
+              enforce: "post",
+              transform(code, id) {
+                const normalizedId = id.replace(/\\/g, "/");
+                if (!normalizedId.endsWith("/vite/dist/client/client.mjs")) {
+                  return null;
+                }
+                // Vite 6 still runs @vite/client's WebSocket transport even with hmr: false.
+                // Short-circuit connect/disconnect/send so no WS upgrade is attempted when DISABLE_HMR=true
+                // while keeping style helpers (updateStyle, removeStyle, createHotContext) intact.
+                const patched = code
+                  .replace("await wsTransport.connect(handlers);", "return;")
+                  .replace("await wsTransport.disconnect();", "return;")
+                  .replace("wsTransport.send(data);", "return;");
+                return patched === code ? null : { code: patched, map: null };
+              },
+            },
+          ]
+        : [],
       server: {
         middlewareMode: true,
-        hmr:
-          process.env.DISABLE_HMR === "true"
-            ? false
-            : { server: httpServer, path: "/__vite_hmr" },
-        watch: process.env.DISABLE_HMR === "true" ? { ignored: ["**/*"] } : undefined,
+        hmr: hmrDisabled ? false : { server: httpServer, path: "/__vite_hmr" },
+        ws: hmrDisabled ? false : undefined,
+        watch: hmrDisabled ? { ignored: ["**/*"] } : undefined,
       },
       appType: "spa",
     });

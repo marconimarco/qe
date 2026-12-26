@@ -12,7 +12,6 @@ import {
   Download,
   Copy,
   Check,
-  Clock,
   Terminal,
   ArrowRight,
   AlertCircle,
@@ -49,67 +48,181 @@ export default function PublicLandingPage({
   };
 
   const handleDownloadSampleReport = () => {
+    const sanitizePdfText = (input: string) =>
+      input
+        .replace(/\u2019|\u2018/g, "'")
+        .replace(/\u201c|\u201d/g, '"')
+        .replace(/\u2014|\u2013/g, '-')
+        .replace(/\u00b7/g, '|')
+        .replace(/\u2074/g, '^4')
+        .replace(/\u00b2/g, '^2')
+        .replace(/\u03b8/g, 'theta');
+
     const doc = new jsPDF({ unit: 'pt', format: 'a4' });
-    const marginX = 48;
-    const maxWidth = 500;
-    let y = 56;
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const marginX = 44;
+    const contentWidth = pageWidth - marginX * 2;
+    const bottomLimit = pageHeight - 54;
+    let y = 0;
 
+    // Header banner (subtle deep slate + thin cyan accent)
+    const headerHeight = 82;
+    doc.setFillColor(15, 23, 42); // #0f172a
+    doc.rect(0, 0, pageWidth, headerHeight, 'F');
+    doc.setFillColor(8, 145, 178); // #0891b2
+    doc.rect(0, headerHeight - 3, pageWidth, 3, 'F');
+
+    doc.setTextColor(255, 255, 255);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(16);
-    doc.text('Spark Quantum Engine — Report di Esempio (Agent AI)', marginX, y);
-    y += 20;
+    doc.setFontSize(17);
+    doc.text('Quantum Engine - Report di Esempio (Agent AI)', marginX, 38);
 
+    doc.setTextColor(186, 230, 253); // #bae6fd
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(10);
-    doc.text(tr('resultSampleBadge'), marginX, y);
-    y += 22;
+    doc.setFontSize(9.5);
+    doc.text(sanitizePdfText(tr('resultSampleBadge')), marginX, 58);
 
-    const addSection = (title: string, body: string) => {
-      if (y > 740) {
+    y = headerHeight + 26;
+
+    const ensureSpace = (neededHeight: number) => {
+      if (y + neededHeight > bottomLimit) {
         doc.addPage();
-        y = 56;
+        y = 44;
       }
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(11);
-      doc.text(title, marginX, y);
-      y += 16;
-
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(9.5);
-      const lines = doc.splitTextToSize(body, maxWidth) as string[];
-      doc.text(lines, marginX, y);
-      y += lines.length * 13 + 14;
     };
 
-    addSection(tr('exATag'), tr('exATitle'));
-    addSection(tr('resultObjectiveTitle'), tr('resultObjectiveText'));
-    addSection(
-      tr('resultStepsTitle'),
-      [tr('resultStep1'), tr('resultStep2'), tr('resultStep3'), tr('resultStep4')].join('\n')
-    );
-    addSection(tr('comparisonTitle'), tr('comparisonText'));
-    addSection(tr('limitsTitle'), tr('limitsList'));
-    addSection('Operating Context', tr('trustNote'));
+    const drawCardSection = (
+      title: string,
+      body: string,
+      tone: 'slate' | 'cyan' | 'emerald' | 'amber' = 'slate'
+    ) => {
+      const palette = {
+        slate: { bg: [248, 250, 252], border: [203, 213, 225], accent: [51, 65, 85], title: [15, 23, 42] },
+        cyan: { bg: [240, 249, 255], border: [186, 230, 253], accent: [8, 145, 178], title: [12, 74, 110] },
+        emerald: { bg: [236, 253, 245], border: [167, 243, 208], accent: [5, 150, 105], title: [6, 95, 70] },
+        amber: { bg: [255, 251, 235], border: [253, 230, 138], accent: [217, 119, 6], title: [146, 64, 14] },
+      }[tone];
 
-    if (y > 560) {
-      doc.addPage();
-      y = 56;
-    }
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11);
-    doc.text(tr('codeTitle'), marginX, y);
-    y += 16;
+      const padX = 14;
+      const padTop = 14;
+      const padBottom = 12;
+      const innerWidth = contentWidth - padX * 2 - 4;
+      const cleanTitle = sanitizePdfText(title);
+      const cleanBody = sanitizePdfText(body);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9.2);
+      const lineHeight = 13.5;
+      const wrappedLines = doc.splitTextToSize(cleanBody, innerWidth) as string[];
+      const boxHeight = padTop + 14 + wrappedLines.length * lineHeight + padBottom;
+
+      ensureSpace(boxHeight + 12);
+
+      // Card fill and border
+      doc.setFillColor(palette.bg[0], palette.bg[1], palette.bg[2]);
+      doc.setDrawColor(palette.border[0], palette.border[1], palette.border[2]);
+      doc.setLineWidth(0.75);
+      doc.roundedRect(marginX, y, contentWidth, boxHeight, 5, 5, 'FD');
+
+      // Left accent stripe
+      doc.setFillColor(palette.accent[0], palette.accent[1], palette.accent[2]);
+      doc.rect(marginX, y + 4, 3, boxHeight - 8, 'F');
+
+      // Title
+      doc.setTextColor(palette.title[0], palette.title[1], palette.title[2]);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10);
+      doc.text(cleanTitle, marginX + padX, y + padTop + 2);
+
+      // Body
+      doc.setTextColor(51, 65, 85); // #334155
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9.2);
+      let bodyY = y + padTop + 18;
+      for (const line of wrappedLines) {
+        doc.text(line, marginX + padX, bodyY);
+        bodyY += lineHeight;
+      }
+
+      y += boxHeight + 12;
+    };
+
+    drawCardSection(tr('exATag'), tr('exATitle'), 'cyan');
+    drawCardSection(tr('resultObjectiveTitle'), tr('resultObjectiveText'), 'slate');
+    drawCardSection(
+      tr('resultStepsTitle'),
+      [tr('resultStep1'), tr('resultStep2'), tr('resultStep3'), tr('resultStep4')].join('\n'),
+      'cyan'
+    );
+    drawCardSection(tr('comparisonTitle'), tr('comparisonText'), 'emerald');
+    drawCardSection(tr('limitsTitle'), tr('limitsList'), 'amber');
+    drawCardSection('Contesto operativo', tr('trustNote'), 'slate');
+
+    // Code excerpt block (strictly wrapped inside margins, clean light slate box)
+    const codeTitle = sanitizePdfText(tr('codeTitle'));
+    const codePadX = 12;
+    const codePadY = 12;
+    const codeInnerWidth = contentWidth - codePadX * 2;
+    const codeLineHeight = 10.5;
 
     doc.setFont('courier', 'normal');
-    doc.setFontSize(7.5);
-    const codeLines = doc.splitTextToSize(SHOWCASE_AGENT_AI_CODE_EXCERPT, maxWidth) as string[];
-    for (const line of codeLines) {
-      if (y > 790) {
-        doc.addPage();
-        y = 48;
+    doc.setFontSize(7.2);
+    const rawCodeLines = sanitizePdfText(SHOWCASE_AGENT_AI_CODE_EXCERPT).split('\n');
+    const codeLines: string[] = [];
+    for (const rawLine of rawCodeLines) {
+      const wrapped = doc.splitTextToSize(rawLine || ' ', codeInnerWidth) as string[];
+      for (const w of wrapped) codeLines.push(w);
+    }
+
+    ensureSpace(80);
+    doc.setTextColor(15, 23, 42);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.text(codeTitle, marginX, y + 8);
+    y += 16;
+
+    let lineIdx = 0;
+    while (lineIdx < codeLines.length) {
+      const available = bottomLimit - y - codePadY * 2;
+      const linesFit = Math.max(1, Math.floor(available / codeLineHeight));
+      const chunk = codeLines.slice(lineIdx, lineIdx + linesFit);
+      const chunkHeight = chunk.length * codeLineHeight + codePadY * 2;
+
+      doc.setFillColor(241, 245, 249); // #f1f5f9
+      doc.setDrawColor(203, 213, 225); // #cbd5e1
+      doc.setLineWidth(0.75);
+      doc.roundedRect(marginX, y, contentWidth, chunkHeight, 4, 4, 'FD');
+
+      doc.setTextColor(30, 41, 59); // #1e293b
+      doc.setFont('courier', 'normal');
+      doc.setFontSize(7.2);
+      let cy = y + codePadY + 7;
+      for (const ln of chunk) {
+        doc.text(ln, marginX + codePadX, cy);
+        cy += codeLineHeight;
       }
-      doc.text(line, marginX, y);
-      y += 10.5;
+
+      lineIdx += chunk.length;
+      y += chunkHeight + 12;
+      if (lineIdx < codeLines.length) {
+        doc.addPage();
+        y = 44;
+      }
+    }
+
+    // Subtle footer on every page
+    const totalPages = doc.getNumberOfPages();
+    for (let p = 1; p <= totalPages; p++) {
+      doc.setPage(p);
+      doc.setDrawColor(226, 232, 240);
+      doc.setLineWidth(0.6);
+      doc.line(marginX, pageHeight - 34, pageWidth - marginX, pageHeight - 34);
+      doc.setTextColor(100, 116, 139);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.text('Quantum Engine | Report dimostrativo (dati di esempio)', marginX, pageHeight - 21);
+      doc.text(`Pag. ${p} / ${totalPages}`, pageWidth - marginX, pageHeight - 21, { align: 'right' });
     }
 
     doc.save('quantum-engine-sample-report-fin-q-2.pdf');
@@ -134,7 +247,7 @@ export default function PublicLandingPage({
             </div>
             <div className="min-w-0">
               <div className="font-display font-black uppercase tracking-[0.14em] text-xs sm:text-sm bg-gradient-to-r from-white via-gray-200 to-quantum-primary bg-clip-text text-transparent truncate">
-                Spark Quantum Engine
+                Quantum Engine
               </div>
               <div className="text-[10px] font-mono text-gray-400 truncate hidden sm:block">
                 {tr('brandSubtitle')}
@@ -307,14 +420,8 @@ export default function PublicLandingPage({
 
             {/* Example C: CINECA DAMA 2nd internal page preview (in preparation) */}
             <article className="p-5 rounded-2xl bg-[#0f172a]/80 border border-dashed border-amber-400/40 flex flex-col gap-3">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-amber-300 font-bold">
-                  {tr('exCTag')}
-                </span>
-                <span className="inline-flex items-center gap-1 text-[9px] font-mono uppercase px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-amber-200">
-                  <Clock className="w-3 h-3" />
-                  {tr('exCBadge')}
-                </span>
+              <div className="text-[10px] font-mono uppercase tracking-wider text-amber-300 font-bold">
+                {tr('exCTag')}
               </div>
               <h3 className="text-sm font-display font-bold text-white leading-snug">
                 {tr('exCTitle')}
