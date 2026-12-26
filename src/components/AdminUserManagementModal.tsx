@@ -46,6 +46,14 @@ import {
   getAllAdminCredentialPasswords
 } from '../services/authService';
 import { AppLockScope, evaluateUserAppLicense, isLocalAppAllowedForUser } from '../lib/appLicense';
+import { resetDailyUsageForUser, sanitizeDailyLimitMinutes } from '../lib/dailyUsageTimer';
+import {
+  AccessRequestRecord,
+  AccessRequestStatus,
+  deleteAccessRequestRecord,
+  listAccessRequestsForAdmin,
+  updateAccessRequestStatus,
+} from '../services/accessRequestService';
 
 const PERMISSION_ICON_MAP: Record<string, React.ElementType> = {
   Cpu,
@@ -100,6 +108,7 @@ export default function AdminUserManagementModal({
   const [newAllowLocalApp, setNewAllowLocalApp] = useState<boolean>(true);
   const [newLicenseDays, setNewLicenseDays] = useState<number>(30);
   const [newLockScope, setNewLockScope] = useState<AppLockScope>('downloaded_only');
+  const [newDailyLimitMinutes, setNewDailyLimitMinutes] = useState<number>(60);
 
   // Form states (Edit user)
   const [editUsername, setEditUsername] = useState('');
@@ -111,6 +120,7 @@ export default function AdminUserManagementModal({
   const [editAllowLocalApp, setEditAllowLocalApp] = useState<boolean>(true);
   const [editLicenseDays, setEditLicenseDays] = useState<number>(30);
   const [editLockScope, setEditLockScope] = useState<AppLockScope>('downloaded_only');
+  const [editDailyLimitMinutes, setEditDailyLimitMinutes] = useState<number>(0);
 
   // App License & Unlock Key modal state
   const [managingLicenseUser, setManagingLicenseUser] = useState<AuthUser | null>(null);
@@ -154,8 +164,10 @@ export default function AdminUserManagementModal({
   // Toasts / Feedback
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
-  // Main Tab Navigation: 'users' vs 'logs'
-  const [mainActiveTab, setMainActiveTab] = useState<'users' | 'logs'>('users');
+  // Main Tab Navigation: 'users' vs 'logs' vs 'requests'
+  const [mainActiveTab, setMainActiveTab] = useState<'users' | 'logs' | 'requests'>('users');
+  const [accessRequests, setAccessRequests] = useState<AccessRequestRecord[]>([]);
+  const [loadingRequests, setLoadingRequests] = useState<boolean>(false);
 
   // Access Logs State (Gruppo 1: Utenti, Gruppo 2: Cose Viste & Log)
   const [accessLogs, setAccessLogs] = useState<UserAccessLog[]>([]);
@@ -184,19 +196,30 @@ export default function AdminUserManagementModal({
     setAccessLogs(getStoredUserAccessLogs());
   };
 
+  const loadAccessRequests = () => {
+    setLoadingRequests(true);
+    void listAccessRequestsForAdmin()
+      .then((items) => setAccessRequests(items))
+      .finally(() => setLoadingRequests(false));
+  };
+
   useEffect(() => {
     if (isOpen) {
       loadUsers();
       loadLogs();
+      loadAccessRequests();
       setIsCloudConnected(isCloudAdminSessionActive());
       const onSync = () => {
         loadUsers();
         loadLogs();
         setIsCloudConnected(isCloudAdminSessionActive());
       };
+      const onReqUpdated = () => loadAccessRequests();
       window.addEventListener('quantum_user_permissions_updated', onSync);
+      window.addEventListener('quantum_access_requests_updated', onReqUpdated);
       return () => {
         window.removeEventListener('quantum_user_permissions_updated', onSync);
+        window.removeEventListener('quantum_access_requests_updated', onReqUpdated);
       };
     }
   }, [isOpen]);
@@ -501,6 +524,7 @@ export default function AdminUserManagementModal({
         allowLocalApp: newRole === 'admin' ? true : newAllowLocalApp,
         appLicenseDays: newRole === 'admin' ? 3650 : (newAllowLocalApp ? Math.max(0, Math.min(3650, Number(newLicenseDays) || 0)) : 0),
         appLockScope: newLockScope,
+        dailyLimitMinutes: newRole === 'admin' ? 0 : sanitizeDailyLimitMinutes(newDailyLimitMinutes),
       });
 
       if (res.success) {
@@ -516,6 +540,7 @@ export default function AdminUserManagementModal({
         setNewAllowLocalApp(true);
         setNewLicenseDays(30);
         setNewLockScope('downloaded_only');
+        setNewDailyLimitMinutes(60);
         setNewAllowedIcons(ALL_APP_ICON_IDS);
         setNewAllowedCategories(ALL_AGENT_AI_CATEGORY_IDS);
         loadUsers();
@@ -630,6 +655,7 @@ export default function AdminUserManagementModal({
     setEditAllowLocalApp(user.role === 'admin' ? true : user.allowLocalApp !== false);
     setEditLicenseDays(typeof user.appLicenseDays === 'number' ? user.appLicenseDays : 30);
     setEditLockScope(user.appLockScope === 'always' ? 'always' : 'downloaded_only');
+    setEditDailyLimitMinutes(user.role === 'admin' ? 0 : sanitizeDailyLimitMinutes(user.dailyLimitMinutes));
     setEditAllowedIcons(user.allowedIcons ?? (user.role === 'admin' ? ALL_APP_ICON_IDS : []));
     setEditAllowedCategories(user.allowedAgentAiCategories ?? (user.role === 'admin' ? ALL_AGENT_AI_CATEGORY_IDS : ALL_AGENT_AI_CATEGORY_IDS));
   };
@@ -713,6 +739,7 @@ export default function AdminUserManagementModal({
       allowLocalApp: editRole === 'admin' ? true : editAllowLocalApp,
       appLicenseDays: editRole === 'admin' ? 3650 : (editAllowLocalApp ? Math.max(0, Math.min(3650, Number(editLicenseDays) || 0)) : 0),
       appLockScope: editLockScope,
+      dailyLimitMinutes: editRole === 'admin' ? 0 : sanitizeDailyLimitMinutes(editDailyLimitMinutes),
     };
 
     if (editPassword.trim()) {
@@ -910,6 +937,25 @@ export default function AdminUserManagementModal({
                 Filtro: @{users.find(u => u.id === selectedLogUserId)?.username || selectedLogUserId}
               </span>
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setMainActiveTab('requests');
+              loadAccessRequests();
+            }}
+            className={`flex items-center gap-2 px-4 py-2.5 text-xs font-mono font-bold rounded-t-xl transition-all border-b-2 cursor-pointer shrink-0 ${
+              mainActiveTab === 'requests'
+                ? 'border-amber-400 text-amber-300 bg-amber-500/10'
+                : 'border-transparent text-gray-400 hover:text-white hover:bg-white/5'
+            }`}
+          >
+            <Mail className="w-4 h-4 text-amber-400" />
+            <span>Richieste Accesso</span>
+            <span className="px-2 py-0.5 text-[10px] rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/30 font-bold">
+              {accessRequests.filter((r) => r.status === 'pending').length}
+            </span>
           </button>
         </div>
 
@@ -1147,6 +1193,34 @@ export default function AdminUserManagementModal({
                               <span className={user.hasAcceptedAgreements ? 'text-green-400' : 'text-amber-400'}>
                                 Consenso: {user.hasAcceptedAgreements ? 'Accettato' : 'In attesa primo login'}
                               </span>
+                              {user.role !== 'admin' && (
+                                <>
+                                  <span>•</span>
+                                  <span className="inline-flex items-center gap-1.5 text-amber-300">
+                                    <Clock className="w-3 h-3" />
+                                    <span>
+                                      Timer giornaliero:{' '}
+                                      <strong>
+                                        {sanitizeDailyLimitMinutes(user.dailyLimitMinutes) > 0
+                                          ? `${sanitizeDailyLimitMinutes(user.dailyLimitMinutes)} min/gg`
+                                          : 'Illimitato'}
+                                      </strong>
+                                    </span>
+                                    {sanitizeDailyLimitMinutes(user.dailyLimitMinutes) > 0 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          resetDailyUsageForUser(user.id);
+                                          showToast('success', `Timer giornaliero azzerato per @${user.username}.`);
+                                        }}
+                                        className="px-1.5 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-[9px] text-amber-200 cursor-pointer"
+                                      >
+                                        Azzera oggi
+                                      </button>
+                                    )}
+                                  </span>
+                                </>
+                              )}
                               {loginFormatted ? (
                                 <>
                                   <span>•</span>
@@ -2296,6 +2370,115 @@ export default function AdminUserManagementModal({
           </div>
         )}
 
+        {/* TAB 3: RICHIESTE ACCESSO */}
+        {mainActiveTab === 'requests' && (
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-display font-bold uppercase text-white">
+                  Richieste di accesso ricevute
+                </h3>
+                <p className="text-[11px] font-mono text-gray-400">
+                  Inviate dalla pagina di login (salvate in Firestore access_requests o localmente se offline).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={loadAccessRequests}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-mono text-gray-200 cursor-pointer"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loadingRequests ? 'animate-spin' : ''}`} />
+                <span>Aggiorna</span>
+              </button>
+            </div>
+
+            {accessRequests.length === 0 ? (
+              <div className="text-center py-12 border border-dashed border-white/10 rounded-2xl text-xs font-mono text-gray-400">
+                Nessuna richiesta di accesso presente.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {accessRequests.map((req) => (
+                  <div
+                    key={req.id}
+                    className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 flex flex-col sm:flex-row sm:items-start justify-between gap-3 text-xs font-mono"
+                  >
+                    <div className="space-y-1.5 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-white text-sm">{req.fullName}</span>
+                        <span className="text-cyan-300">{req.email}</span>
+                        <span className="px-2 py-0.5 rounded bg-white/10 text-[10px] text-gray-300">
+                          {req.organization}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] uppercase font-bold ${
+                            req.status === 'approved'
+                              ? 'bg-emerald-500/20 text-emerald-300'
+                              : req.status === 'declined'
+                              ? 'bg-red-500/20 text-red-300'
+                              : req.status === 'reviewed'
+                              ? 'bg-cyan-500/20 text-cyan-300'
+                              : 'bg-amber-500/20 text-amber-200'
+                          }`}
+                        >
+                          {req.status}
+                        </span>
+                        <span className="text-[10px] text-gray-500">
+                          {req.storage === 'cloud' ? 'Cloud' : 'Locale'} ·{' '}
+                          {new Date(req.createdAt).toLocaleString('it-IT')}
+                        </span>
+                      </div>
+                      <p className="text-gray-200 font-sans leading-relaxed whitespace-pre-wrap">
+                        {req.intendedUse}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <select
+                        value={req.status}
+                        onChange={(e) => {
+                          const nextStatus = e.target.value as AccessRequestStatus;
+                          void updateAccessRequestStatus(req, nextStatus).then((ok) => {
+                            if (ok) {
+                              loadAccessRequests();
+                              showToast('success', 'Stato richiesta aggiornato.');
+                            } else {
+                              showToast('error', 'Impossibile aggiornare la richiesta.');
+                            }
+                          });
+                        }}
+                        className="bg-[#0b0f19] border border-white/10 rounded-lg px-2 py-1.5 text-[11px] text-gray-200 cursor-pointer"
+                      >
+                        <option value="pending">pending</option>
+                        <option value="reviewed">reviewed</option>
+                        <option value="approved">approved</option>
+                        <option value="declined">declined</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void deleteAccessRequestRecord(req).then((ok) => {
+                            if (ok) {
+                              loadAccessRequests();
+                              showToast('success', 'Richiesta eliminata.');
+                            } else {
+                              showToast('error', 'Impossibile eliminare la richiesta.');
+                            }
+                          });
+                        }}
+                        className="p-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/25 border border-red-500/30 text-red-300 cursor-pointer"
+                        title="Elimina richiesta"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Footer */}
         <div className="p-4 border-t border-white/10 bg-black/40 flex items-center justify-between">
           <span className="text-[10px] text-gray-500 font-mono">
@@ -2480,6 +2663,22 @@ export default function AdminUserManagementModal({
                       Alla scadenza dei giorni impostati l’app scaricata va in blocco e richiederà una chiave generata da te. (0 = blocca subito)
                     </p>
                   )}
+
+                  <div className="pt-2 border-t border-white/10">
+                    <label className="block text-[10px] uppercase text-cyan-300 font-bold mb-1">
+                      Timer Navigazione Giornaliero (minuti/giorno, 0 = illimitato)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={1440}
+                      value={newDailyLimitMinutes}
+                      onChange={(e) =>
+                        setNewDailyLimitMinutes(sanitizeDailyLimitMinutes(Number(e.target.value) || 0))
+                      }
+                      className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-1.5 text-white outline-none focus:ring-1 focus:ring-cyan-400"
+                    />
+                  </div>
                 </div>
               )}
 
@@ -2798,6 +2997,22 @@ export default function AdminUserManagementModal({
                       Pulsante di installazione nascosto e accesso all’app locale scaricata bloccato immediatamente al salvataggio.
                     </p>
                   )}
+
+                  <div className="pt-2 border-t border-white/10">
+                    <label className="block text-[10px] uppercase text-cyan-300 font-bold mb-1">
+                      Timer Navigazione Giornaliero (minuti/giorno, 0 = illimitato)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={1440}
+                      value={editDailyLimitMinutes}
+                      onChange={(e) =>
+                        setEditDailyLimitMinutes(sanitizeDailyLimitMinutes(Number(e.target.value) || 0))
+                      }
+                      className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-1.5 text-white outline-none focus:ring-1 focus:ring-cyan-400"
+                    />
+                  </div>
                 </div>
               )}
 

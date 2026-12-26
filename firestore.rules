@@ -75,7 +75,7 @@ service cloud.firestore {
           'passwordHash', 'passwordSalt', 'hasCloudPassword',
           'hasAcceptedAgreements', 'acceptedAgreementsTimestamp',
           'allowedIcons', 'allowedAgentAiCategories',
-          'appLicenseDays', 'appLicenseExpiresAt', 'appLicenseSecret', 'appLockScope', 'appUnlockCounter', 'allowLocalApp',
+          'appLicenseDays', 'appLicenseExpiresAt', 'appLicenseSecret', 'appLockScope', 'appUnlockCounter', 'allowLocalApp', 'dailyLimitMinutes',
           'uid', 'createdByUid', 'lastLogin', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
@@ -100,6 +100,7 @@ service cloud.firestore {
         (!('appLockScope' in data) || (data.appLockScope == 'downloaded_only' || data.appLockScope == 'always')) &&
         (!('appUnlockCounter' in data) || (data.appUnlockCounter is int && data.appUnlockCounter >= 0 && data.appUnlockCounter <= 1000000)) &&
         (!('allowLocalApp' in data) || data.allowLocalApp is bool) &&
+        (!('dailyLimitMinutes' in data) || (data.dailyLimitMinutes is int && data.dailyLimitMinutes >= 0 && data.dailyLimitMinutes <= 1440)) &&
         (!('uid' in data) || (data.uid is string && data.uid.size() <= 128)) &&
         (!('lastLogin' in data) || (data.lastLogin is string && data.lastLogin.size() <= 64));
     }
@@ -194,7 +195,7 @@ service cloud.firestore {
           'lookupHash', 'userId', 'role', 'status',
           'passwordHash', 'passwordSalt', 'hasAcceptedAgreements',
           'allowedIcons', 'allowedAgentAiCategories',
-          'appLicenseDays', 'appLicenseExpiresAt', 'appLockScope', 'appUnlockCounter', 'allowLocalApp',
+          'appLicenseDays', 'appLicenseExpiresAt', 'appLockScope', 'appUnlockCounter', 'allowLocalApp', 'dailyLimitMinutes',
           'updatedAt'
         ]) &&
         isValidLookupHash(data.lookupHash) &&
@@ -212,7 +213,29 @@ service cloud.firestore {
         (!('appLockScope' in data) || (data.appLockScope == 'downloaded_only' || data.appLockScope == 'always')) &&
         (!('appUnlockCounter' in data) || (data.appUnlockCounter is int && data.appUnlockCounter >= 0 && data.appUnlockCounter <= 1000000)) &&
         (!('allowLocalApp' in data) || data.allowLocalApp is bool) &&
+        (!('dailyLimitMinutes' in data) || (data.dailyLimitMinutes is int && data.dailyLimitMinutes >= 0 && data.dailyLimitMinutes <= 1440)) &&
         data.updatedAt is timestamp;
+    }
+
+    function isValidAccessRequest(data) {
+      return data.keys().hasAll([
+          'id', 'uid', 'fullName', 'email', 'organization',
+          'intendedUse', 'privacyAccepted', 'status', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'uid', 'fullName', 'email', 'organization',
+          'intendedUse', 'privacyAccepted', 'language', 'status', 'createdAt'
+        ]) &&
+        isValidId(data.id) && data.id.size() >= 4 &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 128 &&
+        data.organization is string && data.organization.size() >= 2 && data.organization.size() <= 160 &&
+        data.intendedUse is string && data.intendedUse.size() >= 5 && data.intendedUse.size() <= 1000 &&
+        data.privacyAccepted == true &&
+        (!('language' in data) || (data.language is string && data.language.size() >= 2 && data.language.size() <= 5)) &&
+        (data.status == 'pending' || data.status == 'reviewed' || data.status == 'approved' || data.status == 'declined') &&
+        data.createdAt is timestamp;
     }
 
     // =========================================================================
@@ -419,6 +442,24 @@ service cloud.firestore {
           existing().senderUid == request.auth.uid || isAdmin()
         );
       }
+    }
+
+    // Pre-login access requests (PII isolated: admin-only read/manage; authenticated create with strict validation)
+    match /access_requests/{requestId} {
+      allow get: if isEmailVerified() && isValidId(requestId) && isAdmin();
+      allow list: if isEmailVerified() && (isBootstrappedAdminEmail() || existing().uid == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(requestId) && isValidAccessRequest(incoming()) &&
+        incoming().id == requestId &&
+        incoming().uid == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time;
+      allow update: if isEmailVerified() && isValidId(requestId) && isAdmin() &&
+        isValidAccessRequest(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isEmailVerified() && isValidId(requestId) && isAdmin();
     }
   }
 }

@@ -190,6 +190,7 @@ export interface AuthUser {
   appLockScope?: AppLockScope; // 'downloaded_only' (default) | 'always'
   appUnlockCounter?: number; // Epoch counter incremented on Admin revocation
   allowLocalApp?: boolean; // Whether user can install and run the local/offline downloadable PWA (default true)
+  dailyLimitMinutes?: number; // Daily navigation cap in minutes for non-admin users (0/undefined = unlimited, max 1440)
 }
 
 export interface CurrentUserSession {
@@ -211,6 +212,7 @@ export interface CurrentUserSession {
   appLockScope?: AppLockScope;
   appUnlockCounter?: number;
   allowLocalApp?: boolean;
+  dailyLimitMinutes?: number;
 }
 
 const USERS_STORAGE_KEY = 'spark_quantum_users_db_v1';
@@ -295,6 +297,7 @@ export function getCurrentSession(): CurrentUserSession | null {
         appLockScope: freshUser.appLockScope,
         appUnlockCounter: freshUser.appUnlockCounter,
         allowLocalApp: freshUser.role === 'admin' ? true : freshUser.allowLocalApp !== false,
+        dailyLimitMinutes: freshUser.role === 'admin' ? 0 : freshUser.dailyLimitMinutes,
       };
       localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(updatedSession));
       return updatedSession;
@@ -329,6 +332,7 @@ export function setCurrentSession(user: AuthUser | null): void {
     appLockScope: user.appLockScope,
     appUnlockCounter: user.appUnlockCounter,
     allowLocalApp: user.role === 'admin' ? true : user.allowLocalApp !== false,
+    dailyLimitMinutes: user.role === 'admin' ? 0 : user.dailyLimitMinutes,
   };
   localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(sessionUser));
 }
@@ -372,6 +376,7 @@ export function acceptAgreementsForUser(userId: string): { success: boolean; ses
       appLockScope: users[index].appLockScope,
       appUnlockCounter: users[index].appUnlockCounter,
       allowLocalApp: users[index].role === 'admin' ? true : users[index].allowLocalApp !== false,
+      dailyLimitMinutes: users[index].role === 'admin' ? 0 : users[index].dailyLimitMinutes,
     }
   };
 }
@@ -667,6 +672,7 @@ export async function loginUserAsync(
       appLockScope: user.appLockScope,
       appUnlockCounter: user.appUnlockCounter,
       allowLocalApp: user.role === 'admin' ? true : user.allowLocalApp !== false,
+      dailyLimitMinutes: user.role === 'admin' ? 0 : user.dailyLimitMinutes,
     },
   };
 }
@@ -873,6 +879,7 @@ export function createNewUser(
     appLicenseDays?: number;
     appLockScope?: AppLockScope;
     allowLocalApp?: boolean;
+    dailyLimitMinutes?: number;
   },
   options?: { skipBackgroundSync?: boolean }
 ): { success: boolean; message: string; user?: AuthUser } {
@@ -897,6 +904,12 @@ export function createNewUser(
       : 30;
   const licenseDays = allowLocalApp ? rawLicenseDays : 0;
   const lockScope: AppLockScope = data.appLockScope === 'always' ? 'always' : 'downloaded_only';
+  const dailyLimitMinutes =
+    data.role === 'admin'
+      ? 0
+      : typeof data.dailyLimitMinutes === 'number' && Number.isFinite(data.dailyLimitMinutes)
+      ? Math.max(0, Math.min(1440, Math.round(data.dailyLimitMinutes)))
+      : 60;
   const licenseExpiresAt =
     licenseDays === 0
       ? new Date(Date.now() - 1000).toISOString()
@@ -930,6 +943,7 @@ export function createNewUser(
       appLockScope: data.appLockScope ?? users[existingIndex].appLockScope ?? 'downloaded_only',
       appUnlockCounter: users[existingIndex].appUnlockCounter ?? 0,
       allowLocalApp,
+      dailyLimitMinutes: data.role === 'admin' ? 0 : (data.dailyLimitMinutes !== undefined ? dailyLimitMinutes : (users[existingIndex].dailyLimitMinutes ?? 60)),
     };
     saveStoredUsers(users);
     const updateJob = hashPasswordWithSalt(cleanPassword)
@@ -991,6 +1005,7 @@ export function createNewUser(
     appLockScope: lockScope,
     appUnlockCounter: 0,
     allowLocalApp,
+    dailyLimitMinutes,
   };
 
   users.push(newUser);
@@ -1039,6 +1054,7 @@ export async function createNewUserAsync(
     appLicenseDays?: number;
     appLockScope?: AppLockScope;
     allowLocalApp?: boolean;
+    dailyLimitMinutes?: number;
   }
 ): Promise<{ success: boolean; message: string; user?: AuthUser; syncedToCloud?: boolean }> {
   const res = createNewUser(currentUserRole, data, { skipBackgroundSync: true });
@@ -1176,6 +1192,12 @@ export function updateExistingUser(
       ? updates.allowedAgentAiCategories
       : (prev.allowedAgentAiCategories !== undefined ? prev.allowedAgentAiCategories : (newRole === 'admin' ? ALL_AGENT_AI_CATEGORY_IDS : ALL_AGENT_AI_CATEGORY_IDS)),
     allowLocalApp: resolvedAllowLocalApp,
+    dailyLimitMinutes:
+      newRole === 'admin'
+        ? 0
+        : updates.dailyLimitMinutes !== undefined
+        ? Math.max(0, Math.min(1440, Math.round(updates.dailyLimitMinutes)))
+        : prev.dailyLimitMinutes,
     appLicenseDays: nextLicenseDays,
     appLicenseExpiresAt: nextLicenseExpiresAt,
     appLicenseSecret: prev.appLicenseSecret || generateLicenseSecret(),

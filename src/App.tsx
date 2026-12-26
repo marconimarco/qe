@@ -8,6 +8,8 @@ import PrivacyPolicyModal from './components/PrivacyPolicyModal';
 import DisclaimerModal from './components/DisclaimerModal';
 import HelpModal from './components/HelpModal';
 import LoginScreen from './components/LoginScreen';
+import PublicLandingPage from './components/PublicLandingPage';
+import DailyTimerExpiredScreen from './components/DailyTimerExpiredScreen';
 import AdminUserManagementModal from './components/AdminUserManagementModal';
 import AccessDeniedModal from './components/AccessDeniedModal';
 import TrialDisclaimerModal from './components/TrialDisclaimerModal';
@@ -16,12 +18,19 @@ import AppLockScreen from './components/AppLockScreen';
 import CyberQuantumHub from './components/CyberQuantumHub';
 import { SectorId, SECTORS, LanguageCode } from './types';
 import { TranslationProvider, useTranslation } from './lib/TranslationContext';
-import { Layers, ShieldCheck, User, LogOut, Users, Crown, AlertTriangle, WifiOff } from 'lucide-react';
+import { Layers, ShieldCheck, User, LogOut, Users, Crown, AlertTriangle, WifiOff, Clock } from 'lucide-react';
 import { getCurrentSession, logoutUser, CurrentUserSession, isIconAllowedForUser, logUserAccess, initFirebaseAuthSync } from './services/authService';
 import { PWAInstallProvider, usePWAInstall } from './lib/pwa/PWAInstallContext';
 import { PWAInstallButton } from './components/pwa/PWAInstallButton';
 import { getPwaUi } from './lib/pwa/pwaTranslations';
 import { evaluateUserAppLicense, isLocalAppAllowedForUser } from './lib/appLicense';
+import {
+  addDailyUsageSeconds,
+  formatRemainingTime,
+  getRemainingDailySeconds,
+  sanitizeDailyLimitMinutes,
+} from './lib/dailyUsageTimer';
+import { trShowcase } from './lib/publicShowcaseI18n';
 
 export default function App() {
   const [currentLanguage, setCurrentLanguage] = useState<LanguageCode>(() => {
@@ -44,6 +53,7 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<CurrentUserSession | null>(() => {
     return getCurrentSession();
   });
+  const [preAuthView, setPreAuthView] = useState<'landing' | 'login'>('landing');
 
   // In-memory fallback map so trial acceptance works synchronously per-user even across login/logout
   const [acceptedTrialByUserId, setAcceptedTrialByUserId] = useState<Record<string, boolean>>({});
@@ -95,7 +105,20 @@ export default function App() {
     return (
       <PWAInstallProvider>
         <TranslationProvider language={currentLanguage}>
-          <LoginScreen onLoginSuccess={(user) => setCurrentUser(user)} />
+          {preAuthView === 'landing' ? (
+            <PublicLandingPage
+              currentLanguage={currentLanguage}
+              onLanguageChange={handleLanguageChange}
+              onOpenLogin={() => setPreAuthView('login')}
+            />
+          ) : (
+            <LoginScreen
+              language={currentLanguage}
+              onLanguageChange={handleLanguageChange}
+              onBackToLanding={() => setPreAuthView('landing')}
+              onLoginSuccess={(user) => setCurrentUser(user)}
+            />
+          )}
         </TranslationProvider>
       </PWAInstallProvider>
     );
@@ -112,6 +135,7 @@ export default function App() {
           onLogout={() => {
             logoutUser();
             setCurrentUser(null);
+            setPreAuthView('landing');
           }}
           onSessionUpdated={(updated) => setCurrentUser(updated)}
           setCurrentLanguage={handleLanguageChange}
@@ -141,6 +165,12 @@ function LicenseGate({
   const { isInstalled, isOnline } = usePWAInstall();
   const [tick, setTick] = useState(0);
 
+  const dailyLimitMinutes =
+    currentUser.role === 'admin' ? 0 : sanitizeDailyLimitMinutes(currentUser.dailyLimitMinutes);
+  const [dailyStatus, setDailyStatus] = useState(() =>
+    getRemainingDailySeconds(currentUser.id, dailyLimitMinutes, currentUser.role)
+  );
+
   useEffect(() => {
     const refresh = () => setTick((v) => v + 1);
     const intervalId = window.setInterval(refresh, 30000);
@@ -157,6 +187,43 @@ function LicenseGate({
   const licenseEval = evaluateUserAppLicense(currentUser, {
     isDownloadedApp: isInstalled,
   });
+
+  const canCountDailyUsage =
+    dailyLimitMinutes > 0 &&
+    !licenseEval.isLocked &&
+    (currentUser.role === 'admin' || hasAcceptedTrial);
+
+  useEffect(() => {
+    const syncDaily = () => {
+      setDailyStatus(
+        getRemainingDailySeconds(currentUser.id, dailyLimitMinutes, currentUser.role)
+      );
+    };
+    syncDaily();
+    if (!canCountDailyUsage) return;
+
+    const timerId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        addDailyUsageSeconds(currentUser.id, 1);
+      }
+      syncDaily();
+    }, 1000);
+
+    const onReset = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ userId?: string }>).detail;
+      if (!detail?.userId || detail.userId === currentUser.id) {
+        syncDaily();
+      }
+    };
+
+    window.addEventListener('quantum_daily_timer_reset', onReset);
+    document.addEventListener('visibilitychange', syncDaily);
+    return () => {
+      window.clearInterval(timerId);
+      window.removeEventListener('quantum_daily_timer_reset', onReset);
+      document.removeEventListener('visibilitychange', syncDaily);
+    };
+  }, [currentUser.id, currentUser.role, dailyLimitMinutes, canCountDailyUsage]);
 
   if (licenseEval.isLocked) {
     return (
@@ -182,6 +249,17 @@ function LicenseGate({
     );
   }
 
+  if (dailyStatus.limited && dailyStatus.expired) {
+    return (
+      <DailyTimerExpiredScreen
+        username={currentUser.username}
+        limitMinutes={dailyLimitMinutes}
+        language={currentLanguage}
+        onLogout={onLogout}
+      />
+    );
+  }
+
   return (
     <AppContent
       currentLanguage={currentLanguage}
@@ -189,6 +267,7 @@ function LicenseGate({
       currentUser={currentUser}
       onLogout={onLogout}
       onSessionUpdated={onSessionUpdated}
+      dailyRemainingSeconds={dailyStatus.limited ? dailyStatus.remainingSeconds : null}
     />
   );
 }
@@ -198,13 +277,15 @@ function AppContent({
   setCurrentLanguage,
   currentUser,
   onLogout,
-  onSessionUpdated
+  onSessionUpdated,
+  dailyRemainingSeconds,
 }: { 
   currentLanguage: LanguageCode; 
   setCurrentLanguage: (lang: LanguageCode) => void;
   currentUser: CurrentUserSession;
   onLogout: () => void;
   onSessionUpdated: (user: CurrentUserSession) => void;
+  dailyRemainingSeconds: number | null;
 }) {
   const { t } = useTranslation();
   const { isOnline } = usePWAInstall();
@@ -526,30 +607,51 @@ function AppContent({
             </button>
           )}
 
-          {/* Admin Disclaimer Button */}
-          {currentUser.role === 'admin' && (
-            <button
-              id="header-admin-disclaimer-btn"
-              onClick={() => {
-                logUserAccess({
-                  userId: currentUser.id,
-                  username: currentUser.username,
-                  userRole: currentUser.role,
-                  type: 'view_page',
-                  actionName: 'Apertura Note Legali (Disclaimer, EULA, NDA)',
-                  viewDetail: 'Consultazione documentazione legale: General Disclaimer (88 Articoli), EULA e NDA',
-                  targetId: 'disclaimer_modal',
-                  allowedIconsSnapshot: currentUser.allowedIcons,
-                  allowedCategoriesSnapshot: currentUser.allowedAgentAiCategories
-                });
-                setIsDisclaimerModalOpen(true);
-              }}
-              className="flex items-center justify-center gap-1 px-2 sm:px-3 py-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 text-[10px] sm:text-xs font-mono transition-all cursor-pointer shadow-[0_0_10px_rgba(245,158,11,0.15)] min-h-[38px] min-w-[38px] sm:min-h-[36px] sm:min-w-0"
-              title="Visualizza e modifica Note Legali (General Disclaimer 88 Articoli, EULA e NDA)"
+          {/* Legal Notes / Disclaimer Button (visible to all authenticated users; edit remains admin-only) */}
+          <button
+            id="header-disclaimer-btn"
+            onClick={() => {
+              logUserAccess({
+                userId: currentUser.id,
+                username: currentUser.username,
+                userRole: currentUser.role,
+                type: 'view_page',
+                actionName: 'Apertura Note Legali (Disclaimer, EULA, NDA)',
+                viewDetail: 'Consultazione documentazione legale: General Disclaimer (88 Articoli), EULA e NDA',
+                targetId: 'disclaimer_modal',
+                allowedIconsSnapshot: currentUser.allowedIcons,
+                allowedCategoriesSnapshot: currentUser.allowedAgentAiCategories
+              });
+              setIsDisclaimerModalOpen(true);
+            }}
+            className="flex items-center justify-center gap-1 px-2 sm:px-3 py-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 text-[10px] sm:text-xs font-mono transition-all cursor-pointer shadow-[0_0_10px_rgba(245,158,11,0.15)] min-h-[38px] min-w-[38px] sm:min-h-[36px] sm:min-w-0"
+            title={
+              currentUser.role === 'admin'
+                ? 'Visualizza e modifica Note Legali (General Disclaimer 88 Articoli, EULA e NDA)'
+                : 'Visualizza Note Legali (General Disclaimer 88 Articoli, EULA e NDA)'
+            }
+          >
+            <AlertTriangle className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-amber-400 shrink-0" />
+            <span className="font-bold hidden sm:inline">{t('disclaimer')}</span>
+          </button>
+
+          {/* Daily remaining timer badge (non-admin accounts with daily limit configured) */}
+          {dailyRemainingSeconds !== null && (
+            <div
+              id="header-daily-timer-badge"
+              className={`flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl border text-[10px] sm:text-xs font-mono font-bold min-h-[38px] sm:min-h-[36px] ${
+                dailyRemainingSeconds <= 300
+                  ? 'bg-amber-500/15 border-amber-400/50 text-amber-200'
+                  : 'bg-white/[0.03] border-white/10 text-cyan-200'
+              }`}
+              title={trShowcase(currentLanguage, 'dailyTimerLabel')}
             >
-              <AlertTriangle className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-amber-400 shrink-0" />
-              <span className="font-bold hidden sm:inline">{t('disclaimer')}</span>
-            </button>
+              <Clock className={`w-3.5 h-3.5 shrink-0 ${dailyRemainingSeconds <= 300 ? 'text-amber-300' : 'text-cyan-300'}`} />
+              <span className="hidden lg:inline text-gray-400 font-normal">
+                {trShowcase(currentLanguage, 'dailyTimerLabel')}:
+              </span>
+              <span>{formatRemainingTime(dailyRemainingSeconds)}</span>
+            </div>
           )}
 
           {/* Logged in User Profile badge */}

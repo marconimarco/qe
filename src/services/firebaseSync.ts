@@ -185,6 +185,10 @@ export function mapDocToAuthUser(data: Record<string, any>): AuthUser {
         ? Math.max(0, Math.round(data.appUnlockCounter))
         : 0,
     allowLocalApp: data.allowLocalApp !== false,
+    dailyLimitMinutes:
+      typeof data.dailyLimitMinutes === 'number' && Number.isFinite(data.dailyLimitMinutes)
+        ? Math.max(0, Math.min(1440, Math.round(data.dailyLimitMinutes)))
+        : undefined,
   };
 }
 
@@ -282,6 +286,12 @@ export async function syncAuthDirectoryEntryForUser(
       ? Math.max(0, Math.min(1000000, Math.round(user.appUnlockCounter)))
       : 0;
   const allowLocalApp = user.role === 'admin' ? true : user.allowLocalApp !== false;
+  const dailyLimitMinutes =
+    user.role === 'admin'
+      ? 0
+      : typeof user.dailyLimitMinutes === 'number' && Number.isFinite(user.dailyLimitMinutes)
+      ? Math.max(0, Math.min(1440, Math.round(user.dailyLimitMinutes)))
+      : 0;
 
   try {
     const existingDir = await getDoc(dirRef);
@@ -304,6 +314,7 @@ export async function syncAuthDirectoryEntryForUser(
       appLockScope: lockScope,
       appUnlockCounter: unlockCounter,
       allowLocalApp,
+      dailyLimitMinutes,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -399,6 +410,12 @@ export async function syncCreateOrUpdateAppUser(
         ? Math.max(0, Math.min(1000000, Math.round(user.appUnlockCounter)))
         : 0;
     const allowLocalApp = user.role === 'admin' ? true : user.allowLocalApp !== false;
+    const dailyLimitMinutes =
+      user.role === 'admin'
+        ? 0
+        : typeof user.dailyLimitMinutes === 'number' && Number.isFinite(user.dailyLimitMinutes)
+        ? Math.max(0, Math.min(1440, Math.round(user.dailyLimitMinutes)))
+        : 0;
 
     if (!existingSnap.exists()) {
       const payload = {
@@ -421,6 +438,7 @@ export async function syncCreateOrUpdateAppUser(
         appLockScope: lockScope,
         appUnlockCounter: unlockCounter,
         allowLocalApp,
+        dailyLimitMinutes,
         uid: clampString(user.uid, 128, ''),
         createdByUid: fbUser.uid,
         lastLogin: clampString(user.lastLogin, 64, ''),
@@ -456,6 +474,7 @@ export async function syncCreateOrUpdateAppUser(
         appLockScope: lockScope,
         appUnlockCounter: unlockCounter,
         allowLocalApp,
+        dailyLimitMinutes,
         lastLogin: clampString(user.lastLogin, 64, ''),
         updatedAt: serverTimestamp(),
       };
@@ -795,6 +814,7 @@ export async function signInWithGoogleAndResolveUser(): Promise<{
       appLockScope: matchedUser.appLockScope,
       appUnlockCounter: matchedUser.appUnlockCounter,
       allowLocalApp: matchedUser.role === 'admin' ? true : matchedUser.allowLocalApp !== false,
+      dailyLimitMinutes: matchedUser.role === 'admin' ? 0 : matchedUser.dailyLimitMinutes,
     };
 
     return { success: true, session, matchedUser };
@@ -935,6 +955,10 @@ export function mapDirectoryEntryToAuthUser(
         ? Math.max(0, Math.round(data.appUnlockCounter))
         : 0,
     allowLocalApp: data.allowLocalApp !== false,
+    dailyLimitMinutes:
+      typeof data.dailyLimitMinutes === 'number' && Number.isFinite(data.dailyLimitMinutes)
+        ? Math.max(0, Math.min(1440, Math.round(data.dailyLimitMinutes)))
+        : undefined,
   };
 }
 
