@@ -19,6 +19,7 @@ import {
   HelpCircle,
   Info,
   RotateCcw,
+  Search,
   SlidersHorizontal,
   Sparkles,
   Stethoscope,
@@ -471,6 +472,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4>(1);
   const [selectedCategory, setSelectedCategory] = useState<CategoryName | null>(null);
   const [selectedScenarioId, setSelectedScenarioId] = useState<string | null>(null);
+  const [scenarioSearchQuery, setScenarioSearchQuery] = useState<string>('');
   const [executionMode, setExecutionMode] = useState<ExecutionMode>('qpu');
   const [selectedPreset, setSelectedPreset] = useState<WizardPresetId | null>(null);
   const [syncSeq, setSyncSeq] = useState<number>(0);
@@ -517,6 +519,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
   const [researchWizardStep, setResearchWizardStep] = useState<1 | 2 | 3 | 4>(1);
   const [researchCategory, setResearchCategory] = useState<CategoryName | null>(null);
   const [researchScenario, setResearchScenario] = useState<DiscoveryScenario | null>(null);
+  const [researchSearchQuery, setResearchSearchQuery] = useState<string>('');
   const [researchGeneratedCode, setResearchGeneratedCode] = useState<GeneratedCodeBundle | null>(null);
   const [researchQmlFeatureDimension, setResearchQmlFeatureDimension] = useState<number>(4);
   const [researchQmlReps, setResearchQmlReps] = useState<number>(2);
@@ -619,6 +622,48 @@ export default function SendToDamaInterface({ onBack }: Props) {
     if (!selectedCategory) return [];
     return QUANTUM_SCENARIOS.filter((s) => s.category === selectedCategory);
   }, [selectedCategory]);
+
+  const filteredOperationalScenarios = useMemo(() => {
+    const terms = scenarioSearchQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (terms.length === 0) return scenariosInSelectedCategory;
+    return scenariosInSelectedCategory.filter((s) => {
+      const haystack = [
+        s.id,
+        s.title,
+        s.description,
+        s.route,
+        s.wizardType ?? '',
+        s.inputSchema ?? '',
+      ]
+        .join(' ')
+        .toLowerCase();
+      return terms.every((term) => haystack.includes(term));
+    });
+  }, [scenariosInSelectedCategory, scenarioSearchQuery]);
+
+  const researchScenariosInCategory = useMemo(() => {
+    if (!researchCategory) return [];
+    return getDiscoveryByCategory(researchCategory);
+  }, [researchCategory]);
+
+  const filteredResearchScenarios = useMemo(() => {
+    const terms = researchSearchQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (terms.length === 0) return researchScenariosInCategory;
+    return researchScenariosInCategory.filter((s) => {
+      const haystack = [
+        s.id,
+        s.title,
+        s.description,
+        s.archetype,
+        s.secondaryArchetypes.join(' '),
+        s.destination,
+        s.nota,
+      ]
+        .join(' ')
+        .toLowerCase();
+      return terms.every((term) => haystack.includes(term));
+    });
+  }, [researchScenariosInCategory, researchSearchQuery]);
 
   const scenarioModes = useMemo<ScenarioModeOption[]>(
     () => (selectedScenario ? getScenarioModes(selectedScenario) : []),
@@ -1095,6 +1140,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
     if (selectedCategory !== catName) {
       setSelectedCategory(catName);
       setSelectedScenarioId(null);
+      setScenarioSearchQuery('');
       setSelectedPreset(null);
       setInvalidFields({});
       setIsCodeGenerated(false);
@@ -1160,6 +1206,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
     setWizardStep(1);
     setSelectedCategory(null);
     setSelectedScenarioId(null);
+    setScenarioSearchQuery('');
     setExecutionMode('qpu');
     setSelectedPreset(null);
     setInvalidFields({});
@@ -1598,6 +1645,9 @@ export default function SendToDamaInterface({ onBack }: Props) {
                       key={cat.slug}
                       type="button"
                       onClick={() => {
+                        if (researchCategory !== cat.name) {
+                          setResearchSearchQuery('');
+                        }
                         setResearchCategory(cat.name);
                         setResearchScenario(null);
                         setResearchWizardStep(2);
@@ -1633,54 +1683,151 @@ export default function SendToDamaInterface({ onBack }: Props) {
           {/* STEP 2: SCENARIO */}
           {researchWizardStep === 2 && researchCategory && (
             <div className="space-y-5">
-              <p className="text-sm text-slate-300">
-                Categoria: <strong className="text-white">{researchCategory}</strong>. Scegli uno scenario.
-              </p>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch">
-                {getDiscoveryByCategory(researchCategory).map((scenario) => {
-                  const isSelected = researchScenario?.id === scenario.id;
-                  return (
-                    <button
-                      key={scenario.id}
-                      type="button"
-                      onClick={() => {
-                        setResearchScenario(scenario);
-                        setResearchWizardStep(3);
-                      }}
-                      className={`text-left flex flex-col justify-start p-4 sm:p-5 rounded-xl border transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 ${
-                        isSelected
-                          ? 'bg-[#101826] border-purple-400 ring-1 ring-purple-400/50'
-                          : 'bg-[#0C1018] border-slate-800 hover:border-slate-600 hover:bg-[#101521]'
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-center gap-1.5 mb-2">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-purple-500/40 bg-purple-950/35 text-purple-200 text-[11px] font-mono font-semibold">
-                          {scenario.archetype}
-                        </span>
-                        {scenario.secondaryArchetypes.map((sec) => (
-                          <span key={sec} className="inline-flex items-center px-2 py-0.5 rounded-md border border-slate-600/60 bg-slate-800/70 text-slate-300 text-[11px] font-mono">
-                            +{sec}
-                          </span>
-                        ))}
-                        {scenario.ambiguo && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-amber-500/40 bg-amber-950/35 text-amber-200 text-[11px] font-mono">
-                            ⚠
-                          </span>
-                        )}
-                      </div>
-                      <h3 className="text-sm sm:text-base font-display font-semibold text-white mb-1.5 leading-snug">
-                        {scenario.title}
-                      </h3>
-                      <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                        {scenario.description}
-                      </p>
-                      <div className="mt-3 pt-2 border-t border-slate-800/60 text-[11px] font-mono text-slate-400">
-                        Destinazione: {scenario.destination}
-                      </div>
-                    </button>
-                  );
-                })}
+              {/* Legenda destinazioni, archetipi e stato (specifica per Esplorazione & Ricerca) */}
+              <div
+                id="discovery-legend"
+                className="rounded-xl border border-slate-700/80 bg-[#080B12] p-4 space-y-2.5"
+              >
+                <div className="text-xs font-mono font-semibold uppercase tracking-wider text-slate-300">
+                  {pick10(CINECA_EXTRA.discoveryLegendTitle, language)}
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs text-slate-200 leading-relaxed">
+                  <div>
+                    <span className="font-mono font-semibold text-amber-300">CINECA SOL</span> —{' '}
+                    {pick10(CINECA_EXTRA.discoveryLegendSolDesc, language)}
+                  </div>
+                  <div>
+                    <span className="font-mono font-semibold text-cyan-300">IBM Quantum</span> —{' '}
+                    {pick10(CINECA_EXTRA.discoveryLegendIbmDesc, language)}
+                  </div>
+                  <div>
+                    <span className="font-mono font-semibold text-slate-100">CINECA Leonardo</span> —{' '}
+                    {pick10(CINECA_EXTRA.discoveryLegendLeonardoDesc, language)}
+                  </div>
+                  <div>
+                    <span className="font-mono font-semibold text-purple-300">
+                      {pick10(CINECA_EXTRA.discoveryLegendArchetypeBadge, language)}
+                    </span>{' '}
+                    — {pick10(CINECA_EXTRA.discoveryLegendArchetypeDesc, language)}
+                  </div>
+                  <div>
+                    <span className="font-mono font-semibold text-amber-200">
+                      {pick10(CINECA_EXTRA.discoveryLegendAmbiguousBadge, language)}
+                    </span>{' '}
+                    — {pick10(CINECA_EXTRA.discoveryLegendAmbiguousDesc, language)}
+                  </div>
+                  <div>
+                    <span className="font-mono font-semibold text-emerald-300">
+                      {pick10(CINECA_EXTRA.discoveryLegendCodeBadge, language)}
+                    </span>{' '}
+                    — {pick10(CINECA_EXTRA.discoveryLegendCodeDesc, language)}
+                  </div>
+                </div>
               </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p className="text-sm text-slate-300">
+                  Categoria: <strong className="text-white">{researchCategory}</strong>. Scegli uno scenario.
+                  <span className="ml-2 text-xs font-mono text-slate-400 tabular-nums">
+                    ({filteredResearchScenarios.length}/{researchScenariosInCategory.length})
+                  </span>
+                </p>
+                <div className="relative w-full sm:w-80 lg:w-96">
+                  <Search
+                    className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="research-scenario-search"
+                    type="search"
+                    value={researchSearchQuery}
+                    onChange={(e) => setResearchSearchQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape' && researchSearchQuery) {
+                        setResearchSearchQuery('');
+                      }
+                    }}
+                    placeholder={pick10(CINECA_EXTRA.searchDiscoveryPlaceholder, language)}
+                    aria-label={pick10(CINECA_EXTRA.searchAriaLabel, language)}
+                    className="w-full bg-[#070A10] border border-slate-700 hover:border-slate-500 focus:border-purple-400 focus:ring-1 focus:ring-purple-400/40 rounded-lg pl-10 pr-9 py-2 text-sm text-white placeholder:text-slate-500 focus:outline-none transition-colors [&::-webkit-search-cancel-button]:hidden"
+                  />
+                  {researchSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setResearchSearchQuery('')}
+                      aria-label={pick10(CINECA_EXTRA.searchClear, language)}
+                      title={pick10(CINECA_EXTRA.searchClear, language)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {filteredResearchScenarios.length === 0 ? (
+                <div className="rounded-xl border border-slate-800 bg-[#080B12] p-8 text-center space-y-3">
+                  <Search className="w-6 h-6 text-slate-500 mx-auto" aria-hidden="true" />
+                  <p className="text-sm text-slate-300">
+                    {pick10(CINECA_EXTRA.searchNoResults, language)}{' '}
+                    <strong className="text-white">&ldquo;{researchSearchQuery.trim()}&rdquo;</strong>
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setResearchSearchQuery('')}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-purple-500/40 bg-purple-950/30 hover:bg-purple-950/50 text-purple-200 text-xs font-mono transition-colors cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    {pick10(CINECA_EXTRA.searchResetBtn, language)}
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch">
+                  {filteredResearchScenarios.map((scenario) => {
+                    const isSelected = researchScenario?.id === scenario.id;
+                    return (
+                      <button
+                        key={scenario.id}
+                        type="button"
+                        onClick={() => {
+                          setResearchScenario(scenario);
+                          setResearchWizardStep(3);
+                        }}
+                        className={`text-left flex flex-col justify-start p-4 sm:p-5 rounded-xl border transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 ${
+                          isSelected
+                            ? 'bg-[#101826] border-purple-400 ring-1 ring-purple-400/50'
+                            : 'bg-[#0C1018] border-slate-800 hover:border-slate-600 hover:bg-[#101521]'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center gap-1.5 mb-2">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-purple-500/40 bg-purple-950/35 text-purple-200 text-[11px] font-mono font-semibold">
+                            {scenario.archetype}
+                          </span>
+                          {scenario.secondaryArchetypes.map((sec) => (
+                            <span key={sec} className="inline-flex items-center px-2 py-0.5 rounded-md border border-slate-600/60 bg-slate-800/70 text-slate-300 text-[11px] font-mono">
+                              +{sec}
+                            </span>
+                          ))}
+                          {scenario.ambiguo && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-amber-500/40 bg-amber-950/35 text-amber-200 text-[11px] font-mono">
+                              ⚠
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="text-sm sm:text-base font-display font-semibold text-white mb-1.5 leading-snug">
+                          {scenario.title}
+                        </h3>
+                        <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                          {scenario.description}
+                        </p>
+                        <div className="mt-3 pt-2 border-t border-slate-800/60 text-[11px] font-mono text-slate-400">
+                          Destinazione: {scenario.destination}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 
@@ -2263,18 +2410,72 @@ export default function SendToDamaInterface({ onBack }: Props) {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <p className="text-sm text-slate-300">
                 {cUi.selectedCategoryLabel}{' '}
                 <strong className="text-white">
                   {selectedCategory ? cUi.categories[selectedCategory].name : ''}
                 </strong>{' '}
-                ({scenariosInSelectedCategory.length} {cUi.scenariosWord}).
+                <span className="tabular-nums">
+                  ({filteredOperationalScenarios.length}
+                  {scenarioSearchQuery.trim()
+                    ? `/${scenariosInSelectedCategory.length}`
+                    : ''}{' '}
+                  {cUi.scenariosWord}).
+                </span>
               </p>
+              <div className="relative w-full sm:w-80 lg:w-96">
+                <Search
+                  className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  id="operational-scenario-search"
+                  type="search"
+                  value={scenarioSearchQuery}
+                  onChange={(e) => setScenarioSearchQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape' && scenarioSearchQuery) {
+                      setScenarioSearchQuery('');
+                    }
+                  }}
+                  placeholder={pick10(CINECA_EXTRA.searchScenariosPlaceholder, language)}
+                  aria-label={pick10(CINECA_EXTRA.searchAriaLabel, language)}
+                  className="w-full bg-[#070A10] border border-slate-700 hover:border-slate-500 focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400/40 rounded-lg pl-10 pr-9 py-2 text-sm text-white placeholder:text-slate-500 focus:outline-none transition-colors [&::-webkit-search-cancel-button]:hidden"
+                />
+                {scenarioSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setScenarioSearchQuery('')}
+                    aria-label={pick10(CINECA_EXTRA.searchClear, language)}
+                    title={pick10(CINECA_EXTRA.searchClear, language)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
 
+            {filteredOperationalScenarios.length === 0 ? (
+              <div className="rounded-xl border border-slate-800 bg-[#080B12] p-8 text-center space-y-3">
+                <Search className="w-6 h-6 text-slate-500 mx-auto" aria-hidden="true" />
+                <p className="text-sm text-slate-300">
+                  {pick10(CINECA_EXTRA.searchNoResults, language)}{' '}
+                  <strong className="text-white">&ldquo;{scenarioSearchQuery.trim()}&rdquo;</strong>
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setScenarioSearchQuery('')}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-cyan-500/40 bg-cyan-950/30 hover:bg-cyan-950/50 text-cyan-200 text-xs font-mono transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  {pick10(CINECA_EXTRA.searchResetBtn, language)}
+                </button>
+              </div>
+            ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch">
-              {scenariosInSelectedCategory.map((scenario, idx) => {
+              {filteredOperationalScenarios.map((scenario, idx) => {
                 const isSelected = selectedScenarioId === scenario.id;
                 const modes = getScenarioModes(scenario);
                 const showClassicalBadge = modes.includes('classical');
@@ -2393,6 +2594,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                 );
               })}
             </div>
+            )}
           </div>
         )}
 
