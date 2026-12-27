@@ -2040,3 +2040,15 @@ export { generateDiscoveryBundleQuboGeneric } from './discoverySolvers/quboGener
 export { generateDiscoveryBundleFunnelGeneric } from './discoverySolvers/funnelGeneric';
 // Discovery simulazione — BLOCCO SIM-1
 export { generateDiscoveryBundleSimulazioneGeneric } from './discoverySolvers/simulazioneGeneric';
+// Discovery ML — BLOCCO ML-1
+export { generateDiscoveryBundleMlGeneric } from './discoverySolvers/mlGeneric';
+// Discovery MILP — BLOCCO MILP-1
+export { generateDiscoveryBundleMilpGeneric } from './discoverySolvers/milpGeneric';
+// Discovery VQE — BLOCCO VQE-1
+export { generateDiscoveryBundleVqeGeneric } from './discoverySolvers/vqeGeneric';
+// Discovery DFT — BLOCCO DFT-1
+export { generateDiscoveryBundleDftGeneric } from './discoverySolvers/dftGeneric';
+// Discovery MD — BLOCCO MD-1
+export { generateDiscoveryBundleMdGeneric } from './discoverySolvers/mdGeneric';
+// Discovery DP — BLOCCO DP-1
+export { generateDiscoveryBundleDpGeneric } from './discoverySolvers/dpGeneric';
