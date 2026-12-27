@@ -1,5 +1,5 @@
 import type { CategoryName } from '../cinecaQuantumGenerator';
-import type { DiscoveryCatalogIndex, DiscoveryScenario } from './types';
+import type { DiscoveryCatalogIndex, DiscoveryScenario, DiscoveryInputKind } from './types';
 import { FINANZA_SCENARIOS } from './finanza';
 import { LOGISTICA_SCENARIOS } from './logistica';
 import { ENERGIA_SCENARIOS } from './energia';
@@ -8,7 +8,13 @@ import { PRODUZIONE_SCENARIOS } from './produzione';
 import { SICUREZZA_SCENARIOS } from './sicurezza';
 import { SANITA_SCENARIOS } from './sanita';
 
-const BY_CATEGORY: Record<CategoryName, DiscoveryScenario[]> = {
+const DEFAULT_INPUT_KIND: DiscoveryInputKind = 'csv-single';
+
+function withDefaults(s: DiscoveryScenario): DiscoveryScenario {
+  return { ...s, inputKind: s.inputKind ?? DEFAULT_INPUT_KIND };
+}
+
+const RAW_BY_CATEGORY: Record<CategoryName, DiscoveryScenario[]> = {
   'Finanza e Mercati': FINANZA_SCENARIOS,
   'Logistica e Supply Chain': LOGISTICA_SCENARIOS,
   'Energia e Utilities': ENERGIA_SCENARIOS,
@@ -17,6 +23,13 @@ const BY_CATEGORY: Record<CategoryName, DiscoveryScenario[]> = {
   'Sicurezza, Telecomunicazioni e Reti': SICUREZZA_SCENARIOS,
   'Sanità e Genomica': SANITA_SCENARIOS,
 };
+
+const BY_CATEGORY: Record<CategoryName, DiscoveryScenario[]> = Object.fromEntries(
+  Object.entries(RAW_BY_CATEGORY).map(([cat, scenarios]) => [
+    cat,
+    scenarios.map(withDefaults),
+  ])
+) as Record<CategoryName, DiscoveryScenario[]>;
 
 export const DISCOVERY_ALL: DiscoveryScenario[] = Object.values(BY_CATEGORY).flat();
 

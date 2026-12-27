@@ -403,21 +403,27 @@ export function qmlKernelInputFromData(
     shots?: number;
   },
 ): QmlKernelInput {
-  const features = data?.featuresMatrix ?? [
+  if (data?.featuresMatrix && data?.targetWeights) {
+    const featureDimension = data.featuresMatrix[0]?.length ?? 4;
+    return {
+      featureDimension,
+      reps: data.reps ?? 2,
+      entanglement: data.entanglement ?? 'linear',
+      shots: data.shots ?? 1024,
+      featuresMatrix: data.featuresMatrix,
+      targetWeights: data.targetWeights,
+    };
+  }
+  const features = [
     [0.1, 0.2, 0.3, 0.4],
     [0.5, 0.6, 0.7, 0.8],
   ];
-  const targets = data?.targetWeights ?? [0, 1];
-  const featureDimension = data?.featureDimension ?? features[0]?.length ?? 4;
-  const reps = data?.reps ?? 2;
-  const entanglement = data?.entanglement ?? 'linear';
-  const shots = data?.shots ?? 1024;
-
+  const targets = [0, 1];
   return {
-    featureDimension,
-    reps,
-    entanglement,
-    shots,
+    featureDimension: data?.featureDimension ?? features[0]?.length ?? 4,
+    reps: data?.reps ?? 2,
+    entanglement: data?.entanglement ?? 'linear',
+    shots: data?.shots ?? 1024,
     featuresMatrix: features,
     targetWeights: targets,
   };

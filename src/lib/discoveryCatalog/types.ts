@@ -18,6 +18,13 @@ export type DiscoveryDestination =
   | 'CINECA NOX'
   | 'CINECA Leonardo';
 
+export type DiscoveryInputKind =
+  | 'csv-single'
+  | 'csv-pair'
+  | 'geometry'
+  | 'lp-text'
+  | 'numeric-only';
+
 export interface DiscoveryScenario {
   id: string;
   category: CategoryName;
@@ -28,6 +35,7 @@ export interface DiscoveryScenario {
   destination: DiscoveryDestination;
   ambiguo: boolean;
   nota: string;
+  inputKind?: DiscoveryInputKind;
 }
 
 export interface DiscoveryCatalogIndex {
