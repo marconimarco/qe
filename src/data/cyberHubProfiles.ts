@@ -157,11 +157,11 @@ function row(
 }
 
 /**
- * Complete 49 x 10 module-to-profile relevance matrix (keyed by module code).
+ * Complete 52 x 10 module-to-profile relevance matrix (keyed by module code).
  * Columns: BF | GA | PMI | PA | Studio | Startup | Ricerca | Privato | CISO/IT | Dirigente
  */
 export const CYBER_MODULE_PROFILE_RELEVANCE: Record<string, CyberProfileRelevanceMap> = {
-  // Quantum & Crypto (20)
+  // Quantum & Crypto (21)
   //                  BF   GA   PMI  PA   SP   ST   RU   PR   CI   DN
   'QC-01': row('A', 'A', 'M', 'A', 'M', 'A', 'A', 'B', 'A', 'M'), // Scanner CBOM & Inventario
   'QC-02': row('A', 'A', 'M', 'A', 'M', 'M', 'A', 'B', 'A', 'A'), // Analisi Rischio HNDL
@@ -175,7 +175,7 @@ export const CYBER_MODULE_PROFILE_RELEVANCE: Record<string, CyberProfileRelevanc
   'QC-10': row('M', 'B', 'B', 'B', 'B', 'M', 'A', 'B', 'M', 'B'), // Generatori Quantistici (QRNG)
   'QC-11': row('M', 'M', 'B', 'B', 'M', 'M', 'B', 'B', 'M', 'A'), // Due Diligence Crittografica (M&A)
   'QC-12': row('B', 'B', 'B', 'B', 'B', 'B', 'A', 'B', 'M', 'B'), // Processori Modulari Nighthawk R1
-  'QC-13': row('A', 'A', 'A', 'A', 'M', 'A', 'M', 'B', 'A', 'M'), // Certificati HTTPS / Magnolia / Chrome 164
+  'QC-13': row('A', 'A', 'A', 'A', 'M', 'A', 'M', 'B', 'A', 'M'), // Certificati HTTPS / Curve 256-bit / Magnolia / Browser 2027
   'QC-14': row('M', 'M', 'M', 'M', 'A', 'M', 'M', 'A', 'A', 'B'), // VPN PQC Dausos
   'QC-15': row('A', 'M', 'B', 'B', 'B', 'M', 'M', 'M', 'A', 'M'), // Chiavi Esposte & Bitcoin
   'QC-16': row('M', 'A', 'M', 'M', 'B', 'A', 'M', 'B', 'A', 'M'), // SBOM & Supply Chain Software
@@ -183,8 +183,9 @@ export const CYBER_MODULE_PROFILE_RELEVANCE: Record<string, CyberProfileRelevanc
   'QC-18': row('A', 'M', 'B', 'M', 'B', 'M', 'M', 'B', 'A', 'A'), // Banche & Allarme NSA
   'QC-19': row('B', 'B', 'B', 'B', 'B', 'M', 'A', 'B', 'B', 'M'), // Quantum Farmaceutica Dompé
   'QC-20': row('A', 'A', 'M', 'M', 'B', 'M', 'M', 'B', 'M', 'A'), // Costi Migrazione PQC (BCG)
+  'QC-21': row('A', 'A', 'M', 'A', 'M', 'A', 'A', 'M', 'A', 'A'), // Sicurezza PQC: Nota onesta ML-KEM / ML-DSA
 
-  // GRC & Legal (11)
+  // GRC & Legal (13)
   //                  BF   GA   PMI  PA   SP   ST   RU   PR   CI   DN
   'GRC-01': row('A', 'A', 'M', 'A', 'M', 'M', 'B', 'B', 'A', 'A'), // Conformità DORA, NIS2 & TLPT
   'GRC-02': row('A', 'A', 'M', 'A', 'M', 'M', 'B', 'B', 'A', 'M'), // Adeguamento Fornitori (TPRM)
@@ -197,6 +198,8 @@ export const CYBER_MODULE_PROFILE_RELEVANCE: Record<string, CyberProfileRelevanc
   'GRC-09': row('M', 'M', 'M', 'A', 'M', 'B', 'M', 'B', 'M', 'M'), // Servizi Fiduciari / eIDAS / EUCC
   'GRC-10': row('M', 'A', 'A', 'A', 'A', 'M', 'M', 'A', 'M', 'A'), // Privacy GDPR & Protezione Dati
   'GRC-11': row('M', 'A', 'M', 'A', 'B', 'B', 'M', 'B', 'A', 'A'), // Cyber Solidarity Act
+  'GRC-12': row('A', 'A', 'M', 'A', 'M', 'M', 'A', 'B', 'A', 'A'), // Roadmap PQC Europea (2026-2035)
+  'GRC-13': row('M', 'A', 'A', 'A', 'M', 'A', 'M', 'B', 'A', 'A'), // Cyber Resilience Act (CRA)
 
   // SOC & Antifrode (9)
   //                  BF   GA   PMI  PA   SP   ST   RU   PR   CI   DN

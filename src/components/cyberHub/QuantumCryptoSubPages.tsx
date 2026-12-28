@@ -15,6 +15,7 @@ import { CyberInternalTarget } from '../../data/cyberHubModules';
 import { useSubpageLang } from '../../lib/cyberHubSubpageI18n';
 import { QC1 } from './subpageStringsQcPart1';
 import { QC2 } from './subpageStringsQcPart2';
+import { D26C } from './subpageStringsDec2026c';
 import { QC_LEGACY } from './subpageStringsQcLegacy';
 import { D26B } from './subpageStringsDec2026b';
 
@@ -997,6 +998,21 @@ export function HttpsMagnoliaChrome164SubPage({
   const { t10 } = useSubpageLang();
   return (
     <div className="space-y-5">
+      <div className="bg-[#1A160B] border border-[#F59E0B]/60 rounded-xl p-5 space-y-2.5">
+        <div className="flex items-center gap-2 text-[#FBBF24]">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <h2 className="text-xs sm:text-sm font-mono font-bold uppercase tracking-wider">
+            {t10(D26C.c256_title)}
+          </h2>
+        </div>
+        <p className="text-xs sm:text-sm text-amber-50/90 leading-relaxed">
+          {t10(D26C.c256_body)}
+        </p>
+        <p className="text-xs text-slate-200 leading-relaxed">
+          {t10(D26C.c256_action)}
+        </p>
+      </div>
+
       <div className="bg-[#0E1621] border border-[#F59E0B]/50 rounded-xl p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-[#F59E0B] flex items-center gap-2">

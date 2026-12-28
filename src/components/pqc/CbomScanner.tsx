@@ -600,6 +600,25 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
             </div>
           )}
 
+          {/* Distinct High-Priority Replacement Warning for 256-bit Curves (P-256 / X25519 / Ed25519) */}
+          {(report.summary.curve256FindingsCount ?? 0) > 0 && (
+            <div
+              id="cbom-curve256-warning"
+              className="rounded-2xl bg-cyan-500/10 border border-cyan-400/45 p-4 sm:p-5 space-y-2"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs sm:text-sm font-mono font-bold text-cyan-200 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-cyan-300" />
+                  <span>{ui.curve256Title}</span>
+                </h3>
+                <span className="text-[11px] font-mono text-cyan-300 tabular-nums">
+                  {report.summary.curve256FindingsCount}
+                </span>
+              </div>
+              <p className="text-xs text-cyan-50/90 leading-relaxed">{ui.curve256Body}</p>
+            </div>
+          )}
+
           {/* HTTPS Key Exchange vs Certificate Signature Breakdown */}
           {report.httpsBreakdown && (
             <div
@@ -790,6 +809,15 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-mono font-bold bg-amber-500/20 text-amber-200 border-amber-400/50">
                                 <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
                                 <span>{ui.chrome164Badge}</span>
+                              </span>
+                            )}
+                            {f.curve256Priority && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-mono font-bold bg-cyan-500/15 text-cyan-200 border-cyan-400/45">
+                                <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
+                                <span>
+                                  {ui.curve256Badge}
+                                  {f.bridgeRecommendation ? ` · ${ui.curve256BridgePrefix} ${f.bridgeRecommendation}` : ''}
+                                </span>
                               </span>
                             )}
                             {f.hndlRiskLevel !== 'none' && (

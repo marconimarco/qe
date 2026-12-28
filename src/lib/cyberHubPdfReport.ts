@@ -30,7 +30,7 @@ import {
 } from '../components/cyberHub/profileStrings';
 
 export const NEW_DECEMBER_2026_MODULE_IDS: ReadonlySet<number> = new Set([
-  31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49,
+  31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52,
 ]);
 
 export function sanitizeForPdf(text: string): string {

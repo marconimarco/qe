@@ -302,3 +302,42 @@ test('CBOM Scanner detects ML-KEM-1024, ML-DSA-87, secp256k1, HTTPS split, and C
     secp.properties.some((p: { name: string; value: string }) => p.name === 'pqc:exposedPublicKeyWarning' && p.value === 'true')
   );
 });
+
+test('CBOM Scanner flags P-256, standalone X25519, Ed25519 as high curve replacement priority and includes Windows/browser dates', () => {
+  const report = scanCbomFiles([
+    {
+      name: 'edge/curves.conf',
+      content: [
+        'ssl_ecdh_curve X25519MLKEM768;',
+        'ssh_kex: X25519',
+        'ssh_hostkey: Ed25519',
+        'Intermediate CA (CA:TRUE): ECDSA P-256',
+      ].join('\n'),
+    },
+  ]);
+
+  const hybrid = report.findings.find((f) => f.detectedAlgorithm.includes('Ibrido X25519 + ML-KEM-768'));
+  assert.ok(hybrid, 'Hybrid X25519MLKEM768 finding must exist');
+  assert.ok(!hybrid.curve256Priority, 'Hybrid X25519MLKEM768 must NOT trigger curve256Priority');
+
+  const x25519 = report.findings.find((f) => f.snippet.includes('ssh_kex: X25519'));
+  assert.ok(x25519, 'Standalone X25519 finding must exist');
+  assert.equal(x25519.curve256Priority, true);
+  assert.ok(x25519.bridgeRecommendation?.includes('P-384 / RSA-3072'));
+
+  const ed25519 = report.findings.find((f) => f.snippet.includes('ssh_hostkey: Ed25519'));
+  assert.ok(ed25519, 'Ed25519 finding must exist');
+  assert.equal(ed25519.curve256Priority, true);
+  assert.ok(ed25519.bridgeRecommendation?.includes('P-384 / RSA-3072'));
+
+  const p256 = report.findings.find((f) => f.snippet.includes('ECDSA P-256'));
+  assert.ok(p256, 'ECDSA P-256 finding must exist');
+  assert.equal(p256.curve256Priority, true);
+  assert.ok(p256.bridgeRecommendation?.includes('P-384 / RSA-3072'));
+
+  assert.ok((report.summary.curve256FindingsCount ?? 0) >= 3);
+  assert.ok(report.caP256Warnings && report.caP256Warnings.length === 1);
+  assert.ok(report.caP256Warnings[0].message.includes('23 febbraio 2027'));
+  assert.ok(report.caP256Warnings[0].message.includes('15 marzo 2027'));
+});
+

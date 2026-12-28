@@ -25,6 +25,7 @@ import { LanguageCode } from '../types';
 import { useTranslation } from '../lib/TranslationContext';
 import { getAgentUi, getLocalizedSectorName, SECTOR_DISPLAY_NAMES, AgentLang } from '../lib/agentAiTranslations';
 import { getLocalizedTestScenario, getAllScenarioLocalizedNames } from '../lib/scenarioTranslations';
+import { AGENT_AI_EXTRA_SCENARIOS } from '../data/agentAiExtraScenarios';
 
 export interface SectorScenario {
   id: string;
@@ -355,7 +356,8 @@ const SECTOR_DATA: Record<string, { icon: string; scenarios: SectorScenario[] }>
       { id: "fin-c-4", name: "Previsione Serie Storiche Prezzi con Reti Neurali LSTM/Transformer", type: "classical", modelCode: "Python_HPC_LSTM", focus: "Deep Learning", description: "Modello predittivo temporale su dati tick-by-tick ad alta risoluzione" },
       { id: "fin-c-5", name: "Riconoscimento Pattern Tecnici su Grafici Candlestick (CNN)", type: "classical", modelCode: "Python_HPC_CNN", focus: "Computer Vision", description: "Riconoscimento automatico formazioni grafiche candlestick su grafici" },
       { id: "fin-c-6", name: "Calcolo Black-Scholes Analitico per Grandi Volumi di Contratti", type: "classical", modelCode: "Python_HPC_AVX", focus: "Calcolo Stocastico", description: "Elaborazione analitica simultanea di milioni di opzioni vanilla" },
-      { id: "fin-c-7", name: "Scoring di Affidabilità Creditizia su Dati Transazionali (XGBoost)", type: "classical", modelCode: "Python_HPC_XGBoost", focus: "Machine Learning", description: "Valutazione del merito creditizio su dati transazionali tramite gradient boosting" }
+      { id: "fin-c-7", name: "Scoring di Affidabilità Creditizia su Dati Transazionali (XGBoost)", type: "classical", modelCode: "Python_HPC_XGBoost", focus: "Machine Learning", description: "Valutazione del merito creditizio su dati transazionali tramite gradient boosting" },
+      ...AGENT_AI_EXTRA_SCENARIOS["Finanza e Mercati"]
     ]
   },
   "Logistica e Supply Chain": {
@@ -378,7 +380,8 @@ const SECTOR_DATA: Record<string, { icon: string; scenarios: SectorScenario[] }>
       { id: "log-c-1", name: "Previsione della Domanda di Vendita con Gradient Boosting (XGBoost)", type: "classical", modelCode: "Python_HPC_XGBoost", focus: "Machine Learning", description: "Stima dei volumi di riordino per magazzini regionali" },
       { id: "log-c-2", name: "Tracciamento Visivo Automatico Colli con Telecamere OCR (YOLO)", type: "classical", modelCode: "Python_HPC_YOLO", focus: "Computer Vision", description: "Riconoscimento e instradamento pacchi su nastro trasportatore" },
       { id: "log-c-3", name: "Monitoraggio Flotta GPS e Geofencing in Tempo Reale (GIS)", type: "classical", modelCode: "Python_HPC_GIS", focus: "Geolocalizzazione GIS", description: "Tracciamento coordinate e calcolo ETA dinamico con traffico" },
-      { id: "log-c-4", name: "Simulazione Discreta di Magazzino (Digital Twin) (DES)", type: "classical", modelCode: "Python_HPC_DES", focus: "Simulazione", description: "Stress testing layout logistico contro picchi stagionali" }
+      { id: "log-c-4", name: "Simulazione Discreta di Magazzino (Digital Twin) (DES)", type: "classical", modelCode: "Python_HPC_DES", focus: "Simulazione", description: "Stress testing layout logistico contro picchi stagionali" },
+      ...AGENT_AI_EXTRA_SCENARIOS["Logistica e Supply Chain"]
     ]
   },
   "Energia e Utilities": {
@@ -395,7 +398,8 @@ const SECTOR_DATA: Record<string, { icon: string; scenarios: SectorScenario[] }>
       { id: "ene-c-2", name: "Manutenzione Predittiva Turbine a Gas tramite Sensori di Vibrazione", type: "classical", modelCode: "Python_HPC_Vibration", focus: "Sensoristica", description: "Analisi FFT e individuazione anomalie sui cuscinetti del rotore" },
       { id: "ene-c-3", name: "Dispacciamento Energetico e Ottimizzazione della Rete Elettrica (OPF)", type: "classical", modelCode: "Python_HPC_GridOPF", focus: "Gestione Rete", description: "Gestione dei flussi di potenza e massimizzazione della longevità della rete elettrica" },
       { id: "ene-c-4", name: "Ottimizzazione Termica degli Edifici (HVAC) con Reinforcement Learning", type: "classical", modelCode: "Python_HPC_RL", focus: "Reinforcement Learning", description: "Regolazione pompe di calore per minimizzazione consumi kWh e comfort" },
-      { id: "ene-c-5", name: "Manutenzione Stradale Ottimizzata tramite Dati Accelerometro Bus", type: "classical", modelCode: "Python_HPC_RoadMaint", focus: "Machine Learning", description: "Mappatura automatica buche e dissesti stradali da telemetria veicolare" }
+      { id: "ene-c-5", name: "Manutenzione Stradale Ottimizzata tramite Dati Accelerometro Bus", type: "classical", modelCode: "Python_HPC_RoadMaint", focus: "Machine Learning", description: "Mappatura automatica buche e dissesti stradali da telemetria veicolare" },
+      ...AGENT_AI_EXTRA_SCENARIOS["Energia e Utilities"]
     ]
   },
   "Chimica, Farmaceutica e Materiali": {
@@ -415,7 +419,8 @@ const SECTOR_DATA: Record<string, { icon: string; scenarios: SectorScenario[] }>
       { id: "chem-c-4", name: "Tossicologia Predittiva e ADMET in Silico (GNN)", type: "classical", modelCode: "Python_HPC_GNN", focus: "Graph Neural Net", description: "Valutazione assorbimento, distribuzione, metabolismo ed escrezione di composti" },
       { id: "chem-c-5", name: "Massimizzazione dell'Efficienza dei Biocarburanti dalle Alghe", type: "classical", modelCode: "Python_HPC_Biofuels", focus: "Machine Learning", description: "Ottimizzazione fotobioreattori e accumulo lipidico tramite modelli predittivi" },
       { id: "chem-c-6", name: "Formulazione di Vernici Ecologiche Senza Composti Organici Volatili", type: "classical", modelCode: "Python_HPC_EcoPaint", focus: "Machine Learning", description: "Predizione viscosità e adesione di resine a base acquosa a basso impatto" },
-      { id: "chem-c-7", name: "Ottimizzazione della Combustione dell'Idrogeno nelle Turbine Industriali (CFD)", type: "classical", modelCode: "Python_HPC_CFD", focus: "Fluidodinamica (CFD)", description: "Simulazione fluidodinamica per prevenire flashback e controllare emissioni NOx" }
+      { id: "chem-c-7", name: "Ottimizzazione della Combustione dell'Idrogeno nelle Turbine Industriali (CFD)", type: "classical", modelCode: "Python_HPC_CFD", focus: "Fluidodinamica (CFD)", description: "Simulazione fluidodinamica per prevenire flashback e controllare emissioni NOx" },
+      ...AGENT_AI_EXTRA_SCENARIOS["Chimica, Farmaceutica e Materiali"]
     ]
   },
   "Produzione e Manifattura": {
@@ -429,7 +434,8 @@ const SECTOR_DATA: Record<string, { icon: string; scenarios: SectorScenario[] }>
       { id: "man-c-1", name: "Controllo Qualità Automatico con Telecamere e Reti Convoluzionali (CNN)", type: "classical", modelCode: "Python_HPC_CNN", focus: "Computer Vision", description: "Scansione ad alta velocità di difetti superficiali e crepe microscopiche" },
       { id: "man-c-2", name: "Manutenzione Predittiva su Cuscinetti con Analisi Spettrale FFT", type: "classical", modelCode: "Python_HPC_FFT", focus: "Signal Processing", description: "Prevenzione grippaggi e usura su mandrini di fresatura" },
       { id: "man-c-3", name: "Ottimizzazione Parametri di Stampaggio Iniezione Plastica", type: "classical", modelCode: "Python_HPC_Injection", focus: "Machine Learning", description: "Regolazione pressione, temperatura e tempo di raffreddamento" },
-      { id: "man-c-4", name: "Riconoscimento Anomalie Acustiche su Presse Industriali (CNN Audio)", type: "classical", modelCode: "Python_HPC_Acoustic", focus: "Audio Analysis", description: "Identificazione disallineamenti meccanici dal rumore operativo della pressa" }
+      { id: "man-c-4", name: "Riconoscimento Anomalie Acustiche su Presse Industriali (CNN Audio)", type: "classical", modelCode: "Python_HPC_Acoustic", focus: "Audio Analysis", description: "Identificazione disallineamenti meccanici dal rumore operativo della pressa" },
+      ...AGENT_AI_EXTRA_SCENARIOS["Produzione e Manifattura"]
     ]
   },
   "Sicurezza, Telecomunicazioni e Reti": {
@@ -445,7 +451,8 @@ const SECTOR_DATA: Record<string, { icon: string; scenarios: SectorScenario[] }>
       { id: "sec-c-3", name: "Crittografia Post-Quantum (PQC: Kyber, Dilithium)", type: "classical", modelCode: "Python_HPC_PQC", focus: "Crittografia PQC", description: "Implementazione algoritmi lattice-based resistenti alle future minacce" },
       { id: "sec-c-4", name: "Riconoscimento Facciale e Biometrico per Controllo Accessi", type: "classical", modelCode: "Python_HPC_Biometric", focus: "Computer Vision", description: "Verifica dell'identità in tempo reale con estrazione feature biometriche" },
       { id: "sec-c-5", name: "Rilevamento di Attacchi Ransomware e Propagazione Laterale in Rete", type: "classical", modelCode: "Python_HPC_Ransomware", focus: "Cybersecurity", description: "Monitoraggio attività di crittografia file anomala e blocco rapido host" },
-      { id: "sec-c-6", name: "Smascheramento di Attacchi DDoS Coordinati da Botnet Globali", type: "classical", modelCode: "Python_HPC_Botnet", focus: "Network Security", description: "Filtraggio traffico sintetico malevolo mediante analisi spettrale dei flussi" }
+      { id: "sec-c-6", name: "Smascheramento di Attacchi DDoS Coordinati da Botnet Globali", type: "classical", modelCode: "Python_HPC_Botnet", focus: "Network Security", description: "Filtraggio traffico sintetico malevolo mediante analisi spettrale dei flussi" },
+      ...AGENT_AI_EXTRA_SCENARIOS["Sicurezza, Telecomunicazioni e Reti"]
     ]
   },
   "Sanità e Genomica": {
@@ -472,7 +479,8 @@ const SECTOR_DATA: Record<string, { icon: string; scenarios: SectorScenario[] }>
       { id: "san-c-1", name: "Diagnostica e Classificazione di Tumori da Immagini Radiografiche (CNN)", type: "classical", modelCode: "Python_HPC_TumorCNN", focus: "Computer Vision", description: "Segmentazione automatica lesioni polmonari e mammarie ad alta risoluzione" },
       { id: "san-c-2", name: "Analisi Predittiva della Cartella Clinica Elettronica per Rischio Riammissioni", type: "classical", modelCode: "Python_HPC_XGBoost", focus: "Machine Learning", description: "Valutazione score di fragilità post-operatoria del paziente ricoverato" },
       { id: "san-c-3", name: "Estrazione Informazioni Cliniche da Report Medici non Strutturati (NLP/LLM)", type: "classical", modelCode: "Python_HPC_ClinicalLLM", focus: "NLP", description: "Normalizzazione cartelle non strutturate secondo codifica ICD-10" },
-      { id: "san-c-4", name: "Modellazione e Simulazione dell'Evoluzione Epidemica Territoriale", type: "classical", modelCode: "Python_HPC_Epidemic", focus: "Simulazione Dinamica", description: "Simulazione a base di agenti per la diffusione pandemica su larga scala" }
+      { id: "san-c-4", name: "Modellazione e Simulazione dell'Evoluzione Epidemica Territoriale", type: "classical", modelCode: "Python_HPC_Epidemic", focus: "Simulazione Dinamica", description: "Simulazione a base di agenti per la diffusione pandemica su larga scala" },
+      ...AGENT_AI_EXTRA_SCENARIOS["Sanità e Genomica"]
     ]
   }
 };

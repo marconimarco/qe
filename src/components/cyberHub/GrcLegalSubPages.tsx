@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useSubpageLang } from '../../lib/cyberHubSubpageI18n';
 import { GRC } from './subpageStringsGrc';
+import { D26C } from './subpageStringsDec2026c';
 
 async function copyTextSafely(text: string): Promise<boolean> {
   try {
@@ -100,6 +101,16 @@ export function DoraNis2TlptSubPage() {
 
   return (
     <div className="space-y-5">
+      <div className="rounded-xl bg-[#0E1621] border border-[#06B6D4]/45 p-4 space-y-1.5">
+        <div className="flex items-center gap-2 text-[#06B6D4]">
+          <Scale className="w-4 h-4 shrink-0" />
+          <h3 className="text-xs font-mono font-bold uppercase tracking-wider">
+            {t10(D26C.dec22_title)}
+          </h3>
+        </div>
+        <p className="text-xs text-slate-200 leading-relaxed">{t10(D26C.dec22_body)}</p>
+      </div>
+
       {/* Sezione 1: Checklist */}
       <div className="bg-[#0E1621] border border-slate-800 rounded-xl p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">

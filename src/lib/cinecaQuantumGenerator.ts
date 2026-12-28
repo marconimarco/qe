@@ -1,4 +1,4 @@
-export type MachineTarget = 'NOX' | 'SOL';
+export type MachineTarget = 'NOX' | 'SOL' | 'CINECA Leonardo' | 'IBM Quantum';
 
 export type ExecutionMode = 'qpu' | 'emulator';
 

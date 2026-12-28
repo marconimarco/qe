@@ -45,6 +45,8 @@ export interface CbomFinding {
   snippet: string;
   tlsRole?: CbomTlsRole;
   chainWarning?: CbomChainWarning;
+  curve256Priority?: boolean;
+  bridgeRecommendation?: string;
 }
 
 export interface CbomScanSummary {
@@ -57,6 +59,7 @@ export interface CbomScanSummary {
   hndlExposedCount: number;
   pqcReadinessPercent: number;
   caP256WarningCount?: number;
+  curve256FindingsCount?: number;
 }
 
 export interface CbomScanReport {
@@ -404,7 +407,7 @@ function buildChrome164CaP256Message(caRole: CbomCaRole): string {
       : caRole === 'cross-cert'
       ? 'cross-certificate CA'
       : 'CA';
-  return `Avviso operativo browser (distinto dal rischio quantistico): ${roleLabel} con ECDSA P-256 nella catena HTTPS. Dal 15 marzo 2027 (Chrome 164) Chrome prevede di bloccare le catene verso il Chrome Root Store che contengono CA P-256, indipendentemente dalla data di emissione o scadenza del certificato finale. La sola chiave P-256 del sito (leaf) non fa scattare questo blocco.`;
+  return `Avviso operativo browser/OS (distinto dal rischio quantistico Shor): ${roleLabel} con ECDSA P-256 nella catena HTTPS. Windows cessa la fiducia dal 23 febbraio 2027; Chrome (164), Edge, Firefox e Apple dal 15 marzo 2027, indipendentemente dalla data di emissione o scadenza del certificato finale. Ponte consigliato BSI/ANSSI: P-384 / RSA-3072 o migrazione a ML-DSA-65. La sola chiave P-256 del sito (leaf) non fa scattare questo blocco CA.`;
 }
 
 function scanPemOrCertificate(fileName: string, content: string, nextId: () => string): CbomFinding[] {
@@ -537,11 +540,11 @@ function scanPemOrCertificate(fileName: string, content: string, nextId: () => s
           quantumThreat: 'Shor (Asymmetric Break)',
           tlsRole: effectiveCaRole ? 'ca-chain' : 'certificate-signature',
           recommendedPqc: effectiveCaRole
-            ? 'Migra catena CA almeno a P-384/RSA robusto entro 15/03/2027 (Chrome 164) e pianifica ML-DSA'
-            : 'Pianifica migrazione a ML-DSA-65 (nota: la sola chiave leaf P-256 non attiva il blocco Chrome 164 sulle CA)',
+            ? 'Sostituisci CA con P-384/RSA-3072 prima di Windows 23/02/2027 e browser 15/03/2027 (Chrome/Edge/Firefox/Apple), o migra a ML-DSA-65'
+            : 'Ponte consigliato P-384 / RSA-3072 oppure migrazione a ML-DSA-65 (la sola chiave leaf P-256 non attiva il blocco CA)',
           rationale: effectiveCaRole
-            ? 'Curva P-256 rilevata su certificato CA (vulnerabilità quantistica separata dal blocco operativo Chrome 164 sulle CA P-256).'
-            : 'Curva P-256 rilevata su certificato leaf/end-entity (vulnerabile a Shor; la sola chiave del sito non fa scattare il blocco Chrome 164 previsto per le CA).',
+            ? 'Curva P-256 su certificato CA: priorità alta di sostituzione distinta dal rischio Shor (Windows 23/02/2027; Chrome, Edge, Firefox, Apple 15/03/2027).'
+            : 'Curva P-256 su certificato leaf/end-entity: priorità alta di sostituzione distinta da Shor (ponte BSI/ANSSI: P-384/RSA-3072 o ML-DSA-65).',
         },
         {
           oidName: 'ECDSA secp256k1 (OID 1.3.132.0.10)',
@@ -558,8 +561,8 @@ function scanPemOrCertificate(fileName: string, content: string, nextId: () => s
           riskLevel: 'high',
           quantumThreat: 'Shor (Asymmetric Break)',
           tlsRole: 'certificate-signature',
-          recommendedPqc: 'ML-DSA-65 (NIST FIPS 204)',
-          rationale: 'Ed25519 offre alta sicurezza classica ma resta vulnerabile all’algoritmo di Shor.',
+          recommendedPqc: 'Ponte P-384 / RSA-3072 o migrazione PQC ML-DSA-65 (NIST FIPS 204)',
+          rationale: 'Ed25519 è segnalato come priorità alta di sostituzione sulle curve 256-bit (distinta dal rischio Shor classico).',
         },
         {
           oidName: 'X25519 (OID 1.3.101.110)',
@@ -567,8 +570,8 @@ function scanPemOrCertificate(fileName: string, content: string, nextId: () => s
           riskLevel: 'medium',
           quantumThreat: 'Shor (Asymmetric Break)',
           tlsRole: 'key-exchange',
-          recommendedPqc: 'Modalità Ibrida X25519 + ML-KEM-768',
-          rationale: 'X25519 classico singolo va accoppiato con ML-KEM-768 in modalità ibrida.',
+          recommendedPqc: 'Ponte P-384 / RSA-3072 o modalità ibrida X25519 + ML-KEM-768',
+          rationale: 'X25519 singolo (non ibrido) è segnalato come priorità alta di sostituzione sulle curve 256-bit (distinta dal rischio Shor classico).',
         },
       ];
 
@@ -578,6 +581,15 @@ function scanPemOrCertificate(fileName: string, content: string, nextId: () => s
           const attachChrome164 =
             effectiveCaRole &&
             check.oidName.includes('P-256');
+          const isCurve256 =
+            check.oidName.includes('P-256') ||
+            check.oidName.includes('Ed25519') ||
+            check.oidName.includes('X25519');
+          const bridgeRecommendation = check.oidName.includes('X25519')
+            ? 'P-384 / RSA-3072 · ML-KEM-768'
+            : isCurve256
+            ? 'P-384 / RSA-3072 · ML-DSA-65'
+            : undefined;
           const chainWarning: CbomChainWarning | undefined = attachChrome164
             ? {
                 code: 'chrome-164-ca-p256',
@@ -601,6 +613,7 @@ function scanPemOrCertificate(fileName: string, content: string, nextId: () => s
             ...hndl,
             ...(check.tlsRole ? { tlsRole: check.tlsRole } : {}),
             ...(chainWarning ? { chainWarning } : {}),
+            ...(isCurve256 ? { curve256Priority: true, bridgeRecommendation } : {}),
             recommendedPqc: check.recommendedPqc,
             rationale: check.rationale,
             snippet: `ASN.1 DER [${label}] (${derBytes.length} bytes)`,
@@ -753,6 +766,28 @@ export function scanCbomFiles(files: Array<{ name: string; content: string }>): 
                 ? 'Ibrido X25519 + ML-KEM-1024'
                 : rule.detectedAlgorithm;
 
+            const isP256Sig =
+              rule.id === 'ecdsa-usage' && /\b(P-256|secp256r1|prime256v1|ES256)\b/i.test(line);
+            const isEd25519Sig = rule.id === 'ecdsa-usage' && /\bEd25519\b/i.test(line);
+            const isStandaloneX25519 =
+              rule.id === 'ecdh-dh-usage' &&
+              /\bX25519\b/i.test(line) &&
+              !/ML-KEM/i.test(line);
+            const curve256Priority = isP256Sig || isEd25519Sig || isStandaloneX25519;
+            const bridgeRecommendation = isStandaloneX25519
+              ? 'P-384 / RSA-3072 · ML-KEM-768'
+              : curve256Priority
+              ? 'P-384 / RSA-3072 · ML-DSA-65'
+              : undefined;
+
+            const recommendedPqcText = chainWarning
+              ? 'Aggiorna CA a P-384/RSA-3072 prima di Windows 23/02/2027 e browser 15/03/2027 (Chrome/Edge/Firefox/Apple), o migra a ML-DSA-65'
+              : isStandaloneX25519
+              ? 'Ponte P-384 / RSA-3072 o migrazione PQC ML-KEM-768 (ibrido X25519 + ML-KEM-768)'
+              : curve256Priority
+              ? 'Ponte P-384 / RSA-3072 o migrazione PQC ML-DSA-65 (NIST FIPS 204)'
+              : rule.recommendedPqc;
+
             findings.push({
               id: nextId(),
               fileName: cleanName,
@@ -764,9 +799,8 @@ export function scanCbomFiles(files: Array<{ name: string; content: string }>): 
               ...hndl,
               ...(tlsRole ? { tlsRole } : {}),
               ...(chainWarning ? { chainWarning } : {}),
-              recommendedPqc: chainWarning
-                ? 'Aggiorna la CA a P-384/RSA robusto prima del 15/03/2027 (Chrome 164) e pianifica ML-DSA'
-                : rule.recommendedPqc,
+              ...(curve256Priority ? { curve256Priority: true, bridgeRecommendation } : {}),
+              recommendedPqc: recommendedPqcText,
               rationale: rule.rationale,
               snippet: line.slice(0, 140),
             });
@@ -821,6 +855,7 @@ export function scanCbomFiles(files: Array<{ name: string; content: string }>): 
   const totalAssets = findings.length;
   const pqcReadinessPercent =
     totalAssets === 0 ? 100 : Math.round((safeCount / totalAssets) * 100);
+  const curve256FindingsCount = findings.filter((f) => f.curve256Priority).length;
 
   return {
     scannedAt: new Date().toISOString(),
@@ -836,6 +871,7 @@ export function scanCbomFiles(files: Array<{ name: string; content: string }>): 
       hndlExposedCount,
       pqcReadinessPercent,
       caP256WarningCount: caP256Warnings.length,
+      curve256FindingsCount,
     },
     ...(httpsBreakdown ? { httpsBreakdown } : {}),
     ...(caP256Warnings.length > 0 ? { caP256Warnings } : {}),

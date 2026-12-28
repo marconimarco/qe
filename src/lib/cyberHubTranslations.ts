@@ -11,6 +11,7 @@ import {
 import { CYBER_HUB_MODULES_RU, CYBER_HUB_MODULES_UK } from '../data/cyberHubModuleTranslationsRuUk';
 import { CYBER_HUB_MODULES_DEC2026B } from '../data/cyberHubModuleTranslationsDec2026b';
 import { CYBER_HUB_MODULES_BCG } from '../data/cyberHubModuleTranslationsBcg';
+import { CYBER_HUB_MODULES_DEC2026C } from '../data/cyberHubModuleTranslationsDec2026c';
 
 const MODULE_TRANSLATIONS_BY_LANG: Partial<Record<LanguageCode, CyberModuleTranslationMap>> = {
   en: CYBER_HUB_MODULES_EN,
@@ -24,7 +25,7 @@ const MODULE_TRANSLATIONS_BY_LANG: Partial<Record<LanguageCode, CyberModuleTrans
   uk: CYBER_HUB_MODULES_UK,
 };
 
-export const CYBER_HUB_LAST_UPDATED_ISO = '2026-12-23';
+export const CYBER_HUB_LAST_UPDATED_ISO = '2026-12-28';
 export const CBOM_LAST_SUMMARY_KEY = 'qe_last_cbom_scan_summary';
 
 export interface StoredCbomScanSummary {
@@ -1193,6 +1194,8 @@ export function localizeCyberModule(mod: CyberHubModule, language: LanguageCode)
   if (language === 'it') return mod;
   const map = MODULE_TRANSLATIONS_BY_LANG[language] ?? CYBER_HUB_MODULES_EN;
   const localized =
+    CYBER_HUB_MODULES_DEC2026C[language]?.[mod.id] ??
+    CYBER_HUB_MODULES_DEC2026C.en?.[mod.id] ??
     CYBER_HUB_MODULES_BCG[language]?.[mod.id] ??
     CYBER_HUB_MODULES_BCG.en?.[mod.id] ??
     CYBER_HUB_MODULES_DEC2026B[language]?.[mod.id] ??

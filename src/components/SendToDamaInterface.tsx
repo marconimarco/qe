@@ -2085,31 +2085,61 @@ export default function SendToDamaInterface({ onBack }: Props) {
                     <h4 className="text-sm font-display font-semibold text-white">
                       Dati in ingresso (CSV: feature + target)
                     </h4>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const blob = new Blob([QML_FEATURES_TARGET_TEMPLATE_CSV], { type: 'text/csv' });
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement('a');
-                        a.href = url;
-                        a.download = QML_FEATURES_TARGET_TEMPLATE_FILENAME;
-                        a.click();
-                        URL.revokeObjectURL(url);
-                      }}
-                      className="text-xs font-mono text-purple-300 hover:text-purple-200 underline underline-offset-2 cursor-pointer"
-                    >
-                      Scarica esempio CSV
-                    </button>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <label className="text-xs font-mono text-purple-300 hover:text-purple-200 underline underline-offset-2 cursor-pointer">
+                        Carica file CSV
+                        <input
+                          type="file"
+                          accept=".csv,.txt,text/csv"
+                          className="sr-only"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            const text = await file.text();
+                            const headers = parseCsv(text).headers;
+                            const nextTarget = headers.includes(researchQmlTargetCol)
+                              ? researchQmlTargetCol
+                              : headers[headers.length - 1] ?? 'target';
+                            setResearchQmlCsvText(text);
+                            setResearchQmlTargetCol(nextTarget);
+                            validateResearchQmlCsv(text, nextTarget);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const blob = new Blob([QML_FEATURES_TARGET_TEMPLATE_CSV], { type: 'text/csv' });
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement('a');
+                          a.href = url;
+                          a.download = QML_FEATURES_TARGET_TEMPLATE_FILENAME;
+                          a.click();
+                          URL.revokeObjectURL(url);
+                        }}
+                        className="text-xs font-mono text-purple-300 hover:text-purple-200 underline underline-offset-2 cursor-pointer"
+                      >
+                        Scarica esempio CSV
+                      </button>
+                    </div>
                   </div>
                   <p className="text-xs text-slate-400">
-                    Incolla o carica un CSV con header. L'ultima colonna è il target (0/1).
+                    Incolla o carica un CSV con header (elaborato solo nel browser, mai inviato al server). Scegli la colonna target dal menu qui sotto.
                   </p>
                   <textarea
                     rows={6}
                     value={researchQmlCsvText}
                     onChange={(e) => {
-                      setResearchQmlCsvText(e.target.value);
-                      validateResearchQmlCsv(e.target.value, researchQmlTargetCol);
+                      const nextText = e.target.value;
+                      const headers = parseCsv(nextText).headers;
+                      const nextTarget =
+                        headers.length > 0 && !headers.includes(researchQmlTargetCol)
+                          ? headers[headers.length - 1]
+                          : researchQmlTargetCol;
+                      setResearchQmlCsvText(nextText);
+                      setResearchQmlTargetCol(nextTarget);
+                      validateResearchQmlCsv(nextText, nextTarget);
                     }}
                     placeholder="f1,f2,f3,f4,target&#10;0.1,0.2,0.3,0.4,0&#10;0.5,0.6,0.7,0.8,1"
                     className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3 text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-purple-400"
@@ -2125,7 +2155,16 @@ export default function SendToDamaInterface({ onBack }: Props) {
                         }}
                         className="ml-2 bg-[#070A10] border border-slate-700 rounded-lg px-2 py-1 text-xs text-white"
                       >
-                        <option value="target">target</option>
+                        {(researchQmlCsvValidation?.headers?.length
+                          ? researchQmlCsvValidation.headers
+                          : parseCsv(researchQmlCsvText).headers.length > 0
+                          ? parseCsv(researchQmlCsvText).headers
+                          : ['target']
+                        ).map((col) => (
+                          <option key={col} value={col}>
+                            {col}
+                          </option>
+                        ))}
                       </select>
                     </label>
                   </div>
@@ -2741,162 +2780,62 @@ export default function SendToDamaInterface({ onBack }: Props) {
                 <div><dt className="text-slate-400">Destinazione</dt><dd className="text-white">{researchScenario.destination}</dd></div>
               </dl>
               {researchScenario.archetype === 'QML' ? (
-              <div className="space-y-6">
-                <div className="rounded-xl border border-slate-800 bg-[#080B12] p-4 sm:p-5 space-y-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <h4 className="text-sm font-display font-semibold text-white">
-                      Dati in ingresso (CSV: feature + target)
-                    </h4>
-                    <button
-                  type="button"
-                  onClick={() => {
-                    const parsed = parseCsv(researchQmlCsvText);
-                    const numericCols = parsed.headers.filter((h) => h !== researchQmlTargetCol);
-                    const featuresMatrix = csvToNumberMatrix(parsed, numericCols);
-                    const targetWeights = csvToNumberVector(parsed, researchQmlTargetCol);
-                    const discoveryBundle = generateDiscoveryBundleQmlKernel(
-                      researchScenario as unknown as QuantumScenario,
-                      DEFAULT_SOL_PARAMS,
-                      {
-                        featuresMatrix,
-                        targetWeights,
-                        featureDimension: featuresMatrix[0]?.length ?? researchQmlFeatureDimension,
-                        reps: researchQmlReps,
-                        entanglement: researchQmlEntanglement,
-                        shots: researchQmlShots,
-                      } as unknown as ValidatedStep1Data,
-                      'emulator'
-                    );
-                    setResearchGeneratedCode(discoveryBundle);
-                  }}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-purple-400 hover:bg-purple-300 text-slate-950 text-sm font-semibold transition-colors cursor-pointer"
-                >
-                  <Terminal className="w-4 h-4" />
-                  Genera codice
-                </button>
-                  </div>
-                  <p className="text-xs text-slate-400">
-                    Incolla o carica un CSV con header. L'ultima colonna è il target (0/1).
-                  </p>
-                  <textarea
-                    rows={6}
-                    value={researchQmlCsvText}
-                    onChange={(e) => {
-                      setResearchQmlCsvText(e.target.value);
-                      validateResearchQmlCsv(e.target.value, researchQmlTargetCol);
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const parsed = parseCsv(researchQmlCsvText);
+                      const numericCols = parsed.headers.filter((h) => h !== researchQmlTargetCol);
+                      const featuresMatrix = csvToNumberMatrix(parsed, numericCols);
+                      const targetWeights = csvToNumberVector(parsed, researchQmlTargetCol);
+                      const discoveryBundle = generateDiscoveryBundleQmlKernel(
+                        researchScenario as unknown as QuantumScenario,
+                        DEFAULT_SOL_PARAMS,
+                        {
+                          featuresMatrix,
+                          targetWeights,
+                          featureDimension: featuresMatrix[0]?.length ?? researchQmlFeatureDimension,
+                          reps: researchQmlReps,
+                          entanglement: researchQmlEntanglement,
+                          shots: researchQmlShots,
+                        } as unknown as ValidatedStep1Data,
+                        'emulator'
+                      );
+                      setResearchGeneratedCode(discoveryBundle);
                     }}
-                    placeholder="f1,f2,f3,f4,target&#10;0.1,0.2,0.3,0.4,0&#10;0.5,0.6,0.7,0.8,1"
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3 text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-purple-400"
-                  />
-                  <div className="flex flex-wrap items-center gap-3">
-                    <label className="text-xs text-slate-300">
-                      Colonna target:
-                      <select
-                        value={researchQmlTargetCol}
-                        onChange={(e) => {
-                          setResearchQmlTargetCol(e.target.value);
-                          validateResearchQmlCsv(researchQmlCsvText, e.target.value);
-                        }}
-                        className="ml-2 bg-[#070A10] border border-slate-700 rounded-lg px-2 py-1 text-xs text-white"
-                      >
-                        <option value="target">target</option>
-                      </select>
-                    </label>
-                  </div>
-                  {researchQmlCsvValidation && (
-                    <div
-                      className={`rounded-lg border p-3 text-xs ${
-                        researchQmlCsvValidation.valid
-                          ? 'border-emerald-500/40 bg-emerald-950/20 text-emerald-200'
-                          : 'border-rose-500/40 bg-rose-950/25 text-rose-100'
-                      }`}
-                    >
-                      {researchQmlCsvValidation.valid ? (
-                        <span>
-                          CSV valido: {researchQmlCsvValidation.rowCount} righe,{' '}
-                          {researchQmlCsvValidation.colCount} colonne (
-                          {researchQmlCsvValidation.headers.join(', ')}).
-                        </span>
-                      ) : (
-                        <span>{researchQmlCsvValidation.reason}</span>
-                      )}
-                    </div>
-                  )}
-                  {researchQmlCsvValidation?.valid && researchQmlCsvValidation.preview.length > 0 && (
-                    <div className="rounded-lg border border-slate-800 bg-[#06080D] overflow-hidden">
-                      <div className="px-3 py-2 border-b border-slate-800 text-[11px] font-mono text-slate-400">
-                        Anteprima (prime 5 righe)
-                      </div>
-                      <pre className="p-3 text-[11px] font-mono text-slate-200 overflow-x-auto">
-{researchQmlCsvValidation.headers.join('\t')}
-{researchQmlCsvValidation.preview.map((r) => r.join('\t')).join('\n')}
-                      </pre>
-                    </div>
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-purple-400 hover:bg-purple-300 text-slate-950 text-sm font-semibold transition-colors cursor-pointer"
+                  >
+                    <Terminal className="w-4 h-4" />
+                    Genera codice
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setResearchWizardStep(3)}
+                    className="text-xs font-mono text-slate-300 hover:text-white underline underline-offset-2 cursor-pointer"
+                  >
+                    Modifica dati CSV / parametri (Step 3)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const blob = new Blob([QML_FEATURES_TARGET_TEMPLATE_CSV], { type: 'text/csv' });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = QML_FEATURES_TARGET_TEMPLATE_FILENAME;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    }}
+                    className="text-xs font-mono text-purple-300 hover:text-purple-200 underline underline-offset-2 cursor-pointer"
+                  >
+                    Scarica esempio CSV
+                  </button>
+                  {researchQmlCsvValidation?.valid && (
+                    <span className="text-xs font-mono text-emerald-300">
+                      CSV pronto: {researchQmlCsvValidation.rowCount} righe · target: {researchQmlTargetCol}
+                    </span>
                   )}
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                  <div>
-                    <label className="block text-sm font-medium text-slate-200 mb-2">
-                      Dimensione feature (D)
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={20}
-                      value={researchQmlFeatureDimension}
-                      onChange={(e) => setResearchQmlFeatureDimension(Number(e.target.value))}
-                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                    />
-                    <p className="mt-1 text-xs text-slate-400">
-                      Numero di feature per campione (1–20).
-                    </p>
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-slate-200 mb-2">
-                      Reps
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={5}
-                      value={researchQmlReps}
-                      onChange={(e) => setResearchQmlReps(Number(e.target.value))}
-                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-slate-200 mb-2">
-                      Entanglement
-                    </label>
-                    <select
-                      value={researchQmlEntanglement}
-                      onChange={(e) =>
-                        setResearchQmlEntanglement(e.target.value as 'linear' | 'full' | 'circular')
-                      }
-                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-purple-400"
-                    >
-                      <option value="linear">linear</option>
-                      <option value="full">full</option>
-                      <option value="circular">circular</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-slate-200 mb-2">
-                      Shots
-                    </label>
-                    <input
-                      type="number"
-                      min={100}
-                      max={100000}
-                      step={100}
-                      value={researchQmlShots}
-                      onChange={(e) => setResearchQmlShots(Number(e.target.value))}
-                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                    />
-                  </div>
-                </div>
-              </div>
               ) : researchScenario.archetype === 'QUBO' ? (
                 <button
                   type="button"

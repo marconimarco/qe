@@ -67,6 +67,10 @@ export interface CbomLocalePack {
   chrome164Title: string;
   chrome164Body: string;
   chrome164Badge: string;
+  curve256Title: string;
+  curve256Body: string;
+  curve256Badge: string;
+  curve256BridgePrefix: string;
   tlsRoleKex: string;
   tlsRoleCertSig: string;
   tlsRoleCaChain: string;
@@ -141,10 +145,15 @@ const IT: CbomLocalePack = {
   httpsPqcTag: 'Post-Quantum',
   httpsClassicalTag: 'Classico (Shor)',
   httpsHybridTag: 'Ibrido',
-  chrome164Title: 'Avviso Operativo Browser: CA con ECDSA P-256 · Scadenza 15 marzo 2027 (Chrome 164)',
+  chrome164Title: 'Avviso Operativo CA ECDSA P-256: Windows 23 feb 2027 · Browser 15 mar 2027',
   chrome164Body:
-    'Rischio distinto dalla vulnerabilità quantistica: Chrome 164 prevede dal 15 marzo 2027 di bloccare le catene verso il Chrome Root Store che contengono CA (root, intermedia o cross-cert) con ECDSA P-256, indipendentemente dalla data di emissione o scadenza del certificato finale. La sola chiave P-256 del sito (leaf) non fa scattare questo blocco.',
-  chrome164Badge: 'Chrome 164 · CA P-256 (15/03/2027)',
+    'Rischio distinto dalla vulnerabilità quantistica Shor: Windows cessa la fiducia sulle CA ECDSA P-256 dal 23 febbraio 2027; Chrome (164), Edge, Firefox e Apple dal 15 marzo 2027, indipendentemente dalla data di emissione o scadenza del certificato finale. La sola chiave P-256 del sito (leaf) non fa scattare il blocco CA.',
+  chrome164Badge: 'CA P-256 · Win 23/02 · Browser 15/03/2027',
+  curve256Title: 'Priorità alta sostituzione curve 256 bit (P-256 / X25519 / Ed25519)',
+  curve256Body:
+    'Segnalazione distinta dalla vulnerabilità Shor classica: secondo BSI e ANSSI (18 dic 2026), dove non si migra subito a PQC conviene usare P-384 o RSA almeno 3.072 bit come ponte, oppure passare direttamente a ML-KEM-768 (scambio chiavi) / ML-DSA-65 (firme).',
+  curve256Badge: 'Curva 256-bit · Priorità alta',
+  curve256BridgePrefix: 'Ponte / PQC:',
   tlsRoleKex: 'Key Exchange',
   tlsRoleCertSig: 'Firma Certificato',
   tlsRoleCaChain: 'Catena CA',
@@ -219,10 +228,15 @@ const EN: CbomLocalePack = {
   httpsPqcTag: 'Post-Quantum',
   httpsClassicalTag: 'Classical (Shor)',
   httpsHybridTag: 'Hybrid',
-  chrome164Title: 'Browser Trust Warning: ECDSA P-256 CA · Deadline March 15, 2027 (Chrome 164)',
+  chrome164Title: 'CA ECDSA P-256 Trust Warning: Windows Feb 23, 2027 · Browsers Mar 15, 2027',
   chrome164Body:
-    'Separate from quantum risk: starting March 15, 2027 (Chrome 164), Chrome plans to block chains to the Chrome Root Store containing ECDSA P-256 CAs (root, intermediate, or cross-cert), regardless of end-entity issuance or expiry. A site leaf P-256 key alone does not trigger this block.',
-  chrome164Badge: 'Chrome 164 · CA P-256 (2027-03-15)',
+    'Separate from classical Shor quantum risk: Windows distrusts ECDSA P-256 CAs from Feb 23, 2027; Chrome (164), Edge, Firefox, and Apple from Mar 15, 2027, regardless of end-entity issuance or expiry. A site leaf P-256 key alone does not trigger this CA block.',
+  chrome164Badge: 'CA P-256 · Win Feb 23 · Browsers Mar 15, 2027',
+  curve256Title: 'High replacement priority: 256-bit curves (P-256 / X25519 / Ed25519)',
+  curve256Body:
+    'Distinct from classical Shor vulnerability: per BSI and ANSSI (Dec 18, 2026), where immediate PQC migration is not feasible, use P-384 or RSA ≥ 3,072 bit as a bridge, or migrate directly to ML-KEM-768 (key exchange) / ML-DSA-65 (signatures).',
+  curve256Badge: '256-bit curve · High priority',
+  curve256BridgePrefix: 'Bridge / PQC:',
   tlsRoleKex: 'Key Exchange',
   tlsRoleCertSig: 'Cert Signature',
   tlsRoleCaChain: 'CA Chain',
@@ -294,10 +308,15 @@ const ZH: CbomLocalePack = {
   httpsPqcTag: '抗量子',
   httpsClassicalTag: '传统 (Shor)',
   httpsHybridTag: '混合',
-  chrome164Title: '浏览器信任告警：CA 使用 ECDSA P-256 · 截止 2027 年 3 月 15 日（Chrome 164）',
+  chrome164Title: 'CA ECDSA P-256 信任警告：Windows 2027-02-23 · 浏览器 2027-03-15',
   chrome164Body:
-    '此项风险独立于量子漏洞：Chrome 164 计划自 2027 年 3 月 15 日起拦截包含 ECDSA P-256 CA（根、中间或交叉证书）的 Chrome Root Store 信任链，无论终端证书签发/到期时间如何。仅站点叶证书（leaf）使用 P-256 不会触发该拦截。',
-  chrome164Badge: 'Chrome 164 · CA P-256 (2027-03-15)',
+    '独立于经典 Shor 量子风险：Windows 自 2027 年 2 月 23 日起停止信任 ECDSA P-256 CA；Chrome (164)、Edge、Firefox 与 Apple 自 2027 年 3 月 15 日起停止信任。仅站点叶证书（leaf）P-256 不触发该拦截。',
+  chrome164Badge: 'CA P-256 · Win 02-23 · 浏览器 03-15',
+  curve256Title: '256 位曲线高优先级替换（P-256 / X25519 / Ed25519）',
+  curve256Body:
+    '独立于经典 Shor 脆弱性：据 BSI 与 ANSSI（2026-12-18）建议，无法立即迁至 PQC 时可使用 P-384 或 RSA ≥ 3,072 位过渡，或直接迁至 ML-KEM-768 / ML-DSA-65。',
+  curve256Badge: '256 位曲线 · 高优先',
+  curve256BridgePrefix: '过渡 / PQC：',
   tlsRoleKex: '密钥交换',
   tlsRoleCertSig: '证书签名',
   tlsRoleCaChain: 'CA 链',
@@ -369,10 +388,15 @@ const JA: CbomLocalePack = {
   httpsPqcTag: '耐量子',
   httpsClassicalTag: '従来 (Shor)',
   httpsHybridTag: 'ハイブリッド',
-  chrome164Title: 'ブラウザ信頼警告：ECDSA P-256 CA · 期限 2027年3月15日（Chrome 164）',
+  chrome164Title: 'CA ECDSA P-256 信頼警告：Windows 2027/02/23 · ブラウザ 2027/03/15',
   chrome164Body:
-    '量子脆弱性とは別の運用リスクです。Chrome 164 は 2027年3月15日より、ECDSA P-256 の CA（ルート・中間・クロス証明書）を含む Chrome Root Store 向けチェーンをブロックする予定です。サイトのリーフ鍵のみが P-256 の場合は対象外です。',
-  chrome164Badge: 'Chrome 164 · CA P-256 (2027-03-15)',
+    '古典的Shor量子リスクとは別件：Windowsは2027年2月23日、Chrome (164)・Edge・Firefox・Appleは2027年3月15日よりECDSA P-256 CAを信頼しません。リーフ鍵単体は対象外です。',
+  chrome164Badge: 'CA P-256 · Win 02/23 · Browser 03/15',
+  curve256Title: '256ビット曲線の高優先置換（P-256 / X25519 / Ed25519）',
+  curve256Body:
+    '古典的Shor脆弱性とは別分類：BSI・ANSSI（2026/12/18）推奨の暫定橋渡しP-384 / RSA 3,072ビット以上、またはML-KEM-768 / ML-DSA-65への移行を計画してください。',
+  curve256Badge: '256ビット曲線 · 高優先',
+  curve256BridgePrefix: '橋渡し / PQC:',
   tlsRoleKex: '鍵交換',
   tlsRoleCertSig: '証明書署名',
   tlsRoleCaChain: 'CA チェーン',
@@ -444,10 +468,15 @@ const KO: CbomLocalePack = {
   httpsPqcTag: '양자 내성',
   httpsClassicalTag: '기존 (Shor)',
   httpsHybridTag: '하이브리드',
-  chrome164Title: '브라우저 신뢰 경고: ECDSA P-256 CA · 기한 2027년 3월 15일 (Chrome 164)',
+  chrome164Title: 'CA ECDSA P-256 신뢰 경고: Windows 2027-02-23 · 브라우저 2027-03-15',
   chrome164Body:
-    '양자 취약성과 별개의 운영 위험입니다. Chrome 164는 2027년 3월 15일부터 ECDSA P-256 CA(루트·중간·교차)가 포함된 Chrome Root Store 체인을 차단할 예정입니다. 사이트 리프 키만 P-256인 경우는 차단 대상이 아닙니다.',
-  chrome164Badge: 'Chrome 164 · CA P-256 (2027-03-15)',
+    '기존 Shor 양자 위험과 별개: Windows는 2027년 2월 23일, Chrome (164)·Edge·Firefox·Apple은 2027년 3월 15일부터 ECDSA P-256 CA 신뢰를 중단합니다. 사이트 리프 키 단독은 대상이 아닙니다.',
+  chrome164Badge: 'CA P-256 · Win 02-23 · 브라우저 03-15',
+  curve256Title: '256비트 곡선 우선 교체 (P-256 / X25519 / Ed25519)',
+  curve256Body:
+    '기존 Shor 취약성과 별도 표시: BSI·ANSSI(2026-12-18) 권고에 따라 즉시 PQC 전환이 어렵다면 P-384 / RSA ≥ 3,072비트 가교 또는 ML-KEM-768 / ML-DSA-65로 전환하세요.',
+  curve256Badge: '256비트 곡선 · 높음',
+  curve256BridgePrefix: '가교 / PQC:',
   tlsRoleKex: '키 교환',
   tlsRoleCertSig: '인증서 서명',
   tlsRoleCaChain: 'CA 체인',
@@ -521,10 +550,15 @@ const DE: CbomLocalePack = {
   httpsPqcTag: 'Post-Quantum',
   httpsClassicalTag: 'Klassisch (Shor)',
   httpsHybridTag: 'Hybrid',
-  chrome164Title: 'Browser-Warnung: ECDSA P-256 CA · Stichtag 15. März 2027 (Chrome 164)',
+  chrome164Title: 'CA-ECDSA-P-256-Warnung: Windows 23.02.2027 · Browser 15.03.2027',
   chrome164Body:
-    'Unabhängig vom Quantenrisiko: Ab 15. März 2027 (Chrome 164) plant Chrome, Zertifikatsketten zum Chrome Root Store mit ECDSA-P-256-CAs (Root, Intermediate, Cross-Cert) zu blockieren. Ein P-256-Leaf-Schlüssel allein löst diese Sperre nicht aus.',
-  chrome164Badge: 'Chrome 164 · CA P-256 (15.03.2027)',
+    'Getrennt vom klassischen Shor-Quantenrisiko: Windows entzieht ECDSA-P-256-CAs ab 23. Feb. 2027 das Vertrauen; Chrome (164), Edge, Firefox und Apple ab 15. März 2027. Ein P-256-Leaf-Schlüssel allein löst diese CA-Sperre nicht aus.',
+  chrome164Badge: 'CA P-256 · Win 23.02 · Browser 15.03.2027',
+  curve256Title: 'Hohe Ersatzpriorität: 256-Bit-Kurven (P-256 / X25519 / Ed25519)',
+  curve256Body:
+    'Eigenständig neben dem klassischen Shor-Risiko: BSI & ANSSI (18. Dez. 2026) empfehlen P-384 oder RSA ≥ 3.072 Bit als Brücke, alternativ den direkten Umstieg auf ML-KEM-768 / ML-DSA-65.',
+  curve256Badge: '256-Bit-Kurve · Hohe Prio',
+  curve256BridgePrefix: 'Brücke / PQC:',
   tlsRoleKex: 'Key Exchange',
   tlsRoleCertSig: 'Zertifikatssignatur',
   tlsRoleCaChain: 'CA-Kette',
@@ -598,10 +632,15 @@ const FR: CbomLocalePack = {
   httpsPqcTag: 'Post-Quantique',
   httpsClassicalTag: 'Classique (Shor)',
   httpsHybridTag: 'Hybride',
-  chrome164Title: 'Alerte navigateur : CA ECDSA P-256 · Échéance 15 mars 2027 (Chrome 164)',
+  chrome164Title: 'Alerte CA ECDSA P-256 : Windows 23 fév. 2027 · Navigateurs 15 mars 2027',
   chrome164Body:
-    'Risque distinct de la menace quantique : à partir du 15 mars 2027 (Chrome 164), Chrome prévoit de bloquer les chaînes vers le Chrome Root Store contenant une CA ECDSA P-256 (racine, intermédiaire ou croisée). Une clé leaf P-256 seule ne déclenche pas ce blocage.',
-  chrome164Badge: 'Chrome 164 · CA P-256 (15/03/2027)',
+    'Distinct du risque quantique Shor : Windows retire la confiance aux CA ECDSA P-256 le 23 fév. 2027 ; Chrome (164), Edge, Firefox et Apple le 15 mars 2027. Une clé leaf P-256 seule ne déclenche pas ce blocage CA.',
+  chrome164Badge: 'CA P-256 · Win 23/02 · Nav. 15/03/2027',
+  curve256Title: 'Priorité haute de remplacement : courbes 256 bits (P-256 / X25519 / Ed25519)',
+  curve256Body:
+    'Distinct de la vulnérabilité Shor classique : selon BSI et ANSSI (18 déc. 2026), utiliser P-384 ou RSA ≥ 3 072 bits en passerelle, ou migrer vers ML-KEM-768 / ML-DSA-65.',
+  curve256Badge: 'Courbe 256-bit · Prio haute',
+  curve256BridgePrefix: 'Pont / PQC :',
   tlsRoleKex: 'Échange de clés',
   tlsRoleCertSig: 'Signature certificat',
   tlsRoleCaChain: 'Chaîne CA',
@@ -675,10 +714,15 @@ const ES: CbomLocalePack = {
   httpsPqcTag: 'Post-Cuántico',
   httpsClassicalTag: 'Clásico (Shor)',
   httpsHybridTag: 'Híbrido',
-  chrome164Title: 'Aviso de navegador: CA ECDSA P-256 · Fecha límite 15 de marzo de 2027 (Chrome 164)',
+  chrome164Title: 'Aviso CA ECDSA P-256: Windows 23 feb 2027 · Navegadores 15 mar 2027',
   chrome164Body:
-    'Riesgo separado de la vulnerabilidad cuántica: desde el 15 de marzo de 2027 (Chrome 164), Chrome prevé bloquear cadenas hacia el Chrome Root Store con CA ECDSA P-256 (raíz, intermedia o cruzada). La clave leaf P-256 por sí sola no activa este bloqueo.',
-  chrome164Badge: 'Chrome 164 · CA P-256 (15/03/2027)',
+    'Distinto del riesgo cuántico Shor: Windows retira confianza a CA ECDSA P-256 el 23 feb 2027; Chrome (164), Edge, Firefox y Apple el 15 mar 2027. La clave leaf P-256 sola no activa este bloqueo CA.',
+  chrome164Badge: 'CA P-256 · Win 23/02 · Nav. 15/03/2027',
+  curve256Title: 'Prioridad alta de sustitución: curvas 256 bits (P-256 / X25519 / Ed25519)',
+  curve256Body:
+    'Distinta de la vulnerabilidad Shor clásica: según BSI y ANSSI (18 dic 2026), usar P-384 o RSA ≥ 3.072 bits como puente, o migrar a ML-KEM-768 / ML-DSA-65.',
+  curve256Badge: 'Curva 256-bit · Alta prio',
+  curve256BridgePrefix: 'Puente / PQC:',
   tlsRoleKex: 'Key Exchange',
   tlsRoleCertSig: 'Firma certificado',
   tlsRoleCaChain: 'Cadena CA',
@@ -752,10 +796,15 @@ const RU: CbomLocalePack = {
   httpsPqcTag: 'Постквантовый',
   httpsClassicalTag: 'Классический (Shor)',
   httpsHybridTag: 'Гибридный',
-  chrome164Title: 'Предупреждение браузера: УЦ ECDSA P-256 · Срок 15 марта 2027 (Chrome 164)',
+  chrome164Title: 'Предупреждение УЦ ECDSA P-256: Windows 23 фев. 2027 · Браузеры 15 мар. 2027',
   chrome164Body:
-    'Отдельно от квантовой угрозы: с 15 марта 2027 (Chrome 164) Chrome планирует блокировать цепочки к Chrome Root Store с УЦ на ECDSA P-256 (корневые, промежуточные, кросс-сертификаты). Только leaf-ключ сайта P-256 блокировку не вызывает.',
-  chrome164Badge: 'Chrome 164 · CA P-256 (15.03.2027)',
+    'Отдельно от классического риска Shor: Windows прекращает доверие к УЦ ECDSA P-256 с 23 фев. 2027; Chrome (164), Edge, Firefox и Apple с 15 мар. 2027. Только leaf-ключ P-256 блокировку УЦ не вызывает.',
+  chrome164Badge: 'CA P-256 · Win 23.02 · Браузеры 15.03.2027',
+  curve256Title: 'Высокий приоритет замены кривых 256 бит (P-256 / X25519 / Ed25519)',
+  curve256Body:
+    'Отдельно от уязвимости Shor: по рекомендации BSI и ANSSI (18 дек. 2026) используйте мост P-384 / RSA ≥ 3072 бит или мигрируйте на ML-KEM-768 / ML-DSA-65.',
+  curve256Badge: 'Кривая 256 бит · Высокий',
+  curve256BridgePrefix: 'Мост / PQC:',
   tlsRoleKex: 'Обмен ключами',
   tlsRoleCertSig: 'Подпись серт.',
   tlsRoleCaChain: 'Цепочка УЦ',
@@ -829,10 +878,15 @@ const UK: CbomLocalePack = {
   httpsPqcTag: 'Постквантовий',
   httpsClassicalTag: 'Класичний (Shor)',
   httpsHybridTag: 'Гібридний',
-  chrome164Title: 'Попередження браузера: ЦСК ECDSA P-256 · Строк 15 березня 2027 (Chrome 164)',
+  chrome164Title: 'Попередження CA ECDSA P-256: Windows 23 лют. 2027 · Браузери 15 бер. 2027',
   chrome164Body:
-    'Окремо від квантової загрози: з 15 березня 2027 (Chrome 164) Chrome планує блокувати ланцюги до Chrome Root Store з ЦСК на ECDSA P-256 (кореневі, проміжні, крос-сертифікати). Лише leaf-ключ сайту P-256 блокування не викликає.',
-  chrome164Badge: 'Chrome 164 · CA P-256 (15.03.2027)',
+    'Окремо від класичного ризику Shor: Windows припиняє довіру до CA ECDSA P-256 з 23 лют. 2027; Chrome (164), Edge, Firefox і Apple з 15 бер. 2027. Лише leaf-ключ P-256 блокування CA не викликає.',
+  chrome164Badge: 'CA P-256 · Win 23.02 · Браузери 15.03.2027',
+  curve256Title: 'Високий пріоритет заміни кривих 256 біт (P-256 / X25519 / Ed25519)',
+  curve256Body:
+    'Окремо від вразливості Shor: за порадою BSI і ANSSI (18 груд. 2026) використовуйте міст P-384 / RSA ≥ 3072 біт або мігруйте на ML-KEM-768 / ML-DSA-65.',
+  curve256Badge: 'Крива 256 біт · Високий',
+  curve256BridgePrefix: 'Міст / PQC:',
   tlsRoleKex: 'Обмін ключами',
   tlsRoleCertSig: 'Підпис серт.',
   tlsRoleCaChain: 'Ланцюг ЦСК',

@@ -86,9 +86,15 @@ import {
   CyberSolidarityActSubPage,
   DompePharmaCaseStudySubPage,
 } from './cyberHub/Dec2026HubSubPages';
+import {
+  CyberResilienceActSubPage,
+  EuPqcRoadmapSubPage,
+  PqcSecurityHonestNoteSubPage,
+} from './cyberHub/Dec2026cHubSubPages';
 import { BcgPqcCostSubPage } from './cyberHub/BcgPqcCostSubPage';
 import { OperationalChecklistSubPage } from './cyberHub/OperationalChecklistSubPage';
 import { D26B } from './cyberHub/subpageStringsDec2026b';
+import { D26C } from './cyberHub/subpageStringsDec2026c';
 import { CONSULTING_PATH_I18N, EXPECTED_DATE_I18N } from './cyberHub/subpageStringsMeta';
 import { HUB_WIZARD_I18N } from './cyberHub/hubWizardStrings';
 import {
@@ -547,7 +553,15 @@ export default function CyberQuantumHub({
         const displayMod = localizeCyberModule(mod, language);
         const extraFooter =
           mod.id === 37 ? (
-            <div className="pt-2">
+            <div className="space-y-3 pt-2">
+              <div className="rounded-xl bg-[#0E1621] border border-[#06B6D4]/45 p-4 space-y-1.5">
+                <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-[#06B6D4]">
+                  {pick10(D26C.dec22_title, language)}
+                </h4>
+                <p className="text-xs text-slate-200 leading-relaxed">
+                  {pick10(D26C.dec22_body, language)}
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => handleOpenLinkedModule(48)}
@@ -597,6 +611,12 @@ export default function CyberQuantumHub({
             onOpenModuleById={(id) => handleOpenLinkedModule(id)}
           />
         );
+      case 50:
+        return <EuPqcRoadmapSubPage onNavigateToTool={handleOpenTool} />;
+      case 51:
+        return <CyberResilienceActSubPage />;
+      case 52:
+        return <PqcSecurityHonestNoteSubPage onNavigateToTool={handleOpenTool} />;
       default:
         return null;
     }

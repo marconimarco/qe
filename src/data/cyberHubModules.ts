@@ -62,8 +62,8 @@ export interface CyberHubModule {
 
 export const CYBER_HUB_TABS: Array<{ id: CyberTabId; label: string; count?: number }> = [
   { id: 'panoramica', label: 'Panoramica' },
-  { id: 'quantum_crypto', label: 'Quantum & Crypto', count: 20 },
-  { id: 'grc_legal', label: 'GRC & Legal', count: 11 },
+  { id: 'quantum_crypto', label: 'Quantum & Crypto', count: 21 },
+  { id: 'grc_legal', label: 'GRC & Legal', count: 13 },
   { id: 'soc_antifrode', label: 'SOC & Antifrode', count: 9 },
   { id: 'identity_pay', label: 'Identity & Pay', count: 4 },
   { id: 'managed_academy', label: 'Managed & Academy', count: 5 },
@@ -384,29 +384,32 @@ const RAW_CYBER_HUB_MODULES: CyberHubModule[] = [
   {
     id: 32,
     code: 'QC-13',
-    title: 'CERTIFICATI HTTPS POST-QUANTISTICI, MAGNOLIA & CHROME 164',
+    title: 'CERTIFICATI HTTPS PQC, CURVE 256-BIT, MAGNOLIA & BROWSER 2027',
     tab: 'quantum_crypto',
     urgency: 'Urgente Adesso',
     status: 'ATTIVO',
     regulations: ['NIS2 / ISO 27001', 'DORA & TIBER'],
     node: 'Crittografia PQC → Scanner CBOM',
     description:
-      'Distingue scambio chiavi ibrido X25519MLKEM768 dalle firme certificato classiche (ECDSA/RSA), analizza Merkle Tree Certificates (MTC) e Geomys Magnolia (sede a Roma, ACME gratuito, trust browser atteso nel 2027), e segnala l’avviso Chrome 164 sulle CA ECDSA P-256 (blocco previsto il 15 marzo 2027).',
-    acronyms: ['MTC', 'Magnolia', 'ML-DSA-44', 'Chrome 164', 'P-256', 'X25519MLKEM768'],
+      'Distingue scambio chiavi ibrido X25519MLKEM768 dalle firme certificato classiche, analizza MTC/Geomys Magnolia e aggiorna le indicazioni sulle curve ellittiche a 256 bit: BSI e ANSSI (18 dic 2026) consigliano P-384 o RSA ≥ 3.072 bit come ponte; stop trust CA ECDSA P-256 su Windows dal 23 febbraio 2027 e su Chrome, Edge, Firefox e Apple dal 15 marzo 2027.',
+    acronyms: ['P-256', 'X25519', 'Ed25519', 'P-384', 'RSA-3072', 'BSI/ANSSI', 'Chrome 164', 'MTC', 'Magnolia'],
     routeKind: 'subpage',
     targetSectorId: 'pqc_cbom',
     technicalScope:
-      'Dimensioni ML-DSA-44 (PK 1.312 B, firma 2.420 B vs ~70 B ECDSA P-256) e riduzione catena MTC (~13,3 KB → ~2.300 B). Avviso Chrome del 3 dic 2026: blocco catene con CA P-256 dal 15 marzo 2027 (~330 CA subordinate e 3 root al 2 dic; certificati da 90 gg emessi dal 15 dic 2026 interessati prima della scadenza). La sola chiave leaf P-256 non fa scattare il blocco.',
+      'Dimensioni ML-DSA-44 (PK 1.312 B, firma 2.420 B vs ~70 B ECDSA P-256) e riduzione catena MTC (~13,3 KB → ~2.300 B). Indicazione congiunta BSI e ANSSI (18 dic 2026): dove non si migra subito a PQC, adottare P-384 o RSA almeno 3.072 bit come ponte temporaneo. Calendario stop trust CA ECDSA P-256: Windows dal 23 febbraio 2027; Chrome (164), Edge, Firefox e Apple dal 15 marzo 2027. La sola chiave leaf P-256 non fa scattare il blocco browser sulle CA.',
     deliverables: [
-      'Scheda MTC & Geomys Magnolia (Roma)',
-      'Avviso operativo CA P-256 Chrome 164 (15/03/2027)',
-      'Checklist verifica catena HTTPS e agilità ACME',
+      'Avviso CA ECDSA P-256: Windows (23/02/2027) & Browser (15/03/2027)',
+      'Guida ponte BSI/ANSSI (18/12/2026): P-384 o RSA ≥ 3.072 bit',
+      'Censimento P-256 / X25519 / Ed25519 in TLS, SSH, VPN, certificati e firme',
     ],
     actionPlan: {
-      whatToDo: 'Controlla le catene dei certificati HTTPS dei tuoi domini pubblici e verifica con la CA l’assenza di root/intermedie P-256 coinvolte.',
-      deadline: 'Verifica prioritaria prima del 15 marzo 2027 (data annunciata per Chrome 164)',
-      owner: 'IT Infrastructure / Web Operations',
-      evidence: 'Inventario certificati pubblici, verifica catene TLS e test rinnovo automatico ACME.',
+      whatToDo:
+        'Censisci subito P-256, X25519 ed Ed25519 in TLS, SSH, VPN, certificati e firme tramite Scanner CBOM. Controlla con le CA l’assenza di root/intermedie ECDSA P-256 e pianifica sostituzione ponte (P-384 o RSA ≥ 3.072 bit) o migrazione diretta a ML-KEM/ML-DSA.',
+      deadline: 'Priorità Windows: 23 febbraio 2027 · Chrome, Edge, Firefox e Apple: 15 marzo 2027',
+      owner: 'IT Infrastructure / Web Operations / PKI Manager',
+      evidence: 'Export CBOM datato con censimento P-256/X25519/Ed25519, verifica catene TLS e piano di sostituzione/migrazione ACME.',
+      riskIfSkipped:
+        'Errori di trust HTTPS sui client Windows dal 23 febbraio 2027 e sui principali browser dal 15 marzo 2027, oltre a debito crittografico prolungato sulle curve a 256 bit.',
     },
   },
   {
@@ -617,7 +620,40 @@ const RAW_CYBER_HUB_MODULES: CyberHubModule[] = [
     },
   },
 
-  // TAB: GRC & Legal (11 moduli)
+  // Nuova scheda Quantum & Crypto (52)
+  {
+    id: 52,
+    code: 'QC-21',
+    title: 'SICUREZZA PQC: NOTA ONESTA SU ML-KEM & ML-DSA',
+    tab: 'quantum_crypto',
+    urgency: 'Urgente Adesso',
+    status: 'ATTIVO',
+    regulations: ['NIS2 / ISO 27001', 'DORA & TIBER'],
+    node: 'Crittografia PQC → Scanner CBOM & Suite PQC',
+    description:
+      'Nota onesta e senza allarmismi: ML-KEM (FIPS 203) e ML-DSA (FIPS 204) NON risultano rotti; i risultati teorici recenti sulla crittografia a reticoli non costituiscono un attacco pratico. Accelerare inventario CBOM e migrazione ordinata, evitando il panico.',
+    acronyms: ['ML-KEM', 'ML-DSA', 'SLH-DSA', 'FIPS 203', 'FIPS 204', 'CBOM'],
+    routeKind: 'subpage',
+    targetSectorId: 'pqc_cbom',
+    technicalScope:
+      'Chiarimento sullo stato reale della sicurezza post-quantistica: nessuna violazione pratica nota su ML-KEM o ML-DSA. I lavori teorici recenti riguardano ipotesi matematiche o analisi esplorative e vanno monitorati con rigore, senza sospendere la transizione né creare panico. Include nodi collegati interni allo Scanner CBOM e agli strumenti della Suite PQC (Chiavi, Cassaforte, Chat) restando nel percorso Hub.',
+    deliverables: [
+      'Nota di sintesi onesta su ML-KEM / ML-DSA',
+      'Distinzione tra risultato teorico e attacco pratico',
+      'Accesso diretto a Scanner CBOM e Suite PQC nel Hub',
+    ],
+    actionPlan: {
+      whatToDo:
+        'Mantieni la rotta senza panico: esegui e aggiorna l’inventario crittografico con Scanner CBOM, avvia test pilota ibridi con ML-KEM/ML-DSA nella Suite PQC e prevedi crypto-agility per poter aggiornare i parametri in caso di evoluzioni future.',
+      deadline: 'Avvio immediato e revisione semestrale dello stato degli standard',
+      owner: 'CISO / Security Architect / DevSecOps',
+      evidence: 'Inventario CBOM aggiornato, nota tecnica interna sullo stato PQC e risultati dei test pilota ibridi.',
+      riskIfSkipped:
+        'Paralisi decisionale dovuta a falsi allarmi oppure ritardi ingiustificati nella preparazione di inventario e crypto-agility.',
+    },
+  },
+
+  // TAB: GRC & Legal (13 moduli)
   {
     id: 12,
     code: 'GRC-01',
@@ -626,18 +662,26 @@ const RAW_CYBER_HUB_MODULES: CyberHubModule[] = [
     urgency: 'Urgente Adesso',
     status: 'ATTIVO',
     regulations: ['DORA & TIBER', 'NIS2 / ISO 27001'],
-    node: 'Compliance DORA / TIBER-EU',
+    node: 'Compliance DORA / TIBER-EU / ACN',
     description:
-      'Crittografia ibrida conforme NIS2, raccolta evidenze per audit ISO 27001, registro ICT e supporto ai test avanzati TLPT / TIBER.',
-    acronyms: ['DORA', 'NIS2', 'TLPT', 'TIBER', 'ISO 27001'],
+      'Crittografia ibrida conforme NIS2, evidenze ISO 27001, registro ICT e test TLPT / TIBER. Aggiornata con i decreti italiani del 22 dicembre 2026: vigilanza ACN sugli obblighi NIS2 e sui prodotti digitali, notifiche e coordinamento tramite CSIRT Italia.',
+    acronyms: ['DORA', 'NIS2', 'ACN', 'CSIRT Italia', 'TLPT', 'TIBER', '22/12/2026'],
     routeKind: 'subpage',
-    technicalScope: 'Workspace interattivo con checklist DORA/NIS2, registro fornitori ICT critici, tabella TLPT ed export evidenze.',
-    deliverables: ['Percentuale avanzamento DORA/NIS2', 'Registro fornitori ICT critici', 'Pacchetto evidenze audit'],
+    technicalScope:
+      'Workspace interattivo con checklist DORA/NIS2, registro fornitori ICT critici, tabella TLPT ed export evidenze. Aggiornato ai decreti italiani del 22 dicembre 2026: ACN esercita vigilanza sugli obblighi NIS2 e sulla sicurezza dei prodotti digitali; CSIRT Italia riceve le notifiche di incidente e coordina il polo nazionale di risposta.',
+    deliverables: [
+      'Percentuale avanzamento DORA/NIS2',
+      'Registro fornitori ICT critici & flusso ACN/CSIRT Italia',
+      'Pacchetto evidenze audit',
+    ],
     actionPlan: {
-      whatToDo: 'Compila la checklist DORA/NIS2, tieni aggiornato il registro dei fornitori ICT critici e raccogli le prove tecniche in un archivio unico.',
-      deadline: 'Controllo continuo; verifica perimetro e scadenze applicabili con consulente/audit',
+      whatToDo:
+        'Compila la checklist DORA/NIS2, aggiorna il registro fornitori ICT critici, allinea le procedure di notifica verso CSIRT Italia secondo i decreti del 22 dicembre 2026 e raccogli le evidenze tecniche per la vigilanza ACN.',
+      deadline: 'Controllo continuo; verificare perimetro esatto e decreti attuativi del 22 dicembre 2026 con consulente/audit',
       owner: 'Compliance Officer / CISO',
-      evidence: 'Registro fornitori ICT, stato checklist datato e pacchetto evidenze per revisori.',
+      evidence: 'Registro fornitori ICT, stato checklist datato, procedure CSIRT Italia/ACN e pacchetto evidenze per revisori.',
+      riskIfSkipped:
+        'Mancata conformità ai controlli ACN, ritardi nelle notifiche obbligatorie a CSIRT Italia ed esposizione a sanzioni NIS2/DORA.',
     },
   },
   {
@@ -867,25 +911,88 @@ const RAW_CYBER_HUB_MODULES: CyberHubModule[] = [
     regulations: ['NIS2 / ISO 27001', 'DORA & TIBER'],
     node: 'Risposta agli incidenti (SOC-06)',
     description:
-      'Regolamento UE 2025/38 (in vigore dal 4 febbraio 2025) e schema di decreto italiano discusso a metà dicembre 2026 (non ancora definitivo). Non introduce nuovi obblighi generalizzati né sanzioni come NIS2/CRA, non è un fondo di rimborso danni e l’accesso agli aiuti non è automatico.',
-    acronyms: ['EU 2025/38', 'CSIRT Italia', 'ACN', 'Riserva UE', '48h'],
+      'Regolamento UE 2025/38 (in vigore dal 4 febbraio 2025) e decreti italiani del 22 dicembre 2026: ACN vigilanza NIS2 e prodotti, CSIRT Italia notifiche, gestione incidenti e polo nazionale di risposta con raccordo territoriale e Riserva europea su richiesta. Non è un fondo di rimborso danni e l’accesso non è automatico.',
+    acronyms: ['EU 2025/38', 'CSIRT Italia', 'ACN', 'Riserva UE', '22/12/2026'],
     routeKind: 'subpage',
     technicalScope:
-      'Guida informativa al Regolamento UE 2025/38 (tre pilastri: sistema europeo di allerta, meccanismo per le emergenze, riesame degli incidenti), ruolo di ACN/CSIRT Italia, rete nazionale volontaria dei CSIRT regionali e Riserva europea per la cyber sicurezza (risposta alla richiesta entro 48 ore, non completamento dell’intervento). Schema di decreto italiano discusso a metà dicembre 2026, da aggiornare quando sarà approvato definitivamente. Confronto esplicito con NIS2 e Cyber Resilience Act e collegamento incrociato con SOC-06.',
+      'Guida informativa al Regolamento UE 2025/38 (sistema europeo di allerta, meccanismo per le emergenze, riesame incidenti) aggiornata con i decreti italiani del 22 dicembre 2026: vigilanza ACN su obblighi NIS2 e prodotti digitali, ruolo di CSIRT Italia per notifiche, gestione incidenti e polo nazionale di risposta con raccordo territoriale, e Riserva europea per la cyber sicurezza su richiesta delle autorità competenti (risposta entro 48 ore, non completamento intervento). Collegamento incrociato con SOC-06.',
     deliverables: [
-      'Quadro Regolamento UE 2025/38 e stato decreto italiano (dic. 2026)',
+      'Quadro Regolamento UE 2025/38 e decreti italiani 22 dic 2026',
       'Tabella confronto: NIS2 vs Cyber Resilience Act vs Cyber Solidarity Act',
       'Checklist di integrazione con il piano di risposta agli incidenti (SOC-06)',
     ],
     actionPlan: {
       whatToDo:
-        'Aggiorna il piano di incident response (vedi SOC-06) con condizioni e canali di escalation verso CSIRT Italia/ACN e CSIRT regionale, verifica le dipendenze da fornitori specialistici, valuta esercitazioni coordinate volontarie e definisci procedure sicure di condivisione threat intelligence.',
-      deadline: 'Revisione nei cicli annuali di incident response; recepimento italiano definitivo da verificare con consulente/audit',
+        'Aggiorna il piano di incident response (vedi SOC-06) con i canali di notifica ed escalation verso CSIRT Italia/ACN e il polo nazionale di risposta con raccordo territoriale (decreti italiani 22 dicembre 2026), verifica i fornitori specialistici ed esercita le procedure per eventuale richiesta alla Riserva UE.',
+      deadline: 'Revisione immediata nei cicli annuali di incident response; dettagli operativi da verificare con consulente/audit',
       owner: 'CISO / Responsabile Incident Response / Legal / Privacy (DPO)',
       evidence:
-        'Piano IR aggiornato con canali ACN/CSIRT Italia, verifica contratti fornitori IR, verbali esercitazioni volontarie e procedura condivisione threat intelligence conforme a privacy e riservatezza.',
+        'Piano IR aggiornato con canali ACN/CSIRT Italia, verifica contratti fornitori IR, verbali esercitazioni e procedura di condivisione threat intelligence.',
       riskIfSkipped:
-        'Preparazione incompleta ai canali pubblici di escalation durante incidenti gravi, aspettative errate sui tempi/garanzie della Riserva UE o confusione rispetto agli obblighi di notifica NIS2/GDPR che restano invariati.',
+        'Preparazione incompleta ai canali pubblici di escalation durante incidenti gravi, aspettative errate sui tempi/garanzie della Riserva UE o confusione rispetto agli obblighi NIS2/GDPR.',
+    },
+  },
+  {
+    id: 50,
+    code: 'GRC-12',
+    title: 'ROADMAP PQC EUROPEA (2026–2035)',
+    tab: 'grc_legal',
+    urgency: 'Urgente Adesso',
+    status: 'ATTIVO',
+    regulations: ['NIS2 / ISO 27001', 'DORA & TIBER'],
+    node: 'Crittografia PQC → Scanner CBOM',
+    description:
+      'Roadmap europea di coordinamento per la transizione PQC: piani nazionali e piloti alto/medio rischio entro il 31 dicembre 2026, migrazione sistemi ad alto rischio entro il 2030 e medio rischio entro il 2035. Impatto pratico per aziende, banche e PA in Italia. Non costituisce garanzia di conformità.',
+    acronyms: ['PQC Roadmap UE', '31/12/2026', '2030', '2035', 'CBOM', 'Italia'],
+    routeKind: 'subpage',
+    targetSectorId: 'pqc_cbom',
+    technicalScope:
+      'Quadro informativo della roadmap PQC europea di coordinamento (NON è una garanzia automatica di conformità normativa): entro il 31 dicembre 2026 avvio dei piani nazionali e dei piloti per casi d’uso ad alto e medio rischio; entro il 2030 migrazione dei sistemi ad alto rischio; entro il 2035 migrazione dei sistemi a medio rischio. Spiega le ricadute pratiche per aziende private, banche/intermediari finanziari e Pubblica Amministrazione in Italia.',
+    deliverables: [
+      'Cronoprogramma UE: 31 dic 2026 / 2030 / 2035',
+      'Impatto per aziende, banche e PA in Italia',
+      'Checklist operativa: inventario crittografico, CBOM e piloti',
+    ],
+    actionPlan: {
+      whatToDo:
+        'Avvia subito l’inventario crittografico completo tramite Scanner CBOM, classifica gli asset in alto/medio rischio in base alla durata di riservatezza (HNDL) e definisci progetti pilota PQC/ibridi per essere allineato alla scadenza del 31 dicembre 2026.',
+      deadline: 'Piani e piloti entro 31 dicembre 2026 · Alto rischio entro 2030 · Medio rischio entro 2035',
+      owner: 'CISO / CIO / Compliance Officer / Direzione Rischi',
+      evidence:
+        'Export CBOM (.cdx.json) datato, classificazione sistemi alto/medio rischio, piano pilota approvato e verbali di governance.',
+      riskIfSkipped:
+        'Accumulo di debito crittografico, ritardo rispetto ai piani nazionali e ai bandi pubblici, e migrazioni d’urgenza molto più costose verso il 2030/2035.',
+    },
+  },
+  {
+    id: 51,
+    code: 'GRC-13',
+    title: 'CYBER RESILIENCE ACT (CRA) & PRODOTTI DIGITALI',
+    tab: 'grc_legal',
+    urgency: 'Urgente Adesso',
+    status: 'ATTIVO',
+    regulations: ['NIS2 / ISO 27001'],
+    node: 'Vigilanza ACN / Decreto 22 dic 2026',
+    description:
+      'Obblighi del Cyber Resilience Act per fabbricanti di software e prodotti con elementi digitali, sicurezza e manutenzione nel ciclo di vita, doveri di importatori e distributori, vigilanza ACN e organismi di valutazione in Italia secondo il decreto italiano del 22 dicembre 2026.',
+    acronyms: ['CRA', 'ACN', '22/12/2026', 'SBOM', 'Prodotti Digitali', 'CE'],
+    routeKind: 'subpage',
+    technicalScope:
+      'Scheda informativa sul Cyber Resilience Act europeo integrata con il decreto italiano del 22 dicembre 2026: requisiti di sicurezza by design per fabbricanti di software e prodotti con elementi digitali, gestione vulnerabilità e manutenzione per l’intero ciclo di vita, responsabilità di importatori e distributori, vigilanza dell’Agenzia per la Cybersicurezza Nazionale (ACN) e ruolo degli organismi di valutazione della conformità in Italia. Guida divulgativa, da verificare con consulente legale/audit.',
+    deliverables: [
+      'Mappa obblighi: fabbricanti, importatori e distributori',
+      'Quadro vigilanza ACN & organismi di valutazione (decreto 22 dic 2026)',
+      'Checklist ciclo di vita sicuro, SBOM/CBOM e patch',
+    ],
+    actionPlan: {
+      whatToDo:
+        'Identifica i prodotti software/hardware con elementi digitali che sviluppi, importi o distribuisci; predisponi sicurezza by design, distinta base SBOM/CBOM, processo continuo di patch e gestione vulnerabilità, documentazione tecnica e verifica dell’iter di valutazione di conformità.',
+      deadline: 'Adeguamento progressivo; verifica scadenze applicabili e decreto italiano 22 dicembre 2026 con consulente/audit',
+      owner: 'Product Security / CTO / Legal & Compliance / Import-Distribution Manager',
+      evidence:
+        'Documentazione tecnica del prodotto, SBOM/CBOM aggiornata per release, policy di supporto e patch nel ciclo di vita, e rapporti di valutazione conformità.',
+      riskIfSkipped:
+        'Non conformità ai controlli ACN, ritiro o blocco della commercializzazione dei prodotti digitali nell’UE, sanzioni e perdita di fiducia dei clienti.',
     },
   },
 
@@ -1015,27 +1122,28 @@ const RAW_CYBER_HUB_MODULES: CyberHubModule[] = [
     urgency: 'Urgente Adesso',
     status: 'SU RICHIESTA',
     regulations: ['DORA & TIBER', 'NIS2 / ISO 27001'],
-    node: 'Incident Response / Playbook',
+    node: 'Incident Response / CSIRT Italia',
     description:
-      'Piano pratico per sapere subito cosa fare in caso di attacco o blocco: chi chiamare, come proteggere le prove, quando inviare la prima segnalazione entro 24 ore e i report successivi richiesti da NIS2 o DORA, più un’esercitazione annuale a tavolino.',
-    acronyms: ['Incident Response', 'NIS2', 'DORA', '24h', 'Tabletop'],
+      'Piano pratico per sapere subito cosa fare in caso di attacco: chi chiamare, conservazione prove, prima segnalazione 24h e report NIS2/DORA. Allineato ai decreti italiani del 22 dicembre 2026 (CSIRT Italia, polo nazionale di risposta con raccordo territoriale, ACN e Riserva UE su richiesta).',
+    acronyms: ['Incident Response', 'CSIRT Italia', 'ACN', 'NIS2', 'DORA', '22/12/2026'],
     routeKind: 'subpage',
     technicalScope:
-      'Definizione ruoli e contatti di reperibilità, flusso decisionale per contenimento e conservazione delle prove, procedure di notifica iniziale (24h) e successiva (da verificare in base a NIS2/DORA), ed esercitazione annuale guidata (tabletop) con il management.',
+      'Definizione ruoli e contatti di reperibilità, flusso decisionale per contenimento e conservazione delle prove, procedure di notifica iniziale (24h) e successiva a CSIRT Italia secondo i decreti italiani del 22 dicembre 2026 (con raccordo territoriale del polo nazionale di risposta e vigilanza ACN), ed esercitazione annuale guidata (tabletop).',
     deliverables: [
       'Piano di risposta con contatti e ruoli chiari',
-      'Modelli di notifica iniziale 24h e report successivi',
+      'Modelli di notifica iniziale 24h verso CSIRT Italia e report successivi',
       'Verbale esercitazione annuale tabletop e prove preservate',
     ],
     actionPlan: {
-      whatToDo: 'Scrivi e condividi un piano di risposta agli incidenti con contatti 24/7, regole per salvare le prove, procedura di pre-notifica entro 24 ore e fai almeno una simulazione a tavolino l’anno.',
+      whatToDo:
+        'Scrivi e condividi un piano di risposta agli incidenti con contatti 24/7, regole per salvare le prove, procedura di pre-notifica entro 24 ore a CSIRT Italia (decreti italiani del 22 dicembre 2026) ed esegui almeno una simulazione a tavolino l’anno.',
       deadline: 'Immediato (entro 30–60 giorni); obblighi e finestre di notifica esatti da verificare con consulente/audit',
       owner: 'CISO / Responsabile IT / Legal',
-      evidence: 'Piano IR approvato, rubrica contatti offline, modelli di notifica e verbale dell’esercitazione tabletop.',
-      riskIfSkipped: 'Ritardi critici nel bloccare l’attacco, perdita di prove tecniche, mancato rispetto dei tempi di notifica con possibili sanzioni e danni reputazionali.',
+      evidence: 'Piano IR approvato, rubrica contatti offline, modelli di notifica CSIRT Italia e verbale dell’esercitazione tabletop.',
+      riskIfSkipped: 'Ritardi critici nel bloccare l’attacco, perdita di prove tecniche, mancato rispetto dei tempi di notifica verso CSIRT Italia/ACN con possibili sanzioni e danni reputazionali.',
     },
     expectedDate: 'Attivazione su richiesta',
-    consultingPath: 'Predisponi subito il playbook IR e la simulazione tabletop con un consulente incident response. Per il quadro europeo degli aiuti pubblici su incidenti gravi, consulta la scheda collegata Cyber Solidarity Act (GRC-11).',
+    consultingPath: 'Predisponi subito il playbook IR allineato ai decreti del 22 dicembre 2026 e la simulazione tabletop. Per il quadro europeo degli aiuti pubblici su incidenti gravi, consulta la scheda collegata Cyber Solidarity Act (GRC-11).',
   },
   {
     id: 39,
