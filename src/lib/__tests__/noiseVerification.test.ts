@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { verifyQuantumMeasurementCounts } from '../noiseVerification';
+import {
+  CX_PAULI_CONJUGATION,
+  conjugatePauliThroughCX,
+  runPauliTwirlingSimulation,
+} from '../pauliTwirling';
 
 test('verifyQuantumMeasurementCounts validates consistent Bell counts with even parity post-selection', () => {
   const result = verifyQuantumMeasurementCounts({
@@ -64,3 +69,48 @@ test('verifyQuantumMeasurementCounts detects shot count mismatch and low sample 
   assert.equal(result.provenance.sourceType, 'simulation');
   assert.equal(result.provenance.mitigationApplied, 'Readout Matrix Inversion');
 });
+
+test('CX Pauli conjugation table has all 16 pairs and is self-inverse', () => {
+  const keys = Object.keys(CX_PAULI_CONJUGATION);
+  assert.equal(keys.length, 16);
+  for (const key of keys) {
+    const pre = { control: key[0] as 'I' | 'X' | 'Y' | 'Z', target: key[1] as 'I' | 'X' | 'Y' | 'Z' };
+    const mid = conjugatePauliThroughCX(pre);
+    const back = conjugatePauliThroughCX(mid);
+    assert.deepEqual(back, pre, `CX conjugation must be self-inverse for ${key}`);
+  }
+});
+
+test('runPauliTwirlingSimulation is reproducible for identical seed and expands shots correctly', () => {
+  const input = {
+    counts: { '00': 450, '01': 52, '10': 48, '11': 474 },
+    circuitText: 'h q[0];\ncx q[0], q[1];\ncx q[1], q[2];',
+    instances: 8,
+    seed: 20261222,
+    combineReadout: true,
+  };
+  const runA = runPauliTwirlingSimulation(input);
+  const runB = runPauliTwirlingSimulation(input);
+  const runDifferentSeed = runPauliTwirlingSimulation({ ...input, seed: 999 });
+
+  assert.deepEqual(runA.averagedCounts, runB.averagedCounts);
+  assert.deepEqual(
+    runA.twirledInstances.map((i) => i.compiledPreview),
+    runB.twirledInstances.map((i) => i.compiledPreview)
+  );
+  assert.equal(runA.instances, 8);
+  assert.equal(runA.baseShots, 1024);
+  assert.equal(runA.totalShotsExpanded, 8192);
+  assert.equal(runA.cxGatesDetected, 2);
+  assert.equal(runA.usedCanonicalBellTemplate, false);
+  assert.equal(runA.method, 'PAULI_TWIRLING_PLUS_READOUT');
+  assert.equal(runA.iqmReferenceDate, '2026-12-22');
+  assert.equal(runA.iqmReferenceQubits, 54);
+  assert.notEqual(
+    runA.twirledInstances[0].compiledPreview,
+    runDifferentSeed.twirledInstances[0].compiledPreview
+  );
+  const sumAvg = Object.values(runA.averagedCounts).reduce((a, b) => a + b, 0);
+  assert.equal(sumAvg, 1024);
+});
+

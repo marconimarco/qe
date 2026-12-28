@@ -39,6 +39,25 @@ export interface NoiseVerifyUiPack {
   failLabel: string;
   qiskitMitigationNoteTitle: string;
   qiskitMitigationNoteBody: string;
+  twirlCardTitle: string;
+  twirlEnableLabel: string;
+  twirlInstancesLabel: string;
+  twirlSeedLabel: string;
+  twirlCombineReadoutLabel: string;
+  twirlCircuitLabel: string;
+  twirlCircuitPlaceholder: string;
+  twirlReportTitle: string;
+  twirlMethodLabel: string;
+  twirlMethodOnly: string;
+  twirlMethodPlusReadout: string;
+  twirlShotsExpandedLabel: string;
+  twirlCxCountLabel: string;
+  twirlSpreadLabel: string;
+  twirlSamplePreviewLabel: string;
+  twirlTemplateUsedNote: string;
+  twirlWarningText: string;
+  twirlIqmRefTitle: string;
+  twirlIqmRefBody: string;
 }
 
 const IT: NoiseVerifyUiPack = {
@@ -81,6 +100,27 @@ const IT: NoiseVerifyUiPack = {
   qiskitMitigationNoteTitle: 'Riferimento Python: Qiskit Mitigation 0.3.0 (dicembre 2026)',
   qiskitMitigationNoteBody:
     'I flussi SLC in Python non usano più il vecchio import qiskit_addon_slc ma qiskit_mitigation.slc (es. from qiskit_mitigation.slc.bounds import compute_forward_bounds). Nota informativa: nessuna dipendenza esterna aggiunta.',
+  twirlCardTitle: 'Pauli Twirling (randomizzazione circuiti)',
+  twirlEnableLabel: 'Attiva Pauli twirling',
+  twirlInstancesLabel: 'N. istanze twirling (2–64)',
+  twirlSeedLabel: 'Seme casuale riproducibile',
+  twirlCombineReadoutLabel: 'Combina con mitigazione readout',
+  twirlCircuitLabel: 'Circuito opzionale (OpenQASM / Qiskit con cx)',
+  twirlCircuitPlaceholder: 'Opzionale: incolla righe cx (es. cx q[0], q[1];). Se vuoto usa template Bell 2 qubit.',
+  twirlReportTitle: 'Report Pauli Twirling',
+  twirlMethodLabel: 'Metodo usato',
+  twirlMethodOnly: 'Pauli Twirling (media su istanze casuali)',
+  twirlMethodPlusReadout: 'Pauli Twirling + Readout Matrix Inversion',
+  twirlShotsExpandedLabel: 'Job / Shots totali (istanze × shots)',
+  twirlCxCountLabel: 'Gate cx twirlati per istanza',
+  twirlSpreadLabel: 'Escursione istanze',
+  twirlSamplePreviewLabel: 'Anteprima istanza #1 compilata (Pauli coniugati I/X/Y/Z)',
+  twirlTemplateUsedNote: 'Nessun gate cx fornito: usato circuito Bell canonico a 2 qubit per l’esempio compilato.',
+  twirlWarningText:
+    'Avviso: il Pauli twirling aumenta il numero di job e shots eseguiti (istanze × shots) e NON garantisce alcun vantaggio quantistico. Esecuzione locale nel browser, nessun dato inviato o memorizzato.',
+  twirlIqmRefTitle: 'Nota informativa: prova IQM 22 dicembre 2026 (54 qubit)',
+  twirlIqmRefBody:
+    'Riferimento informativo: nella prova IQM del 22 dicembre 2026 su processore a 54 qubit, Pauli twirling combinato con mitigazione readout ha prodotto campioni più puliti e ridotto l’errore sull’energia di circa 10×. Nessun vantaggio quantistico dichiarato.',
 };
 
 const EN: NoiseVerifyUiPack = {
@@ -123,6 +163,27 @@ const EN: NoiseVerifyUiPack = {
   qiskitMitigationNoteTitle: 'Python reference: Qiskit Mitigation 0.3.0 (December 2026)',
   qiskitMitigationNoteBody:
     'Python SLC workflows replaced the legacy qiskit_addon_slc import with qiskit_mitigation.slc (e.g., from qiskit_mitigation.slc.bounds import compute_forward_bounds). Informative note: no new dependencies added.',
+  twirlCardTitle: 'Pauli Twirling (circuit randomization)',
+  twirlEnableLabel: 'Enable Pauli twirling',
+  twirlInstancesLabel: 'Twirling instances (2–64)',
+  twirlSeedLabel: 'Reproducible random seed',
+  twirlCombineReadoutLabel: 'Combine with readout mitigation',
+  twirlCircuitLabel: 'Optional circuit (OpenQASM / Qiskit with cx)',
+  twirlCircuitPlaceholder: 'Optional: paste cx lines (e.g. cx q[0], q[1];). Leave empty for 2-qubit Bell template.',
+  twirlReportTitle: 'Pauli Twirling Report',
+  twirlMethodLabel: 'Method used',
+  twirlMethodOnly: 'Pauli Twirling (averaged random instances)',
+  twirlMethodPlusReadout: 'Pauli Twirling + Readout Matrix Inversion',
+  twirlShotsExpandedLabel: 'Total jobs / shots (instances × shots)',
+  twirlCxCountLabel: 'Twirled cx gates / instance',
+  twirlSpreadLabel: 'Instance spread',
+  twirlSamplePreviewLabel: 'Compiled instance #1 preview (conjugated I/X/Y/Z Paulis)',
+  twirlTemplateUsedNote: 'No cx gates supplied: canonical 2-qubit Bell circuit used for the compiled preview.',
+  twirlWarningText:
+    'Warning: Pauli twirling increases executed jobs and shots (instances × shots) and does NOT guarantee quantum advantage. Runs locally in the browser with no data stored.',
+  twirlIqmRefTitle: 'Informational reference: IQM trial Dec 22, 2026 (54 qubits)',
+  twirlIqmRefBody:
+    'Informational note: in the IQM trial dated December 22, 2026 on a 54-qubit processor, Pauli twirling combined with readout mitigation produced cleaner samples and reduced energy error by roughly 10×. No quantum advantage claimed.',
 };
 
 const ZH: NoiseVerifyUiPack = {
@@ -165,6 +226,27 @@ const ZH: NoiseVerifyUiPack = {
   qiskitMitigationNoteTitle: 'Python 参考：Qiskit Mitigation 0.3.0（2026 年 12 月）',
   qiskitMitigationNoteBody:
     'Python SLC 工作流已由旧版 qiskit_addon_slc 迁移至 qiskit_mitigation.slc（例如 from qiskit_mitigation.slc.bounds import compute_forward_bounds）。仅作提示，未新增依赖。',
+  twirlCardTitle: 'Pauli Twirling（线路随机化）',
+  twirlEnableLabel: '启用 Pauli twirling',
+  twirlInstancesLabel: 'Twirling 实例数（2–64）',
+  twirlSeedLabel: '可复现随机种子',
+  twirlCombineReadoutLabel: '与读出缓解（readout）组合',
+  twirlCircuitLabel: '可选线路（含 cx 的 OpenQASM / Qiskit）',
+  twirlCircuitPlaceholder: '可选：粘贴 cx 语句（如 cx q[0], q[1];）。留空使用 2 量子比特 Bell 模板。',
+  twirlReportTitle: 'Pauli Twirling 报告',
+  twirlMethodLabel: '使用方法',
+  twirlMethodOnly: 'Pauli Twirling（随机实例平均）',
+  twirlMethodPlusReadout: 'Pauli Twirling + 读出矩阵求逆缓解',
+  twirlShotsExpandedLabel: '总任务 / shots（实例数 × shots）',
+  twirlCxCountLabel: '每实例 twirl 的 cx 门数',
+  twirlSpreadLabel: '实例波动范围',
+  twirlSamplePreviewLabel: '实例 #1 编译预览（共轭 I/X/Y/Z Pauli 门）',
+  twirlTemplateUsedNote: '未提供 cx 门：编译预览使用标准 2 量子比特 Bell 线路。',
+  twirlWarningText:
+    '提示：Pauli twirling 会增加任务与 shots 数量（实例数 × shots），且不保证量子优势。仅在浏览器本地运行，不保存数据。',
+  twirlIqmRefTitle: '参考信息：IQM 2026年12月22日试验（54 量子比特）',
+  twirlIqmRefBody:
+    '参考说明：在 2026 年 12 月 22 日 IQM 54 量子比特处理器试验中，Pauli twirling 结合读出缓解获得了更干净的采样，能量误差降低约 10 倍。未宣称量子优势。',
 };
 
 const JA: NoiseVerifyUiPack = {
@@ -207,6 +289,27 @@ const JA: NoiseVerifyUiPack = {
   qiskitMitigationNoteTitle: 'Python リファレンス：Qiskit Mitigation 0.3.0（2026年12月）',
   qiskitMitigationNoteBody:
     'Python の SLC ワークフローは旧 qiskit_addon_slc から qiskit_mitigation.slc に移行済みです（例：from qiskit_mitigation.slc.bounds import compute_forward_bounds）。情報提供のみ（新規依存追加なし）。',
+  twirlCardTitle: 'Pauli Twirling（回路ランダム化）',
+  twirlEnableLabel: 'Pauli twirling を有効化',
+  twirlInstancesLabel: 'インスタンス数（2–64）',
+  twirlSeedLabel: '再現可能な乱数シード',
+  twirlCombineReadoutLabel: 'readout 軽減と併用',
+  twirlCircuitLabel: '任意回路（cx を含む OpenQASM / Qiskit）',
+  twirlCircuitPlaceholder: '任意: cx 行を貼り付け（例: cx q[0], q[1];）。空欄なら 2量子ビット Bell テンプレート。',
+  twirlReportTitle: 'Pauli Twirling レポート',
+  twirlMethodLabel: '使用手法',
+  twirlMethodOnly: 'Pauli Twirling（ランダムインスタンス平均）',
+  twirlMethodPlusReadout: 'Pauli Twirling + Readout 行列反転',
+  twirlShotsExpandedLabel: '総ジョブ / shots（インスタンス × shots）',
+  twirlCxCountLabel: '各インスタンスの cx ゲート数',
+  twirlSpreadLabel: 'インスタンス間ばらつき',
+  twirlSamplePreviewLabel: 'インスタンス #1 コンパイル例（共役 I/X/Y/Z）',
+  twirlTemplateUsedNote: 'cx が未入力のため、標準 2量子ビット Bell 回路を使用しました。',
+  twirlWarningText:
+    '注意：Pauli twirling はジョブ数・ショット数を増加させます（インスタンス × shots）。量子優位性は保証されません。ブラウザ内で完結し保存されません。',
+  twirlIqmRefTitle: '参考情報：IQM 2026年12月22日 試験（54量子ビット）',
+  twirlIqmRefBody:
+    '参考：2026年12月22日の IQM 54量子ビットプロセッサ試験では、twirling と readout 軽減の併用でサンプル品質が向上しエネルギー誤差が約10分の1に低減。量子優位性は主張していません。',
 };
 
 const KO: NoiseVerifyUiPack = {
@@ -249,6 +352,27 @@ const KO: NoiseVerifyUiPack = {
   qiskitMitigationNoteTitle: 'Python 참고: Qiskit Mitigation 0.3.0 (2026년 12월)',
   qiskitMitigationNoteBody:
     'Python SLC 워크플로는 기존 qiskit_addon_slc 대신 qiskit_mitigation.slc를 사용합니다(예: from qiskit_mitigation.slc.bounds import compute_forward_bounds). 안내용 메모이며 새 의존성은 추가되지 않았습니다.',
+  twirlCardTitle: 'Pauli Twirling (회로 무작위화)',
+  twirlEnableLabel: 'Pauli twirling 활성화',
+  twirlInstancesLabel: '인스턴스 수 (2–64)',
+  twirlSeedLabel: '재현 가능한 랜덤 시드',
+  twirlCombineReadoutLabel: 'readout 완화와 결합',
+  twirlCircuitLabel: '선택 회로 (cx 포함 OpenQASM / Qiskit)',
+  twirlCircuitPlaceholder: '선택 사항: cx 줄 붙여넣기(예: cx q[0], q[1];). 비우면 2큐비트 Bell 템플릿 사용.',
+  twirlReportTitle: 'Pauli Twirling 보고서',
+  twirlMethodLabel: '사용 기법',
+  twirlMethodOnly: 'Pauli Twirling (무작위 인스턴스 평균)',
+  twirlMethodPlusReadout: 'Pauli Twirling + Readout 역행렬 완화',
+  twirlShotsExpandedLabel: '총 작업 / shots (인스턴스 × shots)',
+  twirlCxCountLabel: '인스턴스당 cx 게이트 수',
+  twirlSpreadLabel: '인스턴스 편차',
+  twirlSamplePreviewLabel: '인스턴스 #1 컴파일 미리보기 (공액 I/X/Y/Z)',
+  twirlTemplateUsedNote: '입력된 cx가 없어 표준 2큐비트 Bell 회로를 사용했습니다.',
+  twirlWarningText:
+    '주의: Pauli twirling은 작업 수와 shots를 증가시키며(인스턴스 × shots) 양자 우위를 보장하지 않습니다. 브라우저 내부에서만 실행됩니다.',
+  twirlIqmRefTitle: '참고 정보: IQM 2026년 12월 22일 시험 (54큐비트)',
+  twirlIqmRefBody:
+    '참고: 2026년 12월 22일 IQM 54큐비트 프로세서 시험에서 twirling + readout 조합으로 더 깨끗한 샘플을 얻고 에너지 오차를 약 10배 줄였습니다. 양자 우위는 주장하지 않았습니다.',
 };
 
 const DE: NoiseVerifyUiPack = {
@@ -291,6 +415,27 @@ const DE: NoiseVerifyUiPack = {
   qiskitMitigationNoteTitle: 'Python-Hinweis: Qiskit Mitigation 0.3.0 (Dezember 2026)',
   qiskitMitigationNoteBody:
     'SLC-Workflows in Python nutzen statt qiskit_addon_slc nun qiskit_mitigation.slc (z. B. from qiskit_mitigation.slc.bounds import compute_forward_bounds). Reiner Informationshinweis ohne neue Abhängigkeiten.',
+  twirlCardTitle: 'Pauli-Twirling (Schaltungs-Randomisierung)',
+  twirlEnableLabel: 'Pauli-Twirling aktivieren',
+  twirlInstancesLabel: 'Twirling-Instanzen (2–64)',
+  twirlSeedLabel: 'Reproduzierbarer Seed',
+  twirlCombineReadoutLabel: 'Mit Readout-Mitigation kombinieren',
+  twirlCircuitLabel: 'Optionale Schaltung (OpenQASM / Qiskit mit cx)',
+  twirlCircuitPlaceholder: 'Optional: cx-Zeilen einfügen (z. B. cx q[0], q[1];). Leer = 2-Qubit-Bell-Vorlage.',
+  twirlReportTitle: 'Pauli-Twirling-Bericht',
+  twirlMethodLabel: 'Verwendete Methode',
+  twirlMethodOnly: 'Pauli-Twirling (Mittelung zufälliger Instanzen)',
+  twirlMethodPlusReadout: 'Pauli-Twirling + Readout-Matrixinversion',
+  twirlShotsExpandedLabel: 'Jobs / Shots gesamt (Instanzen × Shots)',
+  twirlCxCountLabel: 'Getwirlte cx-Gatter / Instanz',
+  twirlSpreadLabel: 'Instanz-Streuung',
+  twirlSamplePreviewLabel: 'Vorschau Instanz #1 (konjugierte I/X/Y/Z-Paulis)',
+  twirlTemplateUsedNote: 'Keine cx-Gatter angegeben: kanonische 2-Qubit-Bell-Schaltung verwendet.',
+  twirlWarningText:
+    'Hinweis: Pauli-Twirling erhöht die Anzahl der Jobs und Shots (Instanzen × Shots) und garantiert KEINEN Quantenvorteil. Läuft lokal im Browser ohne Speicherung.',
+  twirlIqmRefTitle: 'Informationshinweis: IQM-Versuch 22. Dez. 2026 (54 Qubits)',
+  twirlIqmRefBody:
+    'Hinweis: Beim IQM-Versuch am 22. Dezember 2026 auf einem 54-Qubit-Prozessor lieferten Twirling + Readout sauberere Samples und reduzierten den Energiefehler um ca. 10×. Kein Quantenvorteil beansprucht.',
 };
 
 const FR: NoiseVerifyUiPack = {
@@ -333,6 +478,27 @@ const FR: NoiseVerifyUiPack = {
   qiskitMitigationNoteTitle: 'Référence Python : Qiskit Mitigation 0.3.0 (décembre 2026)',
   qiskitMitigationNoteBody:
     'Les workflows SLC Python remplacent l’ancien import qiskit_addon_slc par qiskit_mitigation.slc (ex. from qiskit_mitigation.slc.bounds import compute_forward_bounds). Note informative sans nouvelle dépendance.',
+  twirlCardTitle: 'Pauli Twirling (randomisation de circuit)',
+  twirlEnableLabel: 'Activer le Pauli twirling',
+  twirlInstancesLabel: 'Instances de twirling (2–64)',
+  twirlSeedLabel: 'Graine aléatoire reproductible',
+  twirlCombineReadoutLabel: 'Combiner avec mitigation readout',
+  twirlCircuitLabel: 'Circuit optionnel (OpenQASM / Qiskit avec cx)',
+  twirlCircuitPlaceholder: 'Optionnel : collez des lignes cx (ex. cx q[0], q[1];). Vide = modèle Bell 2 qubits.',
+  twirlReportTitle: 'Rapport Pauli Twirling',
+  twirlMethodLabel: 'Méthode utilisée',
+  twirlMethodOnly: 'Pauli Twirling (moyenne sur instances aléatoires)',
+  twirlMethodPlusReadout: 'Pauli Twirling + Inversion de matrice Readout',
+  twirlShotsExpandedLabel: 'Jobs / Shots totaux (instances × shots)',
+  twirlCxCountLabel: 'Portes cx twirlées / instance',
+  twirlSpreadLabel: 'Dispersion des instances',
+  twirlSamplePreviewLabel: 'Aperçu instance #1 compilée (Paulis conjugués I/X/Y/Z)',
+  twirlTemplateUsedNote: 'Aucune porte cx fournie : circuit Bell canonique 2 qubits utilisé.',
+  twirlWarningText:
+    'Avertissement : le Pauli twirling augmente les jobs et shots exécutés (instances × shots) et NE garantit PAS d’avantage quantique. Exécution locale sans stockage.',
+  twirlIqmRefTitle: 'Note informative : essai IQM 22 déc. 2026 (54 qubits)',
+  twirlIqmRefBody:
+    'Référence : lors de l’essai IQM du 22 décembre 2026 sur processeur 54 qubits, twirling + readout a donné des échantillons plus propres et réduit l’erreur d’énergie d’environ 10×. Aucun avantage quantique revendiqué.',
 };
 
 const ES: NoiseVerifyUiPack = {
@@ -375,6 +541,27 @@ const ES: NoiseVerifyUiPack = {
   qiskitMitigationNoteTitle: 'Referencia Python: Qiskit Mitigation 0.3.0 (diciembre 2026)',
   qiskitMitigationNoteBody:
     'Los flujos SLC en Python sustituyen el antiguo qiskit_addon_slc por qiskit_mitigation.slc (ej. from qiskit_mitigation.slc.bounds import compute_forward_bounds). Nota informativa sin nuevas dependencias.',
+  twirlCardTitle: 'Pauli Twirling (aleatorización de circuitos)',
+  twirlEnableLabel: 'Activar Pauli twirling',
+  twirlInstancesLabel: 'Instancias de twirling (2–64)',
+  twirlSeedLabel: 'Semilla aleatoria reproducible',
+  twirlCombineReadoutLabel: 'Combinar con mitigación readout',
+  twirlCircuitLabel: 'Circuito opcional (OpenQASM / Qiskit con cx)',
+  twirlCircuitPlaceholder: 'Opcional: pega líneas cx (ej. cx q[0], q[1];). Vacío = plantilla Bell 2 qubits.',
+  twirlReportTitle: 'Informe Pauli Twirling',
+  twirlMethodLabel: 'Método utilizado',
+  twirlMethodOnly: 'Pauli Twirling (media de instancias aleatorias)',
+  twirlMethodPlusReadout: 'Pauli Twirling + Inversión de matriz Readout',
+  twirlShotsExpandedLabel: 'Jobs / Shots totales (instancias × shots)',
+  twirlCxCountLabel: 'Puertas cx twirl / instancia',
+  twirlSpreadLabel: 'Dispersión entre instancias',
+  twirlSamplePreviewLabel: 'Vista previa instancia #1 compilada (I/X/Y/Z conjugados)',
+  twirlTemplateUsedNote: 'Sin puertas cx: se usó circuito Bell canónico de 2 qubits.',
+  twirlWarningText:
+    'Aviso: Pauli twirling aumenta los jobs y shots (instancias × shots) y NO garantiza ventaja cuántica. Se ejecuta localmente en el navegador sin guardar datos.',
+  twirlIqmRefTitle: 'Nota informativa: prueba IQM 22 dic 2026 (54 cúbits)',
+  twirlIqmRefBody:
+    'Referencia: en la prueba de IQM del 22 de diciembre de 2026 con procesador de 54 cúbits, twirling + readout generó muestras más limpias y redujo el error energético ~10×. Sin ventaja cuántica declarada.',
 };
 
 const RU: NoiseVerifyUiPack = {
@@ -417,6 +604,27 @@ const RU: NoiseVerifyUiPack = {
   qiskitMitigationNoteTitle: 'Справка Python: Qiskit Mitigation 0.3.0 (декабрь 2026)',
   qiskitMitigationNoteBody:
     'В Python-сценариях SLC устаревший импорт qiskit_addon_slc заменён на qiskit_mitigation.slc (напр. from qiskit_mitigation.slc.bounds import compute_forward_bounds). Информационная заметка без новых зависимостей.',
+  twirlCardTitle: 'Pauli Twirling (рандомизация схем)',
+  twirlEnableLabel: 'Включить Pauli twirling',
+  twirlInstancesLabel: 'Число экземпляров (2–64)',
+  twirlSeedLabel: 'Воспроизводимый seed',
+  twirlCombineReadoutLabel: 'Комбинировать с readout-митигацией',
+  twirlCircuitLabel: 'Необязательная схема (OpenQASM / Qiskit с cx)',
+  twirlCircuitPlaceholder: 'Опционально: вставьте строки cx (напр. cx q[0], q[1];). Пусто = шаблон Bell 2 кубита.',
+  twirlReportTitle: 'Отчёт Pauli Twirling',
+  twirlMethodLabel: 'Используемый метод',
+  twirlMethodOnly: 'Pauli Twirling (среднее по случайным экземплярам)',
+  twirlMethodPlusReadout: 'Pauli Twirling + инверсия матрицы Readout',
+  twirlShotsExpandedLabel: 'Всего заданий / shots (экземпляры × shots)',
+  twirlCxCountLabel: 'Вентилей cx / экземпляр',
+  twirlSpreadLabel: 'Разброс экземпляров',
+  twirlSamplePreviewLabel: 'Предпросмотр экземпляра #1 (сопряжённые I/X/Y/Z)',
+  twirlTemplateUsedNote: 'Строки cx не указаны: использован канонический 2-кубитный шаблон Bell.',
+  twirlWarningText:
+    'Предупреждение: Pauli twirling увеличивает число заданий и shots (экземпляры × shots) и НЕ гарантирует квантового преимущества. Выполняется локально в браузере.',
+  twirlIqmRefTitle: 'Справка: испытание IQM 22 дек. 2026 (54 кубита)',
+  twirlIqmRefBody:
+    'Справка: в испытании IQM от 22 декабря 2026 г. на 54-кубитном процессоре twirling + readout дал более чистые выборки и снизил ошибку энергии ~в 10×. Квантовое преимущество не заявлено.',
 };
 
 const UK: NoiseVerifyUiPack = {
@@ -459,6 +667,27 @@ const UK: NoiseVerifyUiPack = {
   qiskitMitigationNoteTitle: 'Довідка Python: Qiskit Mitigation 0.3.0 (грудень 2026)',
   qiskitMitigationNoteBody:
     'У Python-сценаріях SLC застарілий імпорт qiskit_addon_slc замінено на qiskit_mitigation.slc (напр. from qiskit_mitigation.slc.bounds import compute_forward_bounds). Інформаційна нотатка без нових залежностей.',
+  twirlCardTitle: 'Pauli Twirling (рандомізація схем)',
+  twirlEnableLabel: 'Увімкнути Pauli twirling',
+  twirlInstancesLabel: 'Кількість екземплярів (2–64)',
+  twirlSeedLabel: 'Відтворюваний seed',
+  twirlCombineReadoutLabel: 'Поєднати з readout-мітигацією',
+  twirlCircuitLabel: 'Необов’язкова схема (OpenQASM / Qiskit з cx)',
+  twirlCircuitPlaceholder: 'Опційно: вставте рядки cx (напр. cx q[0], q[1];). Порожньо = шаблон Bell 2 кубіти.',
+  twirlReportTitle: 'Звіт Pauli Twirling',
+  twirlMethodLabel: 'Використаний метод',
+  twirlMethodOnly: 'Pauli Twirling (середнє за випадковими екземплярами)',
+  twirlMethodPlusReadout: 'Pauli Twirling + інверсія матриці Readout',
+  twirlShotsExpandedLabel: 'Усього завдань / shots (екземпляри × shots)',
+  twirlCxCountLabel: 'Вентилів cx / екземпляр',
+  twirlSpreadLabel: 'Розкид екземплярів',
+  twirlSamplePreviewLabel: 'Попередній перегляд екземпляра #1 (спряжені I/X/Y/Z)',
+  twirlTemplateUsedNote: 'Рядки cx не вказані: використано канонічний 2-кубітний шаблон Bell.',
+  twirlWarningText:
+    'Попередження: Pauli twirling збільшує кількість завдань і shots (екземпляри × shots) і НЕ гарантує квантової переваги. Виконується локально в браузері.',
+  twirlIqmRefTitle: 'Довідка: випробування IQM 22 груд. 2026 (54 кубіти)',
+  twirlIqmRefBody:
+    'Довідка: у випробуванні IQM від 22 грудня 2026 р. на 54-кубітному процесорі twirling + readout дав чистіші вибірки та знизив похибку енергії ~у 10×. Квантову перевагу не заявлено.',
 };
 
 const PACKS = {

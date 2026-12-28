@@ -49,26 +49,48 @@ export const CYBER_HUB_MODULES_DEC2026C: OverlayMap = {
           'HTTPS trust failures on Windows clients from Feb 23, 2027 and major browsers from Mar 15, 2027, plus prolonged 256-bit curve exposure.',
       },
     },
-    37: {
-      title: 'INCIDENT RESPONSE & NIS2/DORA NOTIFICATIONS',
+    25: {
+      title: 'EUDI WALLET & DIGITAL IDENTITY (2026–2027)',
       description:
-        'Practical playbook for attacks: escalation contacts, evidence preservation, 24h early warning and NIS2/DORA reports. Updated with the Italian decrees of Dec 22, 2026 (CSIRT Italia, national response hub with territorial coordination, ACN, and EU Reserve on request).',
-      node: 'Incident Response / CSIRT Italia',
+        'Dec 24, 2026 deadline passed without certified wallets; as of Dec 25, 2026 the official EU list was empty (candidates Spain, Luxembourg, Finland, Croatia not yet certified). Italian IT-Wallet in IO app is a national app, NOT a certified EUDI wallet. Rollout expected in 2027; regulated-sector acceptance due Dec 24, 2027.',
+      node: 'Digital Identity / eIDAS 2.0',
       technicalScope:
-        'Roles and on-call contacts, containment and forensics flow, 24h early warning and follow-up reports to CSIRT Italia under the Italian decrees of Dec 22, 2026 (territorial coordination via the national response hub and ACN oversight), plus annual tabletop exercise.',
+        'Informational status as of Dec 25, 2026: the Dec 24, 2026 Member State deadline for at least one certified wallet passed with zero certified wallets on the official European Commission list (Spain, Luxembourg, Finland, and Croatia remain uncertified candidates). Italy’s IT-Wallet inside the IO app is a national wallet, NOT a certified EUDI wallet. Expected rollout in 2027; regulated-sector reliance deadline is Dec 24, 2027.',
       deliverables: [
-        'Incident response plan with clear roles & contacts',
-        '24h CSIRT Italia early-warning & follow-up templates',
-        'Annual tabletop exercise minutes & preserved evidence',
+        'Dec 25, 2026 status: empty EU list & uncertified candidates (ES, LU, FI, HR)',
+        'Distinction between IT-Wallet (national IO app) and certified EUDI wallet',
+        'Action guide for banks, PA, and companies toward Dec 24, 2027',
       ],
       actionPlan: {
         whatToDo:
-          'Maintain a 24/7 IR plan, evidence-preservation steps, and a 24h pre-notification workflow to CSIRT Italia (Dec 22, 2026 Italian decrees), and run at least one tabletop exercise per year.',
-        deadline: 'Immediate (30–60 days); confirm exact notification windows with advisor/audit',
-        owner: 'CISO / IT Lead / Legal',
-        evidence: 'Approved IR plan, offline contact sheet, CSIRT Italia templates, and tabletop minutes.',
+          'Do NOT promise EUDI integrations as already available. Keep existing eID/QES flows active, prepare internal identity/passkey and onboarding processes, update vendor contracts with conditional milestones, and monitor the official European Commission certification list.',
+        deadline: 'Dec 24, 2026 passed without certified wallets · Expected rollout 2027 · Regulated-sector acceptance: Dec 24, 2027',
+        owner: 'Head of Digital Identity / CIO / Legal & Compliance / Product',
+        evidence: 'Dated EC certification list checks, internal/external copy free of premature EUDI promises, identity/passkey readiness plan, and fallback eID/QES matrix.',
         riskIfSkipped:
-          'Delayed containment, lost forensic evidence, missed CSIRT Italia/ACN notification windows, and potential fines or reputational harm.',
+          'Contractual or customer-facing promises for uncertified wallets, premature IT-Wallet/EUDI conflation, and unprepared onboarding processes ahead of Dec 24, 2027.',
+      },
+    },
+    37: {
+      title: 'INCIDENT RESPONSE & NIS2/DORA NOTIFICATIONS',
+      description:
+        'Practical playbook for attacks & updated NIS2 timeline: 2026-listed entities designate CSIRT contact on Portale ACN by Dec 31, 2026; significant incident notifications from Jan 1, 2027 (24h pre-notice, 72h notification, 1-month final report); ACN registration Jan 1–Feb 28, 2027; baseline measures by Jul 31, 2027. 2025-listed entities already notify; DORA entities exempt unless voluntary.',
+      node: 'Incident Response / CSIRT Italia',
+      technicalScope:
+        'Updated with the Italian decrees of Dec 22, 2026 and verified NIS2 Italy dates: entities listed in 2026 must designate the CSIRT contact on Portale ACN by Dec 31, 2026, notify significant incidents from Jan 1, 2027 (24h early warning, 72h notification, 1-month final report), complete ACN registration Jan 1–Feb 28, 2027, and implement baseline measures by Jul 31, 2027. Entities listed since 2025 already notify. DORA financial entities are exempt from CSIRT contact designation unless opting in voluntarily.',
+      deliverables: [
+        '2026–2027 NIS2 schedule (CSIRT Dec 31, 2026 · Notify Jan 1, 2027 · Reg Jan 1–Feb 28, 2027 · Baseline Jul 31, 2027)',
+        '24h / 72h / 1-month CSIRT Italia notification templates & evidence checklist',
+        'DORA exemption check & annual tabletop exercise minutes',
+      ],
+      actionPlan: {
+        whatToDo:
+          'Verify whether the entity is listed since 2025 (already notifying), listed in 2026, or DORA-exempt (voluntary only). Designate the CSIRT contact on Portale ACN, operationalize 24h/72h/1-month notifications to CSIRT Italia, complete ACN registration, plan baseline measures, and run annual tabletop exercises.',
+        deadline: '2026-listed: CSIRT contact Dec 31, 2026 · Notifications Jan 1, 2027 (24h/72h/1 mo) · ACN reg Jan 1–Feb 28, 2027 · Baseline Jul 31, 2027 · 2025-listed: already active',
+        owner: 'CISO / IT Lead / Legal / CSIRT Contact',
+        evidence: 'Portale ACN CSIRT designation receipt, ACN registration receipt, approved IR plan, 24h/72h/1-month templates, DORA assessment memo, and tabletop minutes.',
+        riskIfSkipped:
+          'Missed statutory ACN/CSIRT Italia deadlines, delayed containment, lost forensic evidence, and NIS2/DORA enforcement exposure.',
       },
     },
     48: {
@@ -197,20 +219,47 @@ export const CYBER_HUB_MODULES_DEC2026C: OverlayMap = {
         riskIfSkipped: 'HTTPS-Vertrauensfehler ab 23.02.2027 (Windows) bzw. 15.03.2027 (Browser) sowie fortbestehende Risiken durch 256-Bit-Kurven.',
       },
     },
+    25: {
+      title: 'EUDI WALLET & DIGITALE IDENTITÄT (2026–2027)',
+      description:
+        'Frist 24. Dez. 2026 ohne zertifizierte Wallets abgelaufen; Stand 25. Dez. 2026 war die offizielle EU-Liste leer (Kandidaten Spanien, Luxemburg, Finnland, Kroatien noch nicht zertifiziert). IT-Wallet (IO-App) ist eine nationale App, KEIN zertifiziertes EUDI-Wallet. Einführung 2027 erwartet; Pflichtakzeptanz regulierter Sektoren: 24. Dez. 2027.',
+      node: 'Digitale Identität / eIDAS 2.0',
+      technicalScope:
+        'Informatorischer Stand 25. Dez. 2026: Frist 24. Dez. 2026 ohne zertifizierte Wallets verstrichen; offizielle Liste der EU-Kommission leer (Kandidaten ES, LU, FI, HR nicht zertifiziert). IT-Wallet in der IO-App ist national, nicht EUDI-zertifiziert. Einführung im Laufe von 2027 erwartet; Akzeptanzfrist regulierter Sektoren: 24. Dez. 2027.',
+      deliverables: [
+        'Status 25. Dez. 2026: leere EU-Liste & Kandidaten (ES, LU, FI, HR)',
+        'Abgrenzung IT-Wallet (nationale IO-App) vs. zertifiziertes EUDI-Wallet',
+        'Handlungsleitfaden für Banken, PA und Unternehmen bis 24. Dez. 2027',
+      ],
+      actionPlan: {
+        whatToDo:
+          'KEINE EUDI-Integrationen als bereits verfügbar zusagen. Bestehende eID-/QES-Wege aktiv halten, Identitäts-/Passkey-Prozesse vorbereiten und die offizielle EU-Zertifizierungsliste verfolgen.',
+        deadline: '24. Dez. 2026 ohne zertifizierte Wallets abgelaufen · Einführung 2027 · Akzeptanzfrist: 24. Dez. 2027',
+        owner: 'Digital Identity Lead / CIO / Recht & Compliance / Produkt',
+        evidence: 'Datierte Prüfungen der EU-Liste, bereinigte Kundenkommunikation, Passkey-/Identitätsplan und eID-/QES-Fallback.',
+        riskIfSkipped:
+          'Unzutreffende Vertragszusagen, Verwechslung von IT-Wallet und EUDI-Wallet sowie unvorbereitete Prozesse vor dem 24. Dez. 2027.',
+      },
+    },
     37: {
       title: 'VORFALLSREAKTION & NIS2-/DORA-MELDUNGEN',
       description:
-        'Praxisleitfaden bei Angriffen: Kontakte, Beweissicherung, 24h-Frühwarnung und Berichte. Abgestimmt auf die italienischen Dekrete vom 22. Dez. 2026 (CSIRT Italia, nationales Antwortzentrum mit regionaler Koordination, ACN, EU-Reserve auf Anfrage).',
+        'Praxisleitfaden & korrigierte NIS2-Fristen: 2026 gelistete Stellen benennen CSIRT-Referenten bis 31. Dez. 2026 auf Portale ACN; Meldungen ab 1. Jan. 2027 (24h/72h/1 Monat); ACN-Registrierung 1. Jan.–28. Feb. 2027; Basismaßnahmen bis 31. Juli 2027. Seit 2025 gelistete melden bereits; DORA-Finanzinstitute befreit (außer freiwillig).',
       node: 'Incident Response / CSIRT Italia',
       technicalScope:
-        'Rollen, Eskalation, Forensik und 24h-Meldungen an CSIRT Italia gemäß den italienischen Dekreten vom 22. Dez. 2026 sowie jährliches Tabletop-Training.',
-      deliverables: ['IR-Plan mit Rollen & Kontakten', '24h-Meldevorlagen für CSIRT Italia', 'Tabletop-Protokoll & Beweissicherung'],
+        'Dekrete vom 22. Dez. 2026 & präzise NIS2-Fristen Italien: 2026 gelistet → CSIRT-Referent bis 31.12.2026 (Portale ACN), Meldung erheblicher Vorfälle ab 01.01.2027 (24h Frühwarnung, 72h Meldung, 1 Monat Abschlussbericht), ACN-Registrierung 01.01.–28.02.2027, Basismaßnahmen bis 31.07.2027. Seit 2025 gelistet melden bereits; DORA-Institute befreit (außer freiwillig).',
+      deliverables: [
+        'NIS2-Zeitplan 2026–2027 (31.12.2026 · 01.01.2027 · 01.01.–28.02.2027 · 31.07.2027)',
+        'Meldevorlagen 24h / 72h / 1 Monat für CSIRT Italia',
+        'DORA-Prüfung & jährliches Tabletop-Protokoll',
+      ],
       actionPlan: {
-        whatToDo: '24/7-IR-Plan pflegen, Beweissicherung und 24h-Vorabmeldung an CSIRT Italia festlegen und jährlich üben.',
-        deadline: 'Sofort (30–60 Tage); Fristen mit Beratung/Audit abklären',
-        owner: 'CISO / IT-Leitung / Recht',
-        evidence: 'Freigegebener IR-Plan, Offline-Kontaktliste, CSIRT-Italia-Vorlagen und Übungsprotokoll.',
-        riskIfSkipped: 'Verzögerte Eindämmung, Beweisverlust und versäumte Meldefristen gegenüber CSIRT Italia/ACN.',
+        whatToDo:
+          'Status prüfen (2025 bereits meldepflichtig, 2026 gelistet oder DORA-befreit). CSIRT-Referenten auf Portale ACN benennen, 24h/72h/1-Monat-Workflow etablieren, ACN-Registrierung abschließen und Basismaßnahmen planen.',
+        deadline: 'Liste 2026: CSIRT 31.12.2026 · Meldungen ab 01.01.2027 (24h/72h/1 Mon.) · ACN-Reg. 01.01.–28.02.2027 · Basis 31.07.2027',
+        owner: 'CISO / IT-Leitung / Recht / CSIRT-Referent',
+        evidence: 'ACN-Benennungsnachweis, ACN-Registrierungsbeleg, IR-Plan, 24h/72h/1-Monat-Vorlagen, DORA-Vermerk und Übungsprotokoll.',
+        riskIfSkipped: 'Versäumte gesetzliche Fristen gegenüber ACN/CSIRT Italia, Beweisverlust und Bußgeldrisiken.',
       },
     },
     48: {
@@ -315,20 +364,47 @@ export const CYBER_HUB_MODULES_DEC2026C: OverlayMap = {
         riskIfSkipped: 'Erreurs HTTPS sur Windows dès le 23/02/2027 et navigateurs majeurs dès le 15/03/2027.',
       },
     },
+    25: {
+      title: 'PORTEFEUILLE EUDI & IDENTITÉ NUMÉRIQUE (2026–2027)',
+      description:
+        'Échéance du 24 déc. 2026 dépassée sans portefeuille certifié ; au 25 déc. 2026 la liste officielle UE était vide (candidats Espagne, Luxembourg, Finlande, Croatie non certifiés). IT-Wallet (app IO) est une app nationale, PAS un portefeuille EUDI certifié. Déploiement attendu en 2027 ; acceptation secteurs régulés : 24 déc. 2027.',
+      node: 'Identité numérique / eIDAS 2.0',
+      technicalScope:
+        'État informatif au 25 déc. 2026 : l’échéance du 24 déc. 2026 est passée sans aucun portefeuille certifié sur la liste de la Commission européenne (ES, LU, FI, HR encore non certifiés). IT-Wallet dans l’app IO est national, non certifié EUDI. Déploiement attendu en 2027 ; acceptation des secteurs régulés fixée au 24 déc. 2027.',
+      deliverables: [
+        'Point au 25 déc. 2026 : liste UE vide et candidats non certifiés (ES, LU, FI, HR)',
+        'Distinction IT-Wallet (app IO nationale) vs portefeuille EUDI certifié',
+        'Plan d’action banques, PA et entreprises vers le 24 déc. 2027',
+      ],
+      actionPlan: {
+        whatToDo:
+          'NE PAS promettre d’intégrations EUDI déjà disponibles. Maintenir eID/QES, préparer les processus d’identité/passkey et suivre la liste officielle de la Commission européenne.',
+        deadline: '24 déc. 2026 dépassé sans portefeuille certifié · Déploiement 2027 · Secteurs régulés : 24 déc. 2027',
+        owner: 'Responsable Identité / CIO / Juridique & Conformité / Produit',
+        evidence: 'Vérifications datées de la liste UE, supports sans promesses EUDI prématurées, feuille de route passkey et plan eID/QES.',
+        riskIfSkipped:
+          'Engagements clients/contractuels inexacts, confusion IT-Wallet/EUDI et manque de préparation avant le 24 déc. 2027.',
+      },
+    },
     37: {
       title: 'RÉPONSE AUX INCIDENTS & NOTIFICATIONS NIS2/DORA',
       description:
-        'Plan pratique en cas d’attaque : contacts, preuves, alerte 24h et rapports. Mis à jour avec les décrets italiens du 22 décembre 2026 (CSIRT Italia, pôle national de réponse avec coordination territoriale, ACN et Réserve UE sur demande).',
+        'Plan pratique et calendrier NIS2 mis à jour : entités listées en 2026 → référent CSIRT sur Portale ACN avant le 31 déc. 2026 ; notifications dès le 1er janv. 2027 (24h/72h/1 mois) ; enregistrement ACN 1er janv.–28 fév. 2027 ; mesures de base avant le 31 juil. 2027. Listées depuis 2025 : notifient déjà ; DORA exemptées sauf volontariat.',
       node: 'Incident Response / CSIRT Italia',
       technicalScope:
-        'Rôles, astreinte, confinement, préservation des preuves et notifications 24h à CSIRT Italia selon les décrets italiens du 22 déc. 2026, plus exercice tabletop annuel.',
-      deliverables: ['Plan IR avec rôles et contacts', 'Modèles notification 24h CSIRT Italia', 'Compte-rendu exercice tabletop'],
+        'Décrets italiens du 22 déc. 2026 et échéances NIS2 vérifiées : entités listées en 2026 → référent CSIRT (31/12/2026 sur Portale ACN), notifications dès le 01/01/2027 (pré-notification 24h, notification 72h, rapport final 1 mois), enregistrement ACN du 01/01 au 28/02/2027, mesures de base avant le 31/07/2027. Entités 2025 déjà actives ; entités DORA exemptées sauf adhésion volontaire.',
+      deliverables: [
+        'Calendrier NIS2 2026–2027 (31/12/2026 · 01/01/2027 · 01/01–28/02/2027 · 31/07/2027)',
+        'Modèles 24h / 72h / 1 mois pour CSIRT Italia',
+        'Vérification exemption DORA & compte-rendu tabletop',
+      ],
       actionPlan: {
-        whatToDo: 'Maintenir un plan IR 24/7, préserver les preuves, notifier CSIRT Italia sous 24h (décrets 22 déc. 2026) et tester annuellement.',
-        deadline: 'Immédiat (30–60 jours) ; délais exacts à valider avec conseil/audit',
-        owner: 'CISO / Responsable IT / Juridique',
-        evidence: 'Plan IR approuvé, contacts hors ligne, modèles CSIRT Italia et rapport d’exercice.',
-        riskIfSkipped: 'Retard de confinement, perte de preuves et dépassement des délais CSIRT Italia/ACN.',
+        whatToDo:
+          'Vérifier le périmètre (listée 2025, 2026 ou exemptée DORA). Désigner le référent CSIRT sur Portale ACN, industrialiser 24h/72h/1 mois, enregistrer sur ACN et planifier les mesures de base.',
+        deadline: 'Liste 2026 : CSIRT 31/12/2026 · Notifs dès 01/01/2027 (24h/72h/1 mois) · ACN 01/01–28/02/2027 · Base 31/07/2027',
+        owner: 'CISO / Responsable IT / Juridique / Référent CSIRT',
+        evidence: 'Reçu désignation CSIRT, reçu enregistrement ACN, plan IR, modèles 24h/72h/1 mois, note DORA et rapport d’exercice.',
+        riskIfSkipped: 'Dépassement des délais légaux ACN/CSIRT Italia, perte de preuves et risques de sanctions.',
       },
     },
     48: {
@@ -433,20 +509,47 @@ export const CYBER_HUB_MODULES_DEC2026C: OverlayMap = {
         riskIfSkipped: 'Fallos HTTPS en Windows desde el 23/02/2027 y en navegadores desde el 15/03/2027.',
       },
     },
+    25: {
+      title: 'CARTERA EUDI E IDENTIDAD DIGITAL (2026–2027)',
+      description:
+        'Plazo del 24 dic 2026 vencido sin carteras certificadas; al 25 dic 2026 la lista oficial UE estaba vacía (candidatos España, Luxemburgo, Finlandia y Croacia aún no certificados). IT-Wallet (app IO) es nacional, NO una cartera EUDI certificada. Despliegue previsto en 2027; aceptación sectores regulados: 24 dic 2027.',
+      node: 'Identidad digital / eIDAS 2.0',
+      technicalScope:
+        'Estado informativo al 25 dic 2026: el plazo del 24 dic 2026 pasó sin carteras certificadas en la lista de la Comisión Europea (ES, LU, FI, HR siguen sin certificar). IT-Wallet en la app IO es nacional, no certificada EUDI. Despliegue esperado en 2027; aceptación de sectores regulados fijada el 24 dic 2027.',
+      deliverables: [
+        'Estado 25 dic 2026: lista UE vacía y candidatos (ES, LU, FI, HR)',
+        'Diferencia entre IT-Wallet (app IO nacional) y cartera EUDI certificada',
+        'Guía para bancos, PA y empresas hacia el 24 dic 2027',
+      ],
+      actionPlan: {
+        whatToDo:
+          'NO prometer integraciones EUDI como ya disponibles. Mantener eID/QES, preparar procesos de identidad/passkey y seguir la lista oficial de certificaciones de la UE.',
+        deadline: '24 dic 2026 vencido sin carteras certificadas · Despliegue 2027 · Sectores regulados: 24 dic 2027',
+        owner: 'Identidad Digital / CIO / Legal y Cumplimiento / Producto',
+        evidence: 'Comprobaciones fechadas de la lista UE, comunicación sin promesas EUDI prematuras, plan passkey y respaldo eID/QES.',
+        riskIfSkipped:
+          'Promesas comerciales/contractuales inexactas, confusión IT-Wallet/EUDI y falta de preparación ante el 24 dic 2027.',
+      },
+    },
     37: {
       title: 'RESPUESTA A INCIDENTES Y NOTIFICACIONES NIS2/DORA',
       description:
-        'Plan práctico ante ataques: contactos, pruebas, aviso 24h e informes. Actualizado con los decretos italianos del 22 dic 2026 (CSIRT Italia, polo nacional de respuesta con coordinación territorial, ACN y Reserva UE bajo solicitud).',
+        'Plan práctico y fechas NIS2 verificadas: entidades incluidas en 2026 → referente CSIRT en Portale ACN hasta 31 dic 2026; notificaciones desde 1 ene 2027 (24h/72h/1 mes); registro ACN 1 ene–28 feb 2027; medidas base hasta 31 jul 2027. Desde 2025 ya notifican; DORA exentas salvo voluntaria.',
       node: 'Incident Response / CSIRT Italia',
       technicalScope:
-        'Roles, contención, preservación de pruebas y notificaciones 24h a CSIRT Italia según los decretos italianos del 22 dic 2026, más simulacro anual tabletop.',
-      deliverables: ['Plan IR con roles y contactos', 'Plantillas 24h CSIRT Italia', 'Acta ejercicio tabletop'],
+        'Decretos italianos del 22 dic 2026 y plazos NIS2 exactos: incluidas en 2026 → referente CSIRT (31/12/2026 en Portale ACN), notificaciones desde 01/01/2027 (aviso 24h, notificación 72h, informe final 1 mes), registro ACN 01/01–28/02/2027, medidas base hasta 31/07/2027. Incluidas desde 2025 ya notifican; entidades DORA exentas salvo adhesión voluntaria.',
+      deliverables: [
+        'Calendario NIS2 2026–2027 (31/12/2026 · 01/01/2027 · 01/01–28/02/2027 · 31/07/2027)',
+        'Plantillas 24h / 72h / 1 mes para CSIRT Italia',
+        'Control exención DORA y acta tabletop',
+      ],
       actionPlan: {
-        whatToDo: 'Mantener plan IR 24/7, preservar pruebas, notificar en 24h a CSIRT Italia (decretos 22 dic 2026) y practicar anualmente.',
-        deadline: 'Inmediato (30–60 días); verificar plazos con asesor/auditoría',
-        owner: 'CISO / TI / Legal',
-        evidence: 'Plan IR aprobado, contactos offline, plantillas CSIRT Italia y acta tabletop.',
-        riskIfSkipped: 'Retrasos de contención, pérdida de pruebas e incumplimiento de plazos ante CSIRT Italia/ACN.',
+        whatToDo:
+          'Verificar estado (2025 ya notifica, 2026 o exenta DORA). Designar referente CSIRT en Portale ACN, activar flujo 24h/72h/1 mes, completar registro ACN y planificar medidas base.',
+        deadline: 'Lista 2026: CSIRT 31/12/2026 · Notifs 01/01/2027 (24h/72h/1 mes) · ACN 01/01–28/02/2027 · Base 31/07/2027',
+        owner: 'CISO / TI / Legal / Referente CSIRT',
+        evidence: 'Resguardo designación CSIRT, registro ACN, plan IR, plantillas 24h/72h/1 mes, nota DORA y acta tabletop.',
+        riskIfSkipped: 'Incumplimiento de plazos legales ACN/CSIRT Italia, pérdida de pruebas y exposición a sanciones.',
       },
     },
     48: {
@@ -543,18 +646,36 @@ export const CYBER_HUB_MODULES_DEC2026C: OverlayMap = {
         riskIfSkipped: '2027 年 2 月 23 日（Windows）与 3 月 15 日（主流浏览器）起出现 HTTPS 信任中断。',
       },
     },
+    25: {
+      title: 'EUDI 钱包与数字身份（2026–2027）',
+      description:
+        '2026年12月24日期限已过且尚无获认证钱包；截至2026年12月25日欧盟委员会官方名单为空（候选国西班牙、卢森堡、芬兰、克罗地亚尚未认证）。意大利 IO 应用中的 IT-Wallet 为国家应用，并非获认证 EUDI 钱包。预计2027年推出；受监管行业接受期限为2027年12月24日。',
+      node: '数字身份 / eIDAS 2.0',
+      technicalScope:
+        '截至2026年12月25日信息状态：12月24日期限已过，欧盟官方名单仍为空（西班牙、卢森堡、芬兰、克罗地亚尚未获认证）。IT-Wallet 属国家级应用，不是已认证 EUDI 钱包。预计2027年上线；受监管行业接受截止日为2027年12月24日。',
+      deliverables: ['2026-12-25 状态：欧盟名单为空及候选国（ES/LU/FI/HR）', 'IT-Wallet（国家应用）与认证 EUDI 钱包区分', '银行/PA/企业面向 2027-12-24 行动清单'],
+      actionPlan: {
+        whatToDo: '切勿承诺 EUDI 集成已上线；保留现有 eID/QES 流程，提前准备身份/passkey 流程并持续跟踪欧盟官方认证名单。',
+        deadline: '2026-12-24 已过且无认证钱包 · 预计 2027 年推出 · 受监管行业接受日：2027-12-24',
+        owner: '数字身份负责人 / CIO / 法务合规 / 产品',
+        evidence: '带日期的欧盟名单核查记录、不含不实 EUDI 承诺的文档、passkey 准备方案与 eID/QES 备选方案。',
+        riskIfSkipped: '产生不实合同承诺、混淆 IT-Wallet 与 EUDI，且在 2027-12-24 前流程准备不足。',
+      },
+    },
     37: {
       title: '事件响应与 NIS2/DORA 通报',
-      description: '攻击应急手册：联系机制、取证保全、24h 预警与报告。已结合 2026 年 12 月 22 日意大利法令（CSIRT Italia、具区域协同的国家响应枢纽、ACN 及按需欧盟储备）。',
+      description:
+        '已校核 NIS2 意大利时间表：2026 年入列主体须在 2026-12-31 前于 Portale ACN 指定 CSIRT 联系人；2027-01-01 起通报重大事件（24h 预通报、72h 通报、1 个月最终报告）；2027-01-01 至 02-28 完成 ACN 注册；2027-07-31 前落实基础措施。2025 年入列者已在通报；DORA 金融实体豁免（除非自愿）。',
       node: 'Incident Response / CSIRT Italia',
-      technicalScope: '角色分工、取证保全、按 2026 年 12 月 22 日意大利法令向 CSIRT Italia 提交 24h 预警及年度桌面演练。',
-      deliverables: ['含联系与分工的 IR 预案', 'CSIRT Italia 24h 通报模板', '年度桌面演练纪要'],
+      technicalScope:
+        '整合 2026-12-22 意大利法令及 NIS2 精确日期：2026 入列 → CSIRT 联系人 2026-12-31、重大事件通报 2027-01-01（24h/72h/1个月）、ACN 注册 2027-01-01 至 02-28、基础措施 2027-07-31。2025 入列已在通报；DORA 实体豁免（自愿除外）。',
+      deliverables: ['NIS2 时间表 2026–2027', 'CSIRT Italia 24h/72h/1个月通报模板', 'DORA 豁免核查与桌面演练纪要'],
       actionPlan: {
-        whatToDo: '完善 24/7 应急预案、证据保全与 CSIRT Italia 24h 预通报流程，每年至少演练一次。',
-        deadline: '立即启动（30–60 天）；精确时限请核实顾问/审计',
-        owner: 'CISO / IT 负责人 / 法务',
-        evidence: '获批 IR 预案、离线通讯录、CSIRT Italia 模板及演练纪要。',
-        riskIfSkipped: '处置延误、证据丢失及逾期向 CSIRT Italia/ACN 通报风险。',
+        whatToDo: '核实主体类别（2025/2026 入列或 DORA 豁免），在 Portale ACN 指定 CSIRT 联系人，运行 24h/72h/1个月通报流程，完成注册并推进基础措施。',
+        deadline: '2026 入列：CSIRT 2026-12-31 · 通报 2027-01-01 · 注册 2027-01-01~02-28 · 基础措施 2027-07-31',
+        owner: 'CISO / IT 负责人 / 法务 / CSIRT 联系人',
+        evidence: 'CSIRT 指定回执、ACN 注册回执、IR 预案、24h/72h/1个月模板、DORA 备忘录及演练纪要。',
+        riskIfSkipped: '逾期未履行 ACN/CSIRT Italia 法定义务、取证丢失及合规处罚风险。',
       },
     },
     48: {
@@ -643,18 +764,36 @@ export const CYBER_HUB_MODULES_DEC2026C: OverlayMap = {
         riskIfSkipped: '2027年2月23日(Windows)および3月15日(ブラウザ)以降のHTTPS信頼エラー。',
       },
     },
+    25: {
+      title: 'EUDI ウォレット・デジタルID（2026–2027）',
+      description:
+        '2026年12月24日期限は認証済みウォレットなしで経過。2026年12月25日時点でEU委員会の公式リストは空（候補のスペイン・ルクセンブルク・フィンランド・クロアチアは未認証）。IOアプリのIT-Walletは国内アプリで認証済みEUDIウォレットではありません。2027年中の導入見込み、規制分野の受入期限は2027年12月24日。',
+      node: 'デジタルID / eIDAS 2.0',
+      technicalScope:
+        '2026年12月25日時点の情報：12月24日期限は認証済みウォレットゼロで経過し、公式EUリストは空（ES/LU/FI/HRは未認証）。IT-Wallet（IOアプリ）は国内向けで認証済みEUDIウォレットではない。導入は2027年中見込み、規制分野の受入期限は2027年12月24日。',
+      deliverables: ['2026/12/25状況：空のEUリストと候補国（ES/LU/FI/HR）', 'IT-Wallet（国内）と認証済みEUDIウォレットの区別', '2027/12/24に向けた銀行・行政・企業アクション'],
+      actionPlan: {
+        whatToDo: 'EUDI連携を提供済みと約束しないこと。既存のeID/QESを維持し、ID・passkey手続きを準備し、EU公式認証リストを継続確認する。',
+        deadline: '2026/12/24 未認証で経過 · 2027年中導入見込み · 規制分野受入期限：2027年12月24日',
+        owner: 'デジタルID責任者 / CIO / 法務コンプライアンス / プロダクト',
+        evidence: '日付入りEUリスト確認記録、誤ったEUDI表現のない案内、passkey準備計画、eID/QES代替手順。',
+        riskIfSkipped: '未認証ウォレットに関する契約上の誤約、IT-Walletとの混同、2027/12/24前の準備不足。',
+      },
+    },
     37: {
       title: 'インシデント対応・NIS2/DORA通知',
-      description: '攻撃時の実践プレイブック：連絡網、証跡保全、24時間初期通知と報告。2026年12月22日イタリア政令（CSIRT Italia・地域連携の国内ハブ・ACN・EU予備隊）反映。',
+      description:
+        'NIS2イタリア日程を修正済み：2026年登録対象は2026年12月31日までにPortale ACNでCSIRT担当を指定、2027年1月1日から重大事案通知（24h事前通知・72h通知・1か月最終報告）、ACN登録は2027年1月1日〜2月28日、基本対策は2027年7月31日まで。2025年対象は既に通知中、DORA対象は任意参加を除き免除。',
       node: 'Incident Response / CSIRT Italia',
-      technicalScope: '役割・初動・フォレンジック保全・CSIRT Italiaへの24時間通知手順（2026年12月22日政令）および年次机上演習。',
-      deliverables: ['連絡先・役割付きIR計画', 'CSIRT Italia 24h通知テンプレート', '机上演習記録'],
+      technicalScope:
+        '2026年12月22日政令とNIS2確定日程：2026年対象→CSIRT担当2026/12/31、通知2027/01/01（24h/72h/1か月）、ACN登録2027/01/01〜02/28、基本対策2027/07/31。2025年対象は通知運用中。DORA金融事業者は任意を除きCSIRT指定免除。',
+      deliverables: ['NIS2日程 2026–2027', 'CSIRT Italia 24h/72h/1か月通知テンプレ', 'DORA免除確認・机上演習議事録'],
       actionPlan: {
-        whatToDo: '24/7 IR計画、証跡保全、CSIRT Italia向け24h事前通知を整備し、年1回机上演習を実施する。',
-        deadline: '即時（30〜60日以内）',
-        owner: 'CISO / IT責任者 / 法務',
-        evidence: '承認済みIR計画、オフライン連絡先、通知テンプレ、演習議事録。',
-        riskIfSkipped: '封じ込め遅延、証跡喪失、CSIRT Italia/ACN通知遅延リスク。',
+        whatToDo: '区分確認（2025/2026対象またはDORA免除）の上、CSIRT担当指定、24h/72h/1か月フロー運用、ACN登録、基本対策計画と年次演習を実施する。',
+        deadline: '2026対象：CSIRT 2026/12/31 · 通知 2027/01/01 · 登録 2027/01/01〜02/28 · 基本対策 2027/07/31',
+        owner: 'CISO / IT責任者 / 法務 / CSIRT担当',
+        evidence: 'CSIRT指定控え、ACN登録控え、IR計画、24h/72h/1か月テンプレ、DORA整理メモ、演習記録。',
+        riskIfSkipped: 'ACN/CSIRT Italiaの法定期限違反、証跡喪失、制裁リスク。',
       },
     },
     48: {
@@ -743,18 +882,36 @@ export const CYBER_HUB_MODULES_DEC2026C: OverlayMap = {
         riskIfSkipped: '2027년 2월 23일(Windows)·3월 15일(브라우저) 이후 HTTPS 신뢰 오류 발생.',
       },
     },
+    25: {
+      title: 'EUDI 지갑 & 디지털 신원 (2026–2027)',
+      description:
+        '2026년 12월 24일 기한이 인증 지갑 없이 경과했으며, 2026년 12월 25일 기준 EU 공식 목록은 비어 있음(후보: 스페인·룩셈부르크·핀란드·크로아티아 미인증). IO 앱의 IT-Wallet은 국가 앱이며 인증된 EUDI 지갑이 아님. 2027년 중 도입 예상, 규제 부문 수용 기한은 2027년 12월 24일.',
+      node: '디지털 신원 / eIDAS 2.0',
+      technicalScope:
+        '2026년 12월 25일 기준 안내: 12월 24일 기한이 인증 지갑 없이 지났고 공식 EU 목록은 비어 있음(ES/LU/FI/HR 미인증). IO 앱 IT-Wallet은 국가용으로 인증 EUDI 지갑이 아님. 2027년 도입 예상, 규제 부문 수용 기한 2027년 12월 24일.',
+      deliverables: ['2026-12-25 현황: 빈 EU 목록 및 후보국(ES/LU/FI/HR)', 'IT-Wallet(국가 앱) vs 인증 EUDI 지갑 구분', '2027-12-24 대비 은행/PA/기업 조치'],
+      actionPlan: {
+        whatToDo: 'EUDI 연동을 이미 제공한다고 약속하지 말 것. 기존 eID/QES를 유지하고 신원/passkey 절차를 준비하며 EU 공식 인증 목록을 지속 확인하세요.',
+        deadline: '2026-12-24 미인증 경과 · 2027년 도입 예상 · 규제 부문 수용: 2027년 12월 24일',
+        owner: '디지털 신원 책임자 / CIO / 법무 컴플라이언스 / 제품',
+        evidence: '날짜별 EU 목록 확인 기록, 과장 없는 안내문, passkey 계획, eID/QES 대체 매트릭스.',
+        riskIfSkipped: '미인증 지갑에 대한 잘못된 약속, IT-Wallet 혼동 및 2027-12-24 준비 미흡.',
+      },
+    },
     37: {
       title: '사고 대응 & NIS2/DORA 통지',
-      description: '공격 대응 매뉴얼: 연락망, 증거 보존, 24h 초기 통지 및 보고. 2026년 12월 22일 이탈리아 법령 반영(CSIRT Italia, 지역 연계 국가 허브, ACN, 요청 시 EU 예비대).',
+      description:
+        '수정된 NIS2 이탈리아 일정: 2026년 등재 기관은 2026-12-31까지 Portale ACN에 CSIRT 담당 지정, 2027-01-01부터 중대 사고 통지(24h 사전·72h 통지·1개월 최종보고), ACN 등록 2027-01-01~02-28, 기본 조치 2027-07-31까지. 2025년 등재 기관은 이미 통지 중이며 DORA 기관은 자발적 참여 외 면제.',
       node: 'Incident Response / CSIRT Italia',
-      technicalScope: '역할·대응·포렌식 보존·CSIRT Italia 24h 통지(2026-12-22 법령) 및 연례 도상 훈련.',
-      deliverables: ['IR 계획서', 'CSIRT Italia 24h 통지 템플릿', '도상 훈련 회의록'],
+      technicalScope:
+        '2026-12-22 법령 및 NIS2 일정 반영: 2026 등재 → CSIRT 담당 2026-12-31, 통지 2027-01-01(24h/72h/1개월), ACN 등록 2027-01-01~02-28, 기본 조치 2027-07-31. 2025 등재는 이미 통지, DORA 금융기관 면제(자발 제외).',
+      deliverables: ['NIS2 일정 2026–2027', 'CSIRT Italia 24h/72h/1개월 통지 템플릿', 'DORA 면제 확인 및 도상 훈련 기록'],
       actionPlan: {
-        whatToDo: '24/7 IR 계획, 증거 보존, CSIRT Italia 24h 사전 통지 절차를 마련하고 연 1회 훈련하세요.',
-        deadline: '즉시(30–60일)',
-        owner: 'CISO / IT 책임자 / 법무',
-        evidence: '승인 IR 계획, 오프라인 연락망, 통지 템플릿, 훈련 기록.',
-        riskIfSkipped: '대응 지연, 증거 손실, CSIRT Italia/ACN 통지 기한 위반.',
+        whatToDo: '기관 구분(2025/2026 등재 또는 DORA 면제)을 확인하고 CSIRT 담당 지정, 24h/72h/1개월 절차 가동, ACN 등록 및 기본 조치 계획을 이행하세요.',
+        deadline: '2026 등재: CSIRT 2026-12-31 · 통지 2027-01-01 · 등록 2027-01-01~02-28 · 기본 조치 2027-07-31',
+        owner: 'CISO / IT 책임자 / 법무 / CSIRT 담당',
+        evidence: 'CSIRT 지정 확인서, ACN 등록 확인서, IR 계획, 24h/72h/1개월 템플릿, DORA 메모 및 훈련 기록.',
+        riskIfSkipped: 'ACN/CSIRT Italia 법정 기한 위반, 증거 손실 및 제재 위험.',
       },
     },
     48: {
@@ -843,18 +1000,36 @@ export const CYBER_HUB_MODULES_DEC2026C: OverlayMap = {
         riskIfSkipped: 'Ошибки доверия HTTPS на Windows с 23.02.2027 и в основных браузерах с 15.03.2027.',
       },
     },
+    25: {
+      title: 'КОШЕЛЁК EUDI И ЦИФРОВАЯ ИДЕНТИЧНОСТЬ (2026–2027)',
+      description:
+        'Срок 24 дек. 2026 прошёл без сертифицированных кошельков; на 25 дек. 2026 официальный список ЕС пуст (кандидаты Испания, Люксембург, Финляндия и Хорватия не сертифицированы). IT-Wallet в приложении IO — национальное приложение, НЕ сертифицированный кошелёк EUDI. Внедрение ожидается в 2027 г.; приём регулируемыми секторами — 24 дек. 2027.',
+      node: 'Цифровая идентичность / eIDAS 2.0',
+      technicalScope:
+        'Статус на 25 дек. 2026: срок 24 дек. 2026 истёк без сертифицированных кошельков; список Еврокомиссии пуст (ES, LU, FI, HR не сертифицированы). Итальянский IT-Wallet (app IO) — национальный кошелёк, НЕ сертифицированный EUDI. Запуск ожидается в 2027 г.; срок принятия регулируемыми секторами — 24 дек. 2027.',
+      deliverables: ['Статус 25 дек. 2026: пустой список ЕС и кандидаты (ES, LU, FI, HR)', 'Отличие IT-Wallet (app IO) от сертифицированного EUDI', 'План действий для банков, ПА и компаний к 24 дек. 2027'],
+      actionPlan: {
+        whatToDo: 'НЕ обещать интеграцию EUDI как уже доступную. Сохранять eID/QES, готовить процессы идентичности/passkey и отслеживать официальный список сертификаций ЕС.',
+        deadline: '24 дек. 2026 прошёл без сертификации · Внедрение 2027 · Регулируемые секторы: 24 дек. 2027',
+        owner: 'Цифровая идентичность / CIO / Юристы и комплаенс / Продукт',
+        evidence: 'Датированные проверки списка ЕС, материалы без преждевременных обещаний EUDI, план passkey и резерв eID/QES.',
+        riskIfSkipped: 'Ошибочные обещания клиентам, смешение IT-Wallet и EUDI и неготовность к 24 дек. 2027.',
+      },
+    },
     37: {
       title: 'РЕАГИРОВАНИЕ НА ИНЦИДЕНТЫ И УВЕДОМЛЕНИЯ NIS2/DORA',
-      description: 'Практический план при атаках: контакты, сохранение улик, 24ч-уведомление. Обновлён по итальянским декретам от 22 дек. 2026 (CSIRT Italia, национальный хаб с территориальной координацией, ACN, Резерв ЕС по запросу).',
+      description:
+        'Обновлённые сроки NIS2 в Италии: внесённые в список в 2026 г. назначают контакта CSIRT на Portale ACN до 31 дек. 2026; уведомления с 1 янв. 2027 (24ч/72ч/1 месяц); регистрация ACN 1 янв.–28 фев. 2027; базовые меры до 31 июл. 2027. Внесённые с 2025 г. уже уведомляют; DORA освобождены (кроме добровольного).',
       node: 'Incident Response / CSIRT Italia',
-      technicalScope: 'Роли, сдерживание, форензика и 24ч-уведомления в CSIRT Italia по декретам 22.12.2026, плюс ежегодное учение tabletop.',
-      deliverables: ['План IR с ролями', 'Шаблоны 24ч CSIRT Italia', 'Протокол учения tabletop'],
+      technicalScope:
+        'Декреты от 22 дек. 2026 и точный график NIS2: список 2026 → контакт CSIRT до 31.12.2026, уведомления с 01.01.2027 (24ч/72ч/1 мес.), регистрация ACN 01.01–28.02.2027, базовые меры до 31.07.2027. Список 2025 уже уведомляет; организации DORA освобождены (если не добровольно).',
+      deliverables: ['График NIS2 2026–2027', 'Шаблоны 24ч / 72ч / 1 месяц для CSIRT Italia', 'Проверка освобождения DORA и протокол учения'],
       actionPlan: {
-        whatToDo: 'Поддерживать план IR 24/7, сохранение улик и 24ч-уведомление CSIRT Italia, проводить ежегодное учение.',
-        deadline: 'Немедленно (30–60 дней)',
-        owner: 'CISO / ИТ / Юристы',
-        evidence: 'План IR, офлайн-контакты, шаблоны CSIRT Italia и протокол учения.',
-        riskIfSkipped: 'Задержки сдерживания, потеря улик и нарушение сроков CSIRT Italia/ACN.',
+        whatToDo: 'Проверить статус (2025, 2026 или освобождение DORA), назначить контакт CSIRT на Portale ACN, запустить поток 24ч/72ч/1 мес., пройти регистрацию ACN и спланировать базовые меры.',
+        deadline: 'Список 2026: CSIRT 31.12.2026 · Уведомления 01.01.2027 · Рег. ACN 01.01–28.02.2027 · База 31.07.2027',
+        owner: 'CISO / ИТ / Юристы / Контакт CSIRT',
+        evidence: 'Квитанция CSIRT, квитанция регистрации ACN, план IR, шаблоны 24ч/72ч/1 мес., записка DORA и протокол учения.',
+        riskIfSkipped: 'Пропуск законных сроков ACN/CSIRT Italia, потеря улик и санкционные риски.',
       },
     },
     48: {
@@ -943,18 +1118,36 @@ export const CYBER_HUB_MODULES_DEC2026C: OverlayMap = {
         riskIfSkipped: 'Помилки довіри HTTPS у Windows з 23.02.2027 і в основних браузерах з 15.03.2027.',
       },
     },
+    25: {
+      title: 'ГАМАНЕЦЬ EUDI ТА ЦИФРОВА ІДЕНТИЧНІСТЬ (2026–2027)',
+      description:
+        'Термін 24 груд. 2026 минув без сертифікованих гаманців; на 25 груд. 2026 офіційний список ЄС був порожній (кандидати Іспанія, Люксембург, Фінляндія та Хорватія не сертифіковані). IT-Wallet у додатку IO — національний застосунок, НЕ сертифікований гаманець EUDI. Впровадження очікується у 2027 р.; прийняття регульованими секторами — 24 груд. 2027.',
+      node: 'Цифрова ідентичність / eIDAS 2.0',
+      technicalScope:
+        'Статус на 25 груд. 2026: термін 24 груд. 2026 минув без сертифікованих гаманців; список Єврокомісії порожній (ES, LU, FI, HR не сертифіковані). Італійський IT-Wallet (app IO) — національний, НЕ сертифікований EUDI. Впровадження очікується у 2027 р.; прийом регульованими секторами — 24 груд. 2027.',
+      deliverables: ['Статус 25 груд. 2026: порожній список ЄС та кандидати (ES, LU, FI, HR)', 'Різниця IT-Wallet (app IO) та сертифікованого EUDI', 'План для банків, ПА і компаній до 24 груд. 2027'],
+      actionPlan: {
+        whatToDo: 'НЕ обіцяти інтеграцію EUDI як уже доступну. Підтримувати eID/QES, готувати процеси ідентичності/passkey та стежити за офіційним списком сертифікацій ЄС.',
+        deadline: '24 груд. 2026 минув без сертифікації · Впровадження 2027 · Регульовані сектори: 24 груд. 2027',
+        owner: 'Цифрова ідентичність / CIO / Юристи та комплаєнс / Продукт',
+        evidence: 'Датовані перевірки списку ЄС, матеріали без передчасних обіцянок EUDI, план passkey і резерв eID/QES.',
+        riskIfSkipped: 'Некоректні обіцянки клієнтам, плутанина IT-Wallet і EUDI та неготовність до 24 груд. 2027.',
+      },
+    },
     37: {
       title: 'РЕАГУВАННЯ НА ІНЦИДЕНТИ ТА СПОВІЩЕННЯ NIS2/DORA',
-      description: 'Практичний план при атаках: контакти, збереження доказів, 24г-сповіщення. Оновлено за італійськими декретами від 22 груд. 2026 (CSIRT Italia, національний хаб із територіальною координацією, ACN, Резерв ЄС за запитом).',
+      description:
+        'Оновлені строки NIS2 в Італії: внесені до списку у 2026 р. призначають контакт CSIRT на Portale ACN до 31 груд. 2026; сповіщення з 1 січ. 2027 (24г/72г/1 місяць); реєстрація ACN 1 січ.–28 лют. 2027; базові заходи до 31 лип. 2027. Внесені з 2025 р. уже сповіщають; DORA звільнені (крім добровільного).',
       node: 'Incident Response / CSIRT Italia',
-      technicalScope: 'Ролі, стримування, форензика і 24г-сповіщення до CSIRT Italia за декретами 22.12.2026, плюс щорічне навчання tabletop.',
-      deliverables: ['План IR з ролями', 'Шаблони 24г CSIRT Italia', 'Протокол навчання tabletop'],
+      technicalScope:
+        'Декрети від 22 груд. 2026 та точний графік NIS2: список 2026 → контакт CSIRT до 31.12.2026, сповіщення з 01.01.2027 (24г/72г/1 міс.), реєстрація ACN 01.01–28.02.2027, базові заходи до 31.07.2027. Список 2025 уже сповіщає; DORA звільнені (якщо не добровільно).',
+      deliverables: ['Графік NIS2 2026–2027', 'Шаблони 24г / 72г / 1 місяць для CSIRT Italia', 'Перевірка звільнення DORA та протокол навчання'],
       actionPlan: {
-        whatToDo: 'Підтримувати план IR 24/7, збереження доказів і 24г-сповіщення CSIRT Italia, проводити щорічне навчання.',
-        deadline: 'Негайно (30–60 днів)',
-        owner: 'CISO / ІТ / Юристи',
-        evidence: 'План IR, офлайн-контакти, шаблони CSIRT Italia і протокол навчання.',
-        riskIfSkipped: 'Затримки стримування, втрата доказів і порушення строків CSIRT Italia/ACN.',
+        whatToDo: 'Перевірити статус (2025, 2026 чи звільнення DORA), призначити контакт CSIRT на Portale ACN, запустити процес 24г/72г/1 міс., пройти реєстрацію ACN та спланувати базові заходи.',
+        deadline: 'Список 2026: CSIRT 31.12.2026 · Сповіщення 01.01.2027 · Реєстр. ACN 01.01–28.02.2027 · База 31.07.2027',
+        owner: 'CISO / ІТ / Юристи / Контакт CSIRT',
+        evidence: 'Квитанція CSIRT, квитанція реєстрації ACN, план IR, шаблони 24г/72г/1 міс., записка DORA та протокол навчання.',
+        riskIfSkipped: 'Порушення законних строків ACN/CSIRT Italia, втрата доказів і санкційні ризики.',
       },
     },
     48: {

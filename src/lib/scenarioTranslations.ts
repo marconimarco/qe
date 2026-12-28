@@ -1,4 +1,17 @@
 import { LanguageCode } from '../types';
+import {
+  EN_EXTRA_SCENARIOS,
+  DE_EXTRA_SCENARIOS,
+  FR_EXTRA_SCENARIOS,
+  ES_EXTRA_SCENARIOS,
+} from './scenarioTranslationsExtraEu';
+import {
+  ZH_EXTRA_SCENARIOS,
+  JA_EXTRA_SCENARIOS,
+  KO_EXTRA_SCENARIOS,
+  RU_EXTRA_SCENARIOS,
+  UK_EXTRA_SCENARIOS,
+} from './scenarioTranslationsExtraAsiaSlav';
 
 export interface LocalizedTestScenarioFields {
   name: string;
@@ -1147,15 +1160,15 @@ const UK_TEST_SCENARIOS: Record<string, { name: string; description: string }> =
 };
 
 const TEST_SCENARIO_MAPS: Record<PrimaryLang, Record<string, { name: string; description: string }>> = {
-  en: EN_TEST_SCENARIOS,
-  zh: ZH_TEST_SCENARIOS,
-  de: DE_TEST_SCENARIOS,
-  fr: FR_TEST_SCENARIOS,
-  ja: JA_TEST_SCENARIOS,
-  es: ES_TEST_SCENARIOS,
-  ko: KO_TEST_SCENARIOS,
-  ru: RU_TEST_SCENARIOS,
-  uk: UK_TEST_SCENARIOS,
+  en: { ...EN_TEST_SCENARIOS, ...EN_EXTRA_SCENARIOS },
+  zh: { ...ZH_TEST_SCENARIOS, ...ZH_EXTRA_SCENARIOS },
+  de: { ...DE_TEST_SCENARIOS, ...DE_EXTRA_SCENARIOS },
+  fr: { ...FR_TEST_SCENARIOS, ...FR_EXTRA_SCENARIOS },
+  ja: { ...JA_TEST_SCENARIOS, ...JA_EXTRA_SCENARIOS },
+  es: { ...ES_TEST_SCENARIOS, ...ES_EXTRA_SCENARIOS },
+  ko: { ...KO_TEST_SCENARIOS, ...KO_EXTRA_SCENARIOS },
+  ru: { ...RU_TEST_SCENARIOS, ...RU_EXTRA_SCENARIOS },
+  uk: { ...UK_TEST_SCENARIOS, ...UK_EXTRA_SCENARIOS },
 };
 
 export function getAllScenarioLocalizedNames(scenario: { id: string; name: string }): string[] {

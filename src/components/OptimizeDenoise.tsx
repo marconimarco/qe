@@ -17,6 +17,8 @@ import {
   AlertCircle,
   SlidersHorizontal,
   ShieldCheck,
+  Shuffle,
+  Info,
 } from 'lucide-react';
 
 import {
@@ -32,6 +34,7 @@ import {
   verifyQuantumMeasurementCounts,
 } from '../lib/noiseVerification';
 import { getNoiseVerifyUi } from '../lib/noiseVerificationTranslations';
+import { PauliTwirlingReport, runPauliTwirlingSimulation } from '../lib/pauliTwirling';
 
 type Tab = 'optimize' | 'denoise' | 'verify';
 type MitigationMethod = 'readout' | 'zne';
@@ -105,6 +108,14 @@ export default function OptimizeDenoise() {
   const [targetHammingWeight, setTargetHammingWeight] = useState<number>(1);
   const [maxDiscardRatePct, setMaxDiscardRatePct] = useState<number>(25);
   const [verificationResult, setVerificationResult] = useState<NoiseVerificationResult | null>(null);
+
+  // Pauli twirling state (client-side circuit randomization, combinable with readout)
+  const [twirlingEnabled, setTwirlingEnabled] = useState<boolean>(false);
+  const [twirlingInstances, setTwirlingInstances] = useState<number>(8);
+  const [twirlingSeed, setTwirlingSeed] = useState<number>(20261222);
+  const [twirlingCombineReadout, setTwirlingCombineReadout] = useState<boolean>(true);
+  const [twirlingCircuitText, setTwirlingCircuitText] = useState<string>('');
+  const [twirlingReport, setTwirlingReport] = useState<PauliTwirlingReport | null>(null);
 
   const [copied, setCopied] = useState(false);
 
@@ -192,6 +203,24 @@ qc.measure([0, 1, 2], [0, 1, 2])`);
     try {
       const baseCounts = parseCountsInput(dirtyData);
 
+      let activeTwirlReport: PauliTwirlingReport | null = null;
+      let countsForMitigation = baseCounts;
+      if (twirlingEnabled) {
+        activeTwirlReport = runPauliTwirlingSimulation({
+          counts: baseCounts,
+          circuitText: twirlingCircuitText,
+          instances: twirlingInstances,
+          seed: twirlingSeed,
+          combineReadout: mitigationMethod === 'readout' && twirlingCombineReadout,
+          error01Pct,
+          error10Pct,
+        });
+        if (mitigationMethod === 'readout' && twirlingCombineReadout) {
+          countsForMitigation = activeTwirlReport.averagedCounts;
+        }
+      }
+      setTwirlingReport(activeTwirlReport);
+
       let response: NoiseMitigationResponse;
       if (mitigationMethod === 'zne') {
         const scaledCounts = parseCountsInput(zneScale2Data);
@@ -207,7 +236,7 @@ qc.measure([0, 1, 2], [0, 1, 2])`);
       } else {
         response = await mitigateQuantumCounts({
           method: 'readout',
-          counts: baseCounts,
+          counts: countsForMitigation,
           error01: Math.max(0, Math.min(0.45, error01Pct / 100)),
           error10: Math.max(0, Math.min(0.45, error10Pct / 100)),
           language,
@@ -217,14 +246,19 @@ qc.measure([0, 1, 2], [0, 1, 2])`);
 
       setMitigatedData(response);
       // Automatically compute baseline verification with provenance
-      const methodLabel =
+      const baseMethodLabel =
         mitigationMethod === 'zne'
           ? `ZNE Richardson (${zneScale1Factor}x / ${zneScale2Factor}x)`
           : `Readout Matrix Inversion (e01=${error01Pct}%, e10=${error10Pct}%)`;
+      const methodLabel = activeTwirlReport
+        ? `Pauli Twirling (instances=${activeTwirlReport.instances}, seed=${activeTwirlReport.seed}) + ${baseMethodLabel}`
+        : baseMethodLabel;
       const parsedShots = Number(declaredShots);
       setVerificationResult(
         verifyQuantumMeasurementCounts({
-          counts: baseCounts,
+          counts: activeTwirlReport && mitigationMethod === 'readout' && twirlingCombineReadout
+            ? activeTwirlReport.averagedCounts
+            : baseCounts,
           sourceType,
           backendName,
           declaredShots: Number.isFinite(parsedShots) && parsedShots > 0 ? parsedShots : undefined,
@@ -246,12 +280,15 @@ qc.measure([0, 1, 2], [0, 1, 2])`);
     try {
       const parsedCounts = parseCountsInput(dirtyData);
       const parsedShots = Number(declaredShots);
-      const methodLabel =
+      const baseLabel =
         mitigatedData?.method === 'ZNE_RICHARDSON'
           ? `ZNE Richardson (${zneScale1Factor}x / ${zneScale2Factor}x)`
           : mitigatedData
           ? `Readout Matrix Inversion (e01=${error01Pct}%, e10=${error10Pct}%)`
           : 'none';
+      const methodLabel = twirlingReport
+        ? `Pauli Twirling (instances=${twirlingReport.instances}, seed=${twirlingReport.seed}) + ${baseLabel}`
+        : baseLabel;
       const res = verifyQuantumMeasurementCounts({
         counts: parsedCounts,
         sourceType,
@@ -465,7 +502,7 @@ qc.measure([0, 1, 2], [0, 1, 2])`);
             className="flex-1 lg:min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch lg:overflow-hidden"
           >
             {/* Input Side (Dirty Data + Calibration Parameters) */}
-            <div className="quantum-card bg-black/60 border-white/10 flex flex-col lg:h-full lg:min-h-0 p-4 gap-3">
+            <div className="quantum-card bg-black/60 border-white/10 flex flex-col lg:h-full lg:min-h-0 lg:overflow-y-auto scrollbar-hide p-4 gap-3">
               <div className="shrink-0 flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-xs font-mono text-gray-400 uppercase">{t('rawInputData')}</h3>
                 <div className="flex items-center gap-2">
@@ -578,6 +615,85 @@ qc.measure([0, 1, 2], [0, 1, 2])`);
                 )}
               </div>
 
+              {/* Pauli Twirling Control Card */}
+              <div
+                id="nisq-pauli-twirling-controls"
+                className="shrink-0 p-3 rounded-xl bg-purple-500/5 border border-purple-400/25 space-y-2.5 text-[11px] font-mono"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="flex items-center gap-2 text-purple-200 font-bold cursor-pointer">
+                    <input
+                      id="pauli-twirling-toggle"
+                      type="checkbox"
+                      checked={twirlingEnabled}
+                      onChange={(e) => setTwirlingEnabled(e.target.checked)}
+                      className="accent-purple-400 w-3.5 h-3.5"
+                    />
+                    <Shuffle className="w-3.5 h-3.5 text-purple-300" />
+                    <span>{verifyUi.twirlCardTitle}</span>
+                  </label>
+                  {twirlingEnabled && mitigationMethod === 'readout' && (
+                    <label className="flex items-center gap-1.5 text-[10px] text-cyan-200 cursor-pointer">
+                      <input
+                        id="pauli-twirling-combine-readout"
+                        type="checkbox"
+                        checked={twirlingCombineReadout}
+                        onChange={(e) => setTwirlingCombineReadout(e.target.checked)}
+                        className="accent-cyan-400 w-3 h-3"
+                      />
+                      <span>{verifyUi.twirlCombineReadoutLabel}</span>
+                    </label>
+                  )}
+                </div>
+
+                {twirlingEnabled && (
+                  <div className="space-y-2 pt-1">
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-gray-400 block text-[9px] mb-1">
+                          {verifyUi.twirlInstancesLabel}
+                        </label>
+                        <input
+                          id="pauli-twirling-instances"
+                          type="number"
+                          min={2}
+                          max={64}
+                          value={twirlingInstances}
+                          onChange={(e) => setTwirlingInstances(Number(e.target.value))}
+                          className="w-full bg-black/70 border border-white/15 rounded-lg px-2.5 py-1 text-xs text-purple-200 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-gray-400 block text-[9px] mb-1">
+                          {verifyUi.twirlSeedLabel}
+                        </label>
+                        <input
+                          id="pauli-twirling-seed"
+                          type="number"
+                          min={0}
+                          value={twirlingSeed}
+                          onChange={(e) => setTwirlingSeed(Number(e.target.value))}
+                          className="w-full bg-black/70 border border-white/15 rounded-lg px-2.5 py-1 text-xs text-purple-200 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-gray-400 block text-[9px] mb-1">
+                        {verifyUi.twirlCircuitLabel}
+                      </label>
+                      <textarea
+                        id="pauli-twirling-circuit"
+                        rows={2}
+                        value={twirlingCircuitText}
+                        onChange={(e) => setTwirlingCircuitText(e.target.value)}
+                        placeholder={verifyUi.twirlCircuitPlaceholder}
+                        className="w-full bg-black/70 border border-white/10 rounded-lg p-2 text-[11px] text-purple-100 placeholder:text-gray-600 outline-none resize-none"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <button
                 onClick={handleDenoise}
                 disabled={isProcessing}
@@ -670,6 +786,65 @@ qc.measure([0, 1, 2], [0, 1, 2])`);
                       {mitigatedData.explanation}
                     </p>
                   </div>
+
+                  {twirlingReport && (
+                    <div
+                      id="nisq-pauli-twirling-report"
+                      className="rounded-2xl bg-purple-500/5 border border-purple-400/30 p-4 space-y-2.5 text-xs font-mono"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h4 className="text-[11px] font-bold text-purple-300 uppercase flex items-center gap-2">
+                          <Shuffle className="w-3.5 h-3.5" />
+                          {verifyUi.twirlReportTitle}
+                        </h4>
+                        <span className="text-[10px] text-purple-200 tabular-nums">
+                          {verifyUi.twirlMethodLabel}:{' '}
+                          {twirlingReport.combineReadout ? verifyUi.twirlMethodPlusReadout : verifyUi.twirlMethodOnly}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px] tabular-nums">
+                        <div className="p-2 rounded-lg bg-black/55 border border-white/10">
+                          <span className="text-gray-400 block">{verifyUi.twirlInstancesLabel}</span>
+                          <span className="text-purple-200 font-bold text-xs">{twirlingReport.instances}</span>
+                        </div>
+                        <div className="p-2 rounded-lg bg-black/55 border border-white/10">
+                          <span className="text-gray-400 block">{verifyUi.twirlSeedLabel}</span>
+                          <span className="text-purple-200 font-bold text-xs">{twirlingReport.seed}</span>
+                        </div>
+                        <div className="p-2 rounded-lg bg-black/55 border border-white/10">
+                          <span className="text-gray-400 block">{verifyUi.twirlShotsExpandedLabel}</span>
+                          <span className="text-amber-300 font-bold text-xs">{twirlingReport.totalShotsExpanded}</span>
+                        </div>
+                        <div className="p-2 rounded-lg bg-black/55 border border-white/10">
+                          <span className="text-gray-400 block">{verifyUi.twirlCxCountLabel}</span>
+                          <span className="text-cyan-300 font-bold text-xs">
+                            {twirlingReport.cxGatesDetected} · ±{twirlingReport.coherenceSpreadPct}%
+                          </span>
+                        </div>
+                      </div>
+
+                      {twirlingReport.twirledInstances[0] && (
+                        <div className="space-y-1">
+                          <div className="text-[10px] text-gray-400">
+                            {verifyUi.twirlSamplePreviewLabel}
+                          </div>
+                          <pre className="p-2.5 rounded-lg bg-black/70 border border-white/10 text-[10px] text-purple-200 overflow-x-auto max-h-28">
+                            {twirlingReport.twirledInstances[0].compiledPreview}
+                          </pre>
+                          {twirlingReport.usedCanonicalBellTemplate && (
+                            <p className="font-sans text-[10px] text-gray-400">
+                              {verifyUi.twirlTemplateUsedNote}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-400/30 font-sans text-[11px] text-amber-200 leading-relaxed">
+                        {verifyUi.twirlWarningText}
+                      </div>
+                    </div>
+                  )}
                 </>
               ) : (
                 <div className="h-full flex flex-col items-center justify-center text-center p-12 border border-dashed border-white/10 rounded-2xl bg-white/[0.02]">
@@ -677,6 +852,17 @@ qc.measure([0, 1, 2], [0, 1, 2])`);
                   <p className="text-sm text-gray-500 italic max-w-xs">{t('emptyDenoisePrompt')}</p>
                 </div>
               )}
+
+              <div
+                id="nisq-iqm-twirling-note"
+                className="shrink-0 p-3 rounded-xl bg-purple-500/[0.04] border border-purple-400/20 text-[11px] font-mono text-gray-300 space-y-1"
+              >
+                <div className="font-bold text-purple-300 flex items-center gap-1.5">
+                  <Info className="w-3.5 h-3.5 shrink-0" />
+                  <span>{verifyUi.twirlIqmRefTitle}</span>
+                </div>
+                <p className="font-sans text-gray-300 leading-relaxed">{verifyUi.twirlIqmRefBody}</p>
+              </div>
 
               <div
                 id="nisq-qiskit-mitigation-note"
