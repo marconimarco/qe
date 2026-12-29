@@ -2000,7 +2000,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
             </div>
           )}
 
-                                  {/* STEP 3: PARAMETRI */}
+        {/* STEP 3: PARAMETRI */}
         {researchWizardStep === 3 && researchScenario && (
           <div className="space-y-6">
             <div className="rounded-xl border border-slate-800 bg-[#080B12] p-4 space-y-2">
@@ -2014,71 +2014,8 @@ export default function SendToDamaInterface({ onBack }: Props) {
               </div>
               <p className="text-xs text-slate-400">{researchScenario.description}</p>
             </div>
-
+            
             {researchScenario.archetype === 'QML' ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Dimensione feature (D)
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={20}
-                    value={researchQmlFeatureDimension}
-                    onChange={(e) => setResearchQmlFeatureDimension(Number(e.target.value))}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                  <p className="mt-1 text-xs text-slate-400">
-                    Numero di feature per campione (1–20).
-                  </p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Reps
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={5}
-                    value={researchQmlReps}
-                    onChange={(e) => setResearchQmlReps(Number(e.target.value))}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Entanglement
-                  </label>
-                  <select
-                    value={researchQmlEntanglement}
-                    onChange={(e) =>
-                      setResearchQmlEntanglement(e.target.value as 'linear' | 'full' | 'circular')
-                    }
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-purple-400"
-                  >
-                    <option value="linear">linear</option>
-                    <option value="full">full</option>
-                    <option value="circular">circular</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Shots
-                  </label>
-                  <input
-                    type="number"
-                    min={100}
-                    max={100000}
-                    step={100}
-                    value={researchQmlShots}
-                    onChange={(e) => setResearchQmlShots(Number(e.target.value))}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                </div>
-              </div>
-
-                        ) : researchScenario.archetype === 'QML' ? (
               <div className="space-y-6">
                 <div className="rounded-xl border border-slate-800 bg-[#080B12] p-4 sm:p-5 space-y-4">
                   <div className="flex items-center justify-between gap-2">
@@ -2193,10 +2130,67 @@ export default function SendToDamaInterface({ onBack }: Props) {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                  {/* ... i 4 campi QML esistenti (Dimensione feature, Reps, Entanglement, Shots) ... */}
+                  <div>
+                    <label className="block text-sm font-medium text-slate-200 mb-2">
+                      Dimensione feature (D)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={20}
+                      value={researchQmlFeatureDimension}
+                      onChange={(e) => setResearchQmlFeatureDimension(Number(e.target.value))}
+                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
+                    />
+                    <p className="mt-1 text-xs text-slate-400">
+                      Numero di feature per campione (1–20).
+                    </p>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-slate-200 mb-2">
+                      Reps
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={5}
+                      value={researchQmlReps}
+                      onChange={(e) => setResearchQmlReps(Number(e.target.value))}
+                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-slate-200 mb-2">
+                      Entanglement
+                    </label>
+                    <select
+                      value={researchQmlEntanglement}
+                      onChange={(e) =>
+                        setResearchQmlEntanglement(e.target.value as 'linear' | 'full' | 'circular')
+                      }
+                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-purple-400"
+                    >
+                      <option value="linear">linear</option>
+                      <option value="full">full</option>
+                      <option value="circular">circular</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-slate-200 mb-2">
+                      Shots
+                    </label>
+                    <input
+                      type="number"
+                      min={100}
+                      max={100000}
+                      step={100}
+                      value={researchQmlShots}
+                      onChange={(e) => setResearchQmlShots(Number(e.target.value))}
+                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
+                    />
+                  </div>
                 </div>
               </div>
-
             ) : researchScenario.archetype === 'QUBO' ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
                 <div>
