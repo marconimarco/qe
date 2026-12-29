@@ -228,11 +228,8 @@ export default function LoginScreen({
             <Cpu className="w-8 h-8 sm:w-10 sm:h-10 text-quantum-primary animate-pulse" />
           </div>
           <h1 className="text-lg sm:text-2xl font-display font-black uppercase tracking-[0.12em] sm:tracking-[0.25em] bg-gradient-to-r from-white via-gray-200 to-quantum-primary bg-clip-text text-transparent">
-            Spark Quantum Engine
+            Quantum Engine
           </h1>
-          <p className="text-[10px] sm:text-xs text-gray-400 font-mono tracking-wider sm:tracking-widest uppercase mt-1">
-            B2B Enterprise Quantum Systems Gateway
-          </p>
         </div>
 
         {/* Login / Access Request Box */}
