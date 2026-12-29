@@ -93,6 +93,7 @@ import {
 } from './cyberHub/Dec2026cHubSubPages';
 import { BcgPqcCostSubPage } from './cyberHub/BcgPqcCostSubPage';
 import { OperationalChecklistSubPage } from './cyberHub/OperationalChecklistSubPage';
+import { ModuleFieldBriefPanel } from './cyberHub/ModuleFieldBriefPanel';
 import { D26B } from './cyberHub/subpageStringsDec2026b';
 import { D26C } from './cyberHub/subpageStringsDec2026c';
 import { CONSULTING_PATH_I18N, EXPECTED_DATE_I18N } from './cyberHub/subpageStringsMeta';
@@ -490,7 +491,8 @@ export default function CyberQuantumHub({
   };
 
   const renderDedicatedSubPage = (mod: CyberHubModule) => {
-    switch (mod.id) {
+    const content = (() => {
+      switch (mod.id) {
       case 2:
         return <HndlRiskAnalyzerSubPage onNavigateToTool={handleOpenTool} />;
       case 6:
@@ -630,7 +632,15 @@ export default function CyberQuantumHub({
         return <PqcSecurityHonestNoteSubPage onNavigateToTool={handleOpenTool} />;
       default:
         return null;
-    }
+      }
+    })();
+    if (!content) return null;
+    return (
+      <div className="space-y-5">
+        {content}
+        <ModuleFieldBriefPanel moduleId={mod.id} />
+      </div>
+    );
   };
 
   if (activeSubPageId !== null) {
@@ -641,7 +651,9 @@ export default function CyberQuantumHub({
           module={activeModule}
           onBackToHub={() => setActiveSubPageId(null)}
         >
-          {renderDedicatedSubPage(activeModule)}
+          {renderDedicatedSubPage(activeModule) ?? (
+            <ModuleFieldBriefPanel moduleId={activeModule.id} />
+          )}
         </CyberModuleSubPageShell>
       );
     }
@@ -1217,6 +1229,7 @@ export default function CyberQuantumHub({
                               </div>
                             )}
                         </section>
+                        <ModuleFieldBriefPanel moduleId={activeInlineRawMod.id} />
                       </div>
                     )}
 

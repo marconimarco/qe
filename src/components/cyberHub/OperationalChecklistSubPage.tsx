@@ -1,8 +1,24 @@
-import React, { useState } from 'react';
-import { CheckCircle2, RotateCcw } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  BookOpen,
+  CheckCircle2,
+  ClipboardList,
+  FolderCheck,
+  RotateCcw,
+  Target,
+} from 'lucide-react';
 import type { L10 } from '../../lib/cyberHubSubpageI18n';
 import { pick10 } from '../../lib/cyberHubSubpageI18n';
 import { useTranslation } from '../../lib/TranslationContext';
+import { PLAYBOOK_LABELS } from './operationalPlaybooksTypes';
+import { PLAYBOOKS_PART_A } from './operationalPlaybooksPartA';
+import { PLAYBOOKS_PART_B } from './operationalPlaybooksPartB';
+
+const ALL_PLAYBOOKS = {
+  ...PLAYBOOKS_PART_A,
+  ...PLAYBOOKS_PART_B,
+};
 
 interface Props {
   moduleId: number;
@@ -110,6 +126,15 @@ export function OperationalChecklistSubPage({
 }: Props) {
   const { language } = useTranslation();
   const [checked, setChecked] = useState<Record<number, boolean>>({});
+  const playbook = ALL_PLAYBOOKS[moduleId];
+
+  useEffect(() => {
+    setChecked({});
+  }, [moduleId]);
+
+  const allChecks = playbook
+    ? [...deliverables, ...playbook.extraChecks.map((entry) => pick10(entry, language))]
+    : deliverables;
 
   const toggle = (idx: number) => {
     setChecked((prev) => ({ ...prev, [idx]: !prev[idx] }));
@@ -117,8 +142,8 @@ export function OperationalChecklistSubPage({
 
   const reset = () => setChecked({});
 
-  const total = deliverables.length;
-  const doneCount = deliverables.reduce((acc, _, i) => acc + (checked[i] ? 1 : 0), 0);
+  const total = allChecks.length;
+  const doneCount = allChecks.reduce((acc, _, i) => acc + (checked[i] ? 1 : 0), 0);
   const pct = total > 0 ? Math.round((doneCount / total) * 100) : 0;
 
   const statusTone =
@@ -137,13 +162,117 @@ export function OperationalChecklistSubPage({
 
   return (
     <div className="space-y-4">
-      <section className="bg-[#0B111A] border border-slate-800 rounded-xl p-5 sm:p-6 space-y-2">
+      <section className="bg-[#0B111A] border border-slate-800 rounded-xl p-5 sm:p-6 space-y-2.5">
         <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-[#06B6D4]">
           {scopeLabel}
         </h3>
         <p className="text-sm text-slate-300 leading-relaxed">{scopeText}</p>
+        {playbook && (
+          <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
+            <h4 className="text-[11px] font-mono font-bold uppercase tracking-wider text-slate-200 flex items-center gap-1.5">
+              <BookOpen className="w-3.5 h-3.5 text-[#06B6D4] shrink-0" />
+              <span>{pick10(PLAYBOOK_LABELS.overviewTitle, language)}</span>
+            </h4>
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+              {pick10(playbook.overview, language)}
+            </p>
+          </div>
+        )}
       </section>
 
+      {playbook && (
+        <>
+          {/* 3-phase operational playbook */}
+          <section className="bg-[#0E1621] border border-slate-800 rounded-xl p-5 sm:p-6 space-y-4">
+            <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-[#06B6D4] flex items-center gap-2">
+              <ClipboardList className="w-4 h-4 shrink-0" />
+              <span>{pick10(PLAYBOOK_LABELS.phasesTitle, language)}</span>
+            </h3>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
+              {playbook.phases.map((phase, pIdx) => (
+                <div
+                  key={`${moduleId}-phase-${pIdx}`}
+                  className="rounded-lg bg-[#0B111A] border border-slate-800 p-4 space-y-2.5 flex flex-col"
+                >
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#F59E0B]">
+                      {pick10(phase.horizon, language)}
+                    </span>
+                    <h4 className="text-xs sm:text-sm font-mono font-bold text-white leading-snug">
+                      {pick10(phase.title, language)}
+                    </h4>
+                  </div>
+                  <ul className="space-y-2 text-xs text-slate-300 leading-relaxed list-disc pl-4">
+                    {phase.steps.map((step, sIdx) => (
+                      <li key={`${moduleId}-p${pIdx}-s${sIdx}`}>{pick10(step, language)}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* Reference KPIs */}
+          <section className="bg-[#0B111A] border border-slate-800 rounded-xl p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-[#00E676] flex items-center gap-2">
+                <Target className="w-4 h-4 shrink-0" />
+                <span>{pick10(PLAYBOOK_LABELS.kpiTitle, language)}</span>
+              </h3>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {playbook.kpis.map((kpi, kIdx) => (
+                <div
+                  key={`${moduleId}-kpi-${kIdx}`}
+                  className="rounded-lg bg-[#0E1621] border border-slate-800 p-3.5 space-y-1"
+                >
+                  <span className="text-[11px] font-mono text-slate-400 block">
+                    {pick10(kpi.metric, language)}
+                  </span>
+                  <span className="text-lg font-mono font-bold text-[#00E676] tabular-nums block">
+                    {kpi.target}
+                  </span>
+                  <span className="text-[11px] text-slate-400 block">
+                    {pick10(kpi.note, language)}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <p className="text-[11px] text-slate-400">
+              {pick10(PLAYBOOK_LABELS.illustrativeNote, language)}
+            </p>
+          </section>
+
+          {/* Pitfalls + Artifacts */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <section className="rounded-xl bg-[#1A160B] border border-[#F59E0B]/45 p-5 space-y-2.5">
+              <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-[#FBBF24] flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>{pick10(PLAYBOOK_LABELS.pitfallsTitle, language)}</span>
+              </h3>
+              <ul className="space-y-2 text-xs text-amber-50/90 leading-relaxed list-disc pl-4">
+                {playbook.pitfalls.map((pitfall, idx) => (
+                  <li key={`${moduleId}-pit-${idx}`}>{pick10(pitfall, language)}</li>
+                ))}
+              </ul>
+            </section>
+
+            <section className="rounded-xl bg-[#0E1621] border border-slate-800 p-5 space-y-2.5">
+              <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-[#8B5CF6] flex items-center gap-2">
+                <FolderCheck className="w-4 h-4 shrink-0" />
+                <span>{pick10(PLAYBOOK_LABELS.artifactsTitle, language)}</span>
+              </h3>
+              <ul className="space-y-2 text-xs text-slate-200 leading-relaxed list-disc pl-4">
+                {playbook.artifacts.map((art, idx) => (
+                  <li key={`${moduleId}-art-${idx}`}>{pick10(art, language)}</li>
+                ))}
+              </ul>
+            </section>
+          </div>
+        </>
+      )}
+
+      {/* Interactive local self-assessment checklist */}
       <section
         id={`cyber-hub-checklist-${moduleId}`}
         className="bg-[#0B111A] border border-slate-800 rounded-xl p-5 sm:p-6 space-y-4"
@@ -152,6 +281,7 @@ export function OperationalChecklistSubPage({
           <div className="space-y-0.5">
             <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-[#10B981]">
               {deliverablesLabel}
+              {playbook ? ` · ${pick10(PLAYBOOK_LABELS.deepCheckTitle, language)}` : ''}
             </h3>
             <p className="text-xs text-slate-400">
               {pick10(CHECKLIST_UI.readinessTitle, language)}
@@ -186,7 +316,7 @@ export function OperationalChecklistSubPage({
         </div>
 
         <ul className="space-y-2">
-          {deliverables.map((item, idx) => {
+          {allChecks.map((item, idx) => {
             const isChecked = !!checked[idx];
             return (
               <li key={`${moduleId}-${idx}`}>
