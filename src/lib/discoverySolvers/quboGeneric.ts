@@ -469,6 +469,18 @@ export function quboGenericInputFromData(
     weights?: number[];
   },
 ): QuboGenericInput {
+  if (data?.edges && data.edges.length > 0) {
+    const numNodes = Math.max(
+      2,
+      Math.min(256, data.numNodes ?? Math.max(...data.edges.flat()) + 1)
+    );
+    const cardinality = Math.max(1, Math.min(numNodes, data.cardinality ?? Math.ceil(numNodes / 2)));
+    const weights = Array.from({ length: numNodes }, (_, i) => {
+      const w = data?.weights?.[i];
+      return typeof w === 'number' && Number.isFinite(w) && w > 0 ? w : 1;
+    });
+    return { numNodes, cardinality, edges: data.edges, weights };
+  }
   const numNodes = Math.max(2, Math.min(256, data?.numNodes ?? 5));
   const cardinality = Math.max(1, Math.min(numNodes, data?.cardinality ?? Math.ceil(numNodes / 2)));
   const rawEdges = data?.edges ?? [[0, 1], [1, 2], [2, 3], [3, 4], [0, 4]];

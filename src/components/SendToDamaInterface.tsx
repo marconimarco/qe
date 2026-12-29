@@ -108,6 +108,10 @@ import {
   QML_FEATURES_TARGET_TEMPLATE_CSV,
   QML_FEATURES_TARGET_TEMPLATE_FILENAME,
 } from '../lib/discoveryCatalog/sampleFiles/qmlFeaturesTargetTemplate';
+import {
+  QUBO_EDGES_TEMPLATE_CSV,
+  QUBO_EDGES_TEMPLATE_FILENAME,
+} from '../lib/discoveryCatalog/sampleFiles/quboEdgesTemplate';
 import { getCinecaUi } from '../lib/cinecaTranslations';
 import { pick10 } from '../lib/cyberHubSubpageI18n';
 import { CINECA_EXTRA } from '../lib/cinecaExtraStrings';
@@ -545,6 +549,15 @@ export default function SendToDamaInterface({ onBack }: Props) {
   const [researchQmlCsvText, setResearchQmlCsvText] = useState<string>('');
   const [researchQmlTargetCol, setResearchQmlTargetCol] = useState<string>('target');
   const [researchQmlCsvValidation, setResearchQmlCsvValidation] = useState<{
+    valid: boolean;
+    reason: string | null;
+    rowCount: number;
+    colCount: number;
+    headers: string[];
+    preview: string[][];
+  } | null>(null);
+  const [researchQuboCsvText, setResearchQuboCsvText] = useState<string>('');
+  const [researchQuboCsvValidation, setResearchQuboCsvValidation] = useState<{
     valid: boolean;
     reason: string | null;
     rowCount: number;
@@ -1493,10 +1506,28 @@ export default function SendToDamaInterface({ onBack }: Props) {
       setResearchQmlCsvValidation(null);
       return;
     }
+    
     const parsed = parseCsv(text);
     const numericCols = parsed.headers.filter((h) => h !== targetCol);
     const v = validateCsvAgainstSchema(parsed, [targetCol], numericCols);
     setResearchQmlCsvValidation({
+      valid: v.valid,
+      reason: v.reason,
+      rowCount: v.rowCount,
+      colCount: v.colCount,
+      headers: parsed.headers,
+      preview: previewRows(parsed.rows, 5),
+    });
+  };
+
+    const validateResearchQuboCsv = (text: string) => {
+    if (!text.trim()) {
+      setResearchQuboCsvValidation(null);
+      return;
+    }
+    const parsed = parseCsv(text);
+    const v = validateCsvAgainstSchema(parsed, ['u', 'v', 'w'], ['u', 'v', 'w']);
+    setResearchQuboCsvValidation({
       valid: v.valid,
       reason: v.reason,
       rowCount: v.rowCount,
@@ -2191,572 +2222,152 @@ export default function SendToDamaInterface({ onBack }: Props) {
                   </div>
                 </div>
               </div>
-            ) : researchScenario.archetype === 'QUBO' ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Numero nodi (N)
-                  </label>
-                  <input
-                    type="number"
-                    min={2}
-                    max={256}
-                    value={researchQuboNumNodes}
-                    onChange={(e) => setResearchQuboNumNodes(Number(e.target.value))}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                  <p className="mt-1 text-xs text-slate-400">
-                    Nodi del grafo (2–256).
+                        ) : researchScenario.archetype === 'QUBO' ? (
+              <div className="space-y-6">
+                <div className="rounded-xl border border-slate-800 bg-[#080B12] p-4 sm:p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-sm font-display font-semibold text-white">
+                      Dati in ingresso (CSV: edge list u,v,w)
+                    </h4>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <label className="text-xs font-mono text-purple-300 hover:text-purple-200 underline underline-offset-2 cursor-pointer">
+                        Carica file CSV
+                        <input
+                          type="file"
+                          accept=".csv,.txt,text/csv"
+                          className="sr-only"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            const text = await file.text();
+                            setResearchQuboCsvText(text);
+                            validateResearchQuboCsv(text);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const blob = new Blob([QUBO_EDGES_TEMPLATE_CSV], { type: 'text/csv' });
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement('a');
+                          a.href = url;
+                          a.download = QUBO_EDGES_TEMPLATE_FILENAME;
+                          a.click();
+                          URL.revokeObjectURL(url);
+                        }}
+                        className="text-xs font-mono text-purple-300 hover:text-purple-200 underline underline-offset-2 cursor-pointer"
+                      >
+                        Scarica esempio CSV
+                      </button>
+                    </div>
+                  </div>
+                  <p className="text-xs text-slate-400">
+                    Incolla o carica un CSV con colonne u,v,w (u e v = nodi, w = peso). Elaborato solo nel browser.
                   </p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Cardinalità (k)
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={researchQuboNumNodes}
-                    value={researchQuboCardinality}
-                    onChange={(e) => setResearchQuboCardinality(Number(e.target.value))}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
+                  <textarea
+                    rows={6}
+                    value={researchQuboCsvText}
+                    onChange={(e) => {
+                      setResearchQuboCsvText(e.target.value);
+                      validateResearchQuboCsv(e.target.value);
+                    }}
+                    placeholder="u,v,w&#10;0,1,1.0&#10;1,2,1.5&#10;2,3,1.0"
+                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3 text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-purple-400"
                   />
-                  <p className="mt-1 text-xs text-slate-400">
-                    Numero di nodi da selezionare.
-                  </p>
+                  {researchQuboCsvValidation && (
+                    <div className={`rounded-lg border p-3 text-xs ${researchQuboCsvValidation.valid ? 'border-emerald-500/40 bg-emerald-950/20 text-emerald-200' : 'border-rose-500/40 bg-rose-950/25 text-rose-100'}`}>
+                      {researchQuboCsvValidation.valid ? (
+                        <span>
+                          CSV valido: {researchQuboCsvValidation.rowCount} righe, {researchQuboCsvValidation.colCount} colonne ({researchQuboCsvValidation.headers.join(', ')}).
+                        </span>
+                      ) : (
+                        <span>{researchQuboCsvValidation.reason}</span>
+                      )}
+                    </div>
+                  )}
+                  {researchQuboCsvValidation?.valid && researchQuboCsvValidation.preview.length > 0 && (
+                    <div className="rounded-lg border border-slate-800 bg-[#06080D] overflow-hidden">
+                      <div className="px-3 py-2 border-b border-slate-800 text-[11px] font-mono text-slate-400">
+                        Anteprima (prime 5 righe)
+                      </div>
+                      <pre className="p-3 text-[11px] font-mono text-slate-200 overflow-x-auto">
+{researchQuboCsvValidation.headers.join('\t')}
+{researchQuboCsvValidation.preview.map((r) => r.join('\t')).join('\n')}
+                      </pre>
+                    </div>
+                  )}
                 </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Archi (i-j, separati da virgola)
-                  </label>
-                  <input
-                    type="text"
-                    value={researchQuboEdgesText}
-                    onChange={(e) => setResearchQuboEdgesText(e.target.value)}
-                    placeholder="0-1, 1-2, 2-3, 3-4, 0-4"
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                  <p className="mt-1 text-xs text-slate-400">
-                    Archi di conflitto tra nodi.
-                  </p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Pesi (separati da virgola, opzionale)
-                  </label>
-                  <input
-                    type="text"
-                    value={researchQuboWeightsText}
-                    onChange={(e) => setResearchQuboWeightsText(e.target.value)}
-                    placeholder="1.0, 2.0, 1.5, ..."
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                  <p className="mt-1 text-xs text-slate-400">
-                    Peso per nodo (default 1.0).
-                  </p>
-                </div>
-              </div>
-            ) : researchScenario.archetype === 'funnel' ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Numero candidati
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={1000}
-                    value={researchFunnelNumCandidates}
-                    onChange={(e) => setResearchFunnelNumCandidates(Number(e.target.value))}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                  <p className="mt-1 text-xs text-slate-400">
-                    Numero di candidati in ingresso.
-                  </p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Stadi di screening
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={5}
-                    value={researchFunnelStages}
-                    onChange={(e) => setResearchFunnelStages(Number(e.target.value))}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Top K (shortlist)
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={researchFunnelNumCandidates}
-                    value={researchFunnelTopK}
-                    onChange={(e) => setResearchFunnelTopK(Number(e.target.value))}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Soglia minima (0–1)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    value={researchFunnelThreshold}
-                    onChange={(e) => setResearchFunnelThreshold(Number(e.target.value))}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                </div>
-              </div>
-            ) : researchScenario.archetype === 'simulazione' ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Dimensione problema (problemSize)
-                  </label>
-                  <input
-                    type="number"
-                    min={100}
-                    max={10000000}
-                    step={100}
-                    value={researchSimProblemSize}
-                    onChange={(e) => setResearchSimProblemSize(Number(e.target.value))}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                  <p className="mt-1 text-xs text-slate-400">
-                    Numero di elementi simulati (100–10.000.000).
-                  </p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Core CPU (Leonardo)
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={128}
-                    value={researchSimCpuCores}
-                    onChange={(e) => setResearchSimCpuCores(Number(e.target.value))}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Iterazioni massime (maxIter)
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={10000}
-                    value={researchSimMaxIter}
-                    onChange={(e) => setResearchSimMaxIter(Number(e.target.value))}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                </div>
-              </div>
-            ) : researchScenario.archetype === 'ML' ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Dimensione dataset (problemSize)
-                  </label>
-                  <input
-                    type="number"
-                    min={100}
-                    max={1000000}
-                    step={100}
-                    value={researchMlProblemSize}
-                    onChange={(e) => setResearchMlProblemSize(Number(e.target.value))}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                  <p className="mt-1 text-xs text-slate-400">
-                    Numero di campioni (100–1.000.000).
-                  </p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Modello
-                  </label>
-                  <select
-                    value={researchMlModelType}
-                    onChange={(e) =>
-                      setResearchMlModelType(e.target.value as 'gradient_boosting' | 'random_forest' | 'logistic_regression')
-                    }
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-purple-400"
-                  >
-                    <option value="gradient_boosting">Gradient Boosting</option>
-                    <option value="random_forest">Random Forest</option>
-                    <option value="logistic_regression">Logistic Regression</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Train split
-                  </label>
-                  <input
-                    type="number"
-                    min={0.5}
-                    max={0.95}
-                    step={0.05}
-                    value={researchMlTrainSplit}
-                    onChange={(e) => setResearchMlTrainSplit(Number(e.target.value))}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Iterazioni massime (maxIter)
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={10000}
-                    value={researchMlMaxIter}
-                    onChange={(e) => setResearchMlMaxIter(Number(e.target.value))}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    N. estimator
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={1000}
-                    value={researchMlNEstimators}
-                    onChange={(e) => setResearchMlNEstimators(Number(e.target.value))}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                </div>
-              </div>
-            ) : researchScenario.archetype === 'MILP' ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Numero variabili
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={10000}
-                    value={researchMilpNumVariables}
-                    onChange={(e) => setResearchMilpNumVariables(Number(e.target.value))}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                  <p className="mt-1 text-xs text-slate-400">
-                    Variabili del modello MILP (1–10.000).
-                  </p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Vincoli
-                  </label>
-                  <input
-                    type="text"
-                    value={researchMilpConstraintsText}
-                    onChange={(e) => setResearchMilpConstraintsText(e.target.value)}
-                    placeholder="sum(x) <= 50"
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Obiettivo
-                  </label>
-                  <input
-                    type="text"
-                    value={researchMilpObjectiveText}
-                    onChange={(e) => setResearchMilpObjectiveText(e.target.value)}
-                    placeholder="maximize sum(x)"
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Time limit (secondi)
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={3600}
-                    value={researchMilpTimeLimit}
-                    onChange={(e) => setResearchMilpTimeLimit(Number(e.target.value))}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                </div>
-              </div>
-            ) : researchScenario.archetype === 'VQE' ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Numero atomi
-                  </label>
-                  <input
-                    type="number"
-                    min={2}
-                    max={256}
-                    value={researchVqeNumAtoms}
-                    onChange={(e) => setResearchVqeNumAtoms(Number(e.target.value))}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                  <p className="mt-1 text-xs text-slate-400">
-                    Atomi del sistema molecolare (2–256).
-                  </p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Coordinate
-                  </label>
-                  <input
-                    type="text"
-                    value={researchVqeCoordsText}
-                    onChange={(e) => setResearchVqeCoordsText(e.target.value)}
-                    placeholder="0: 0.0, 0.0, 0.0; 1: 0.0, 0.0, 0.735"
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Numeri atomici
-                  </label>
-                  <input
-                    type="text"
-                    value={researchVqeAtomicNumbersText}
-                    onChange={(e) => setResearchVqeAtomicNumbersText(e.target.value)}
-                    placeholder="1, 1"
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Coefficienti energetici
-                  </label>
-                  <input
-                    type="text"
-                    value={researchVqeEnergyCoeffsText}
-                    onChange={(e) => setResearchVqeEnergyCoeffsText(e.target.value)}
-                    placeholder="0.5, 1.2, ..."
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Ansatz
-                  </label>
-                  <select
-                    value={researchVqeAnsatz}
-                    onChange={(e) => setResearchVqeAnsatz(e.target.value)}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-purple-400"
-                  >
-                    <option value="EfficientSU2">EfficientSU2</option>
-                    <option value="UCCSD">UCCSD</option>
-                    <option value="RealAmplitudes">RealAmplitudes</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Optimizer
-                  </label>
-                  <select
-                    value={researchVqeOptimizer}
-                    onChange={(e) => setResearchVqeOptimizer(e.target.value)}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-purple-400"
-                  >
-                    <option value="SLSQP">SLSQP</option>
-                    <option value="L_BFGS_B">L_BFGS_B</option>
-                    <option value="COBYLA">COBYLA</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Shots
-                  </label>
-                  <input
-                    type="number"
-                    min={100}
-                    max={100000}
-                    step={100}
-                    value={researchVqeShots}
-                    onChange={(e) => setResearchVqeShots(Number(e.target.value))}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                </div>
-              </div>
-            ) : researchScenario.archetype === 'DFT' ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Funzionale
-                  </label>
-                  <input
-                    type="text"
-                    value={researchDftFunctional}
-                    onChange={(e) => setResearchDftFunctional(e.target.value)}
-                    placeholder="B3LYP"
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Basis set
-                  </label>
-                  <input
-                    type="text"
-                    value={researchDftBasisSet}
-                    onChange={(e) => setResearchDftBasisSet(e.target.value)}
-                    placeholder="6-31g"
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Geometria
-                  </label>
-                  <input
-                    type="text"
-                    value={researchDftGeometryText}
-                    onChange={(e) => setResearchDftGeometryText(e.target.value)}
-                    placeholder="H 0 0 0; H 0 0 0.735"
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Carica
-                  </label>
-                  <input
-                    type="number"
-                    min={-10}
-                    max={10}
-                    value={researchDftCharge}
-                    onChange={(e) => setResearchDftCharge(Number(e.target.value))}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Spin
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={10}
-                    value={researchDftSpin}
-                    onChange={(e) => setResearchDftSpin(Number(e.target.value))}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                </div>
-              </div>
-            ) : researchScenario.archetype === 'MD' ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Numero atomi
-                  </label>
-                  <input
-                    type="number"
-                    min={2}
-                    max={100000}
-                    value={researchMdNumAtoms}
-                    onChange={(e) => setResearchMdNumAtoms(Number(e.target.value))}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Temperatura (K)
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={10000}
-                    value={researchMdTemperatureK}
-                    onChange={(e) => setResearchMdTemperatureK(Number(e.target.value))}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Timestep (fs)
-                  </label>
-                  <input
-                    type="number"
-                    min={0.1}
-                    max={10}
-                    step={0.1}
-                    value={researchMdTimestepFs}
-                    onChange={(e) => setResearchMdTimestepFs(Number(e.target.value))}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Steps
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={1000000}
-                    value={researchMdSteps}
-                    onChange={(e) => setResearchMdSteps(Number(e.target.value))}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                </div>
-              </div>
-            ) : researchScenario.archetype === 'DP' ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Orizzonte (step)
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={10000}
-                    value={researchDpHorizonSteps}
-                    onChange={(e) => setResearchDpHorizonSteps(Number(e.target.value))}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Dimensione spazio stati
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={100000}
-                    value={researchDpStateSpaceSize}
-                    onChange={(e) => setResearchDpStateSpaceSize(Number(e.target.value))}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-200 mb-2">
-                    Fattore di sconto
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    value={researchDpDiscountFactor}
-                    onChange={(e) => setResearchDpDiscountFactor(Number(e.target.value))}
-                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
-                  />
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  <div>
+                    <label className="block text-sm font-medium text-slate-200 mb-2">
+                      Numero nodi (N)
+                    </label>
+                    <input
+                      type="number"
+                      min={2}
+                      max={256}
+                      value={researchQuboNumNodes}
+                      onChange={(e) => setResearchQuboNumNodes(Number(e.target.value))}
+                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
+                    />
+                    <p className="mt-1 text-xs text-slate-400">
+                      Nodi del grafo (2–256).
+                    </p>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-slate-200 mb-2">
+                      Cardinalità (k)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={researchQuboNumNodes}
+                      value={researchQuboCardinality}
+                      onChange={(e) => setResearchQuboCardinality(Number(e.target.value))}
+                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
+                    />
+                    <p className="mt-1 text-xs text-slate-400">
+                      Numero di nodi da selezionare.
+                    </p>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-slate-200 mb-2">
+                      Archi (i-j, separati da virgola)
+                    </label>
+                    <input
+                      type="text"
+                      value={researchQuboEdgesText}
+                      onChange={(e) => setResearchQuboEdgesText(e.target.value)}
+                      placeholder="0-1, 1-2, 2-3, 3-4, 0-4"
+                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
+                    />
+                    <p className="mt-1 text-xs text-slate-400">
+                      Archi di conflitto tra nodi.
+                    </p>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-slate-200 mb-2">
+                      Pesi (separati da virgola, opzionale)
+                    </label>
+                    <input
+                      type="text"
+                      value={researchQuboWeightsText}
+                      onChange={(e) => setResearchQuboWeightsText(e.target.value)}
+                      placeholder="1.0, 2.0, 1.5, ..."
+                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
+                    />
+                    <p className="mt-1 text-xs text-slate-400">
+                      Peso per nodo (default 1.0).
+                    </p>
+                  </div>
                 </div>
               </div>
             ) : (
-              <div className="rounded-xl border border-slate-700/80 bg-[#080B12] p-4 text-sm text-slate-300">
-                Per l'archetipo <strong className="text-white">{researchScenario.archetype}</strong> la pipeline non è ancora disponibile.
+              <div className="rounded-lg border border-slate-800 bg-[#080B12] p-4 text-xs text-slate-300">
+                Parametri predefiniti attivi per l’archetipo <strong className="text-purple-200">{researchScenario.archetype}</strong>. Puoi procedere al passaggio successivo per il riepilogo e la generazione del codice.
               </div>
             )}
           </div>
@@ -2834,34 +2445,30 @@ export default function SendToDamaInterface({ onBack }: Props) {
                 <button
                   type="button"
                   onClick={() => {
+                    const parsed = parseCsv(researchQuboCsvText);
+                    const edges: Array<[number, number]> = [];
+                    const weights: number[] = [];
+                    parsed.rows.forEach((r) => {
+                      const u = Number(r[parsed.headers.indexOf('u')]);
+                      const v = Number(r[parsed.headers.indexOf('v')]);
+                      const w = Number(r[parsed.headers.indexOf('w')]);
+                      if (Number.isInteger(u) && Number.isInteger(v) && Number.isFinite(w)) {
+                        edges.push([u, v]);
+                        weights.push(w);
+                      }
+                    });
+                    const numNodes = Math.max(
+                      researchQuboNumNodes,
+                      edges.length > 0 ? Math.max(...edges.flat()) + 1 : 0
+                    );
                     const discoveryBundle = generateDiscoveryBundleQuboGeneric(
                       researchScenario as unknown as QuantumScenario,
                       DEFAULT_SOL_PARAMS,
                       {
-                        numNodes: researchQuboNumNodes,
+                        numNodes,
                         cardinality: researchQuboCardinality,
-                        edges: researchQuboEdgesText
-                          .split(/[,\s]+/)
-                          .map((s) => s.trim())
-                          .filter((s) => s.includes('-'))
-                          .map((s) => {
-                            const [a, b] = s.split('-').map(Number);
-                            return [a, b] as [number, number];
-                          })
-                          .filter(
-                            ([u, v]) =>
-                              Number.isInteger(u) &&
-                              Number.isInteger(v) &&
-                              u >= 0 &&
-                              v >= 0 &&
-                              u < researchQuboNumNodes &&
-                              v < researchQuboNumNodes &&
-                              u !== v
-                          ),
-                        weights: researchQuboWeightsText
-                          .split(/[,\s]+/)
-                          .map((s) => Number(s.trim()))
-                          .filter((n) => Number.isFinite(n) && n > 0),
+                        edges,
+                        weights,
                       } as unknown as ValidatedStep1Data,
                       'emulator'
                     );
