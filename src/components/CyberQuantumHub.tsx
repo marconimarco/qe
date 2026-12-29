@@ -1,13 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, Suspense, lazy } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
   Check,
   CheckCircle2,
-  ChevronDown,
   ChevronRight,
-  ChevronUp,
-  ClipboardList,
   Compass,
   FileDown,
   Info,
@@ -30,13 +27,11 @@ import {
 import {
   type CyberProfileChoice,
   type CyberUserProfileId,
-  getModuleRelevance,
   getOrderedRegulationsForProfile,
   readStoredCyberProfile,
   sortWithinUrgencyBands,
   writeStoredCyberProfile,
 } from '../data/cyberHubProfiles';
-import { exportCyberHubAuditPdf } from '../lib/cyberHubPdfReport';
 import { useTranslation } from '../lib/TranslationContext';
 import {
   CYBER_HUB_LAST_UPDATED_ISO,
@@ -45,57 +40,121 @@ import {
   getCyberHubUi,
   getLocalizedStatus,
   getLocalizedUrgency,
-  getLocalizedUrgencyShort,
   localizeCyberModule,
   readStoredCbomSummary,
 } from '../lib/cyberHubTranslations';
-import CyberModuleSubPageShell from './cyberHub/CyberModuleSubPageShell';
-import {
-  BitcoinExposedKeysSubPage,
-  CodeSigningSubPage,
-  CryptoAgilitySubPage,
-  DausosVpnSubPage,
-  HndlRiskAnalyzerSubPage,
-  HttpsMagnoliaChrome164SubPage,
-  LegacyPaymentsSubPage,
-  ModularQuantumProcessorsSubPage,
-  QkdNetworkSubPage,
-} from './cyberHub/QuantumCryptoSubPages';
-import {
-  AiActGovernanceSubPage,
-  CyberInsuranceSubPage,
-  DoraNis2TlptSubPage,
-  EuQuantumActProposalSubPage,
-  ItalianTrustServicesEidasSubPage,
-  LegalDataLiabilitySubPage,
-  RegulatoryReportingSubPage,
-} from './cyberHub/GrcLegalSubPages';
-import {
-  AcademyRecruitingSubPage,
-  AiDeepfakeDefenseSubPage,
-  ApiOpenBankingSubPage,
-  DigitalEuroSubPage,
-  EudiWalletSandboxSubPage,
-  ManagedPqcServiceSubPage,
-  MobileSecuritySubPage,
-  PasskeyRoiSubPage,
-  RedTeamQuantumAiSubPage,
-} from './cyberHub/SocIdentityManagedSubPages';
-import {
-  BanksNsaAdvisorySubPage,
-  CyberSolidarityActSubPage,
-  DompePharmaCaseStudySubPage,
-} from './cyberHub/Dec2026HubSubPages';
-import {
-  CyberResilienceActSubPage,
-  EuPqcRoadmapSubPage,
-  PqcSecurityHonestNoteSubPage,
-} from './cyberHub/Dec2026cHubSubPages';
-import { BcgPqcCostSubPage } from './cyberHub/BcgPqcCostSubPage';
-import { OperationalChecklistSubPage } from './cyberHub/OperationalChecklistSubPage';
-import { ModuleFieldBriefPanel } from './cyberHub/ModuleFieldBriefPanel';
-import { D26B } from './cyberHub/subpageStringsDec2026b';
-import { D26C } from './cyberHub/subpageStringsDec2026c';
+const CyberModuleSubPageShell = lazy(() => import('./cyberHub/CyberModuleSubPageShell'));
+const BitcoinExposedKeysSubPage = lazy(() =>
+  import('./cyberHub/QuantumCryptoSubPages').then((m) => ({ default: m.BitcoinExposedKeysSubPage }))
+);
+const CodeSigningSubPage = lazy(() =>
+  import('./cyberHub/QuantumCryptoSubPages').then((m) => ({ default: m.CodeSigningSubPage }))
+);
+const CryptoAgilitySubPage = lazy(() =>
+  import('./cyberHub/QuantumCryptoSubPages').then((m) => ({ default: m.CryptoAgilitySubPage }))
+);
+const DausosVpnSubPage = lazy(() =>
+  import('./cyberHub/QuantumCryptoSubPages').then((m) => ({ default: m.DausosVpnSubPage }))
+);
+const HndlRiskAnalyzerSubPage = lazy(() =>
+  import('./cyberHub/QuantumCryptoSubPages').then((m) => ({ default: m.HndlRiskAnalyzerSubPage }))
+);
+const HttpsMagnoliaChrome164SubPage = lazy(() =>
+  import('./cyberHub/QuantumCryptoSubPages').then((m) => ({ default: m.HttpsMagnoliaChrome164SubPage }))
+);
+const LegacyPaymentsSubPage = lazy(() =>
+  import('./cyberHub/QuantumCryptoSubPages').then((m) => ({ default: m.LegacyPaymentsSubPage }))
+);
+const ModularQuantumProcessorsSubPage = lazy(() =>
+  import('./cyberHub/QuantumCryptoSubPages').then((m) => ({ default: m.ModularQuantumProcessorsSubPage }))
+);
+const QkdNetworkSubPage = lazy(() =>
+  import('./cyberHub/QuantumCryptoSubPages').then((m) => ({ default: m.QkdNetworkSubPage }))
+);
+const AiActGovernanceSubPage = lazy(() =>
+  import('./cyberHub/GrcLegalSubPages').then((m) => ({ default: m.AiActGovernanceSubPage }))
+);
+const CyberInsuranceSubPage = lazy(() =>
+  import('./cyberHub/GrcLegalSubPages').then((m) => ({ default: m.CyberInsuranceSubPage }))
+);
+const DoraNis2TlptSubPage = lazy(() =>
+  import('./cyberHub/GrcLegalSubPages').then((m) => ({ default: m.DoraNis2TlptSubPage }))
+);
+const EuQuantumActProposalSubPage = lazy(() =>
+  import('./cyberHub/GrcLegalSubPages').then((m) => ({ default: m.EuQuantumActProposalSubPage }))
+);
+const ItalianTrustServicesEidasSubPage = lazy(() =>
+  import('./cyberHub/GrcLegalSubPages').then((m) => ({ default: m.ItalianTrustServicesEidasSubPage }))
+);
+const LegalDataLiabilitySubPage = lazy(() =>
+  import('./cyberHub/GrcLegalSubPages').then((m) => ({ default: m.LegalDataLiabilitySubPage }))
+);
+const RegulatoryReportingSubPage = lazy(() =>
+  import('./cyberHub/GrcLegalSubPages').then((m) => ({ default: m.RegulatoryReportingSubPage }))
+);
+const AcademyRecruitingSubPage = lazy(() =>
+  import('./cyberHub/SocIdentityManagedSubPages').then((m) => ({ default: m.AcademyRecruitingSubPage }))
+);
+const AiDeepfakeDefenseSubPage = lazy(() =>
+  import('./cyberHub/SocIdentityManagedSubPages').then((m) => ({ default: m.AiDeepfakeDefenseSubPage }))
+);
+const ApiOpenBankingSubPage = lazy(() =>
+  import('./cyberHub/SocIdentityManagedSubPages').then((m) => ({ default: m.ApiOpenBankingSubPage }))
+);
+const DigitalEuroSubPage = lazy(() =>
+  import('./cyberHub/SocIdentityManagedSubPages').then((m) => ({ default: m.DigitalEuroSubPage }))
+);
+const EudiWalletSandboxSubPage = lazy(() =>
+  import('./cyberHub/SocIdentityManagedSubPages').then((m) => ({ default: m.EudiWalletSandboxSubPage }))
+);
+const ManagedPqcServiceSubPage = lazy(() =>
+  import('./cyberHub/SocIdentityManagedSubPages').then((m) => ({ default: m.ManagedPqcServiceSubPage }))
+);
+const MobileSecuritySubPage = lazy(() =>
+  import('./cyberHub/SocIdentityManagedSubPages').then((m) => ({ default: m.MobileSecuritySubPage }))
+);
+const PasskeyRoiSubPage = lazy(() =>
+  import('./cyberHub/SocIdentityManagedSubPages').then((m) => ({ default: m.PasskeyRoiSubPage }))
+);
+const RedTeamQuantumAiSubPage = lazy(() =>
+  import('./cyberHub/SocIdentityManagedSubPages').then((m) => ({ default: m.RedTeamQuantumAiSubPage }))
+);
+const BanksNsaAdvisorySubPage = lazy(() =>
+  import('./cyberHub/Dec2026HubSubPages').then((m) => ({ default: m.BanksNsaAdvisorySubPage }))
+);
+const CyberSolidarityActSubPage = lazy(() =>
+  import('./cyberHub/Dec2026HubSubPages').then((m) => ({ default: m.CyberSolidarityActSubPage }))
+);
+const DompePharmaCaseStudySubPage = lazy(() =>
+  import('./cyberHub/Dec2026HubSubPages').then((m) => ({ default: m.DompePharmaCaseStudySubPage }))
+);
+const CyberResilienceActSubPage = lazy(() =>
+  import('./cyberHub/Dec2026cHubSubPages').then((m) => ({ default: m.CyberResilienceActSubPage }))
+);
+const EuPqcRoadmapSubPage = lazy(() =>
+  import('./cyberHub/Dec2026cHubSubPages').then((m) => ({ default: m.EuPqcRoadmapSubPage }))
+);
+const PqcSecurityHonestNoteSubPage = lazy(() =>
+  import('./cyberHub/Dec2026cHubSubPages').then((m) => ({ default: m.PqcSecurityHonestNoteSubPage }))
+);
+const BcgPqcCostSubPage = lazy(() =>
+  import('./cyberHub/BcgPqcCostSubPage').then((m) => ({ default: m.BcgPqcCostSubPage }))
+);
+const OperationalChecklistSubPage = lazy(() =>
+  import('./cyberHub/OperationalChecklistSubPage').then((m) => ({ default: m.OperationalChecklistSubPage }))
+);
+const ModuleFieldBriefPanel = lazy(() =>
+  import('./cyberHub/ModuleFieldBriefPanel').then((m) => ({ default: m.ModuleFieldBriefPanel }))
+);
+const Nis2ExtraFooter = lazy(() => import('./cyberHub/Nis2ExtraFooter'));
+
+const SubPageLoadingFallback = () => (
+  <div className="py-10 flex items-center justify-center gap-2 text-xs font-mono text-cyan-300">
+    <span className="h-4 w-4 rounded-full border-2 border-cyan-400/30 border-t-cyan-400 animate-spin" />
+    <span>Loading...</span>
+  </div>
+);
+
 import { CONSULTING_PATH_I18N, EXPECTED_DATE_I18N } from './cyberHub/subpageStringsMeta';
 import { HUB_WIZARD_I18N } from './cyberHub/hubWizardStrings';
 import {
@@ -104,13 +163,13 @@ import {
 } from './cyberHub/ProfileSelectorAndTop5';
 import { PROFILE_UI_I18N } from './cyberHub/profileStrings';
 import { pick10 } from '../lib/cyberHubSubpageI18n';
-import CbomScanner from './pqc/CbomScanner';
-import QuantumLocker from './pqc/QuantumLocker';
-import QuantumKeyGen from './pqc/QuantumKeyGen';
-import QuantumChat from './pqc/QuantumChat';
-import IBMQuantumInterface from './IBMQuantumInterface';
-import SendToDamaInterface from './SendToDamaInterface';
-import TestPage from './TestPage';
+const CbomScanner = lazy(() => import('./pqc/CbomScanner'));
+const QuantumLocker = lazy(() => import('./pqc/QuantumLocker'));
+const QuantumKeyGen = lazy(() => import('./pqc/QuantumKeyGen'));
+const QuantumChat = lazy(() => import('./pqc/QuantumChat'));
+const IBMQuantumInterface = lazy(() => import('./IBMQuantumInterface'));
+const SendToDamaInterface = lazy(() => import('./SendToDamaInterface'));
+const TestPage = lazy(() => import('./TestPage'));
 import { CurrentUserSession, isIconAllowedForUser } from '../services/authService';
 
 interface Props {
@@ -169,10 +228,9 @@ export default function CyberQuantumHub({
   const [activeSubPageId, setActiveSubPageId] = useState<number | null>(null);
   const [pdfConfirmToast, setPdfConfirmToast] = useState<string | null>(null);
   const [cbomSummary, setCbomSummary] = useState<StoredCbomScanSummary | null>(null);
-  const [expandedPlanIds, setExpandedPlanIds] = useState<Record<number, boolean>>({});
   const [expandedWizardModuleId, setExpandedWizardModuleId] = useState<number | null>(null);
   const [crossLinkModuleId, setCrossLinkModuleId] = useState<number | null>(null);
-  const [isInlineCollapsed, setIsInlineCollapsed] = useState(true);
+  const [isInlineCollapsed, setIsInlineCollapsed] = useState(false);
   const [completedWizardModuleIds, setCompletedWizardModuleIds] = useState<Record<number, boolean>>({});
   const [wizardPathCompleted, setWizardPathCompleted] = useState(false);
   const [inlineToolTarget, setInlineToolTarget] = useState<CyberInternalTarget | null>(null);
@@ -180,10 +238,6 @@ export default function CyberQuantumHub({
   useEffect(() => {
     setCbomSummary(readStoredCbomSummary());
   }, []);
-
-  const toggleActionPlan = (id: number) => {
-    setExpandedPlanIds((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
 
   const catalogCounts = useMemo(() => {
     const active = CYBER_HUB_MODULES.filter((m) => m.status === 'ATTIVO').length;
@@ -313,7 +367,7 @@ export default function CyberQuantumHub({
   const resetInlineSelectionForNewFilter = () => {
     setCrossLinkModuleId(null);
     setExpandedWizardModuleId(null);
-    setIsInlineCollapsed(true);
+    setIsInlineCollapsed(false);
     setWizardPathCompleted(false);
     setInlineToolTarget(null);
     setCbomSummary(readStoredCbomSummary());
@@ -362,25 +416,7 @@ export default function CyberQuantumHub({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleOpenModule = (mod: CyberHubModule) => {
-    if (isCatalogVisible) {
-      setCrossLinkModuleId(null);
-      setExpandedWizardModuleId(mod.id);
-      setInlineToolTarget(null);
-      setIsInlineCollapsed(false);
-      setWizardPathCompleted(false);
-      scrollToInlineWizardModule();
-      return;
-    }
-    if (mod.routeKind === 'existing' && mod.targetSectorId) {
-      onNavigateToTool(mod.targetSectorId);
-      return;
-    }
-    setActiveSubPageId(mod.id);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleExportPdf = () => {
+  const handleExportPdf = async () => {
     const exportList = isCatalogVisible ? filteredModules : CYBER_HUB_MODULES;
     const tabLabel = ui.tabs[activeTab] ?? ui.tabs.panoramica;
     const urgencyLabel =
@@ -388,6 +424,7 @@ export default function CyberQuantumHub({
     const regLabel =
       regulationFilter === 'Tutte le normative' ? ui.allRegulationsLabel : regulationFilter;
     const pathLabel = `${tabLabel} · ${urgencyLabel} · ${regLabel}`;
+    const { exportCyberHubAuditPdf } = await import('../lib/cyberHubPdfReport');
     const fileName = exportCyberHubAuditPdf({
       modules: exportList,
       totalModules: CYBER_HUB_MODULES.length,
@@ -437,9 +474,50 @@ export default function CyberQuantumHub({
     return filteredModules.findIndex((m) => m.id === activeInlineModuleId);
   }, [filteredModules, activeInlineModuleId]);
 
-  const completedInPathCount = useMemo(() => {
-    return filteredModules.filter((m) => !!completedWizardModuleIds[m.id]).length;
-  }, [filteredModules, completedWizardModuleIds]);
+  const urgencyProgress = useMemo(() => {
+    const bands = [
+      {
+        id: 'Urgente Adesso' as const,
+        label: ui.urgencyNow,
+        trackClass: 'bg-[#EF4444]/20',
+        fillClass: 'bg-[#EF4444]',
+        dotClass: 'bg-[#EF4444]',
+        textClass: 'text-[#FCA5A5]',
+        total: 0,
+        done: 0,
+      },
+      {
+        id: 'Prossimi 2–4 Anni' as const,
+        label: ui.urgencyMid,
+        trackClass: 'bg-[#EAB308]/20',
+        fillClass: 'bg-[#EAB308]',
+        dotClass: 'bg-[#EAB308]',
+        textClass: 'text-[#FDE047]',
+        total: 0,
+        done: 0,
+      },
+      {
+        id: 'Medio-Lungo Termine' as const,
+        label: ui.urgencyLong,
+        trackClass: 'bg-[#06B6D4]/20',
+        fillClass: 'bg-[#06B6D4]',
+        dotClass: 'bg-[#06B6D4]',
+        textClass: 'text-[#67E8F9]',
+        total: 0,
+        done: 0,
+      },
+    ];
+    for (const mod of filteredModules) {
+      const band = bands.find((b) => b.id === mod.urgency);
+      if (band) {
+        band.total += 1;
+        if (completedWizardModuleIds[mod.id]) {
+          band.done += 1;
+        }
+      }
+    }
+    return bands.filter((b) => b.total > 0);
+  }, [filteredModules, completedWizardModuleIds, ui.urgencyNow, ui.urgencyMid, ui.urgencyLong]);
 
   const handlePrevWizardModule = () => {
     if (activeInlineIndex > 0) {
@@ -555,35 +633,7 @@ export default function CyberQuantumHub({
         const displayMod = localizeCyberModule(mod, language);
         const extraFooter =
           mod.id === 37 ? (
-            <div className="space-y-3 pt-2">
-              <div className="rounded-xl bg-[#0B111A] border border-[#06B6D4]/40 p-4 space-y-2">
-                <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-[#06B6D4]">
-                  {pick10(D26C.dec22_title, language)}
-                </h4>
-                <p className="text-xs text-slate-200 leading-relaxed">
-                  {pick10(D26C.dec22_body, language)}
-                </p>
-              </div>
-              <div className="rounded-xl bg-[#0B111A] border border-[#F59E0B]/40 p-4 space-y-2">
-                <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-[#F59E0B]">
-                  {pick10(D26C.nis2inc_t, language)}
-                </h4>
-                <ul className="list-disc pl-4 space-y-1 text-xs text-slate-200 leading-relaxed">
-                  <li>{pick10(D26C.nis2inc_b1, language)}</li>
-                  <li>{pick10(D26C.nis2inc_b2, language)}</li>
-                  <li>{pick10(D26C.nis2inc_b3, language)}</li>
-                  <li>{pick10(D26C.nis2inc_b4, language)}</li>
-                </ul>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleOpenLinkedModule(48)}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0B111A] hover:bg-[#06B6D4] border border-[#06B6D4]/60 text-[#06B6D4] hover:text-[#06090E] text-xs font-mono font-bold transition-colors cursor-pointer"
-              >
-                <span>{pick10(D26B.soc_openCsa, language)}</span>
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
+            <Nis2ExtraFooter onOpenLinkedModule={handleOpenLinkedModule} />
           ) : mod.id === 44 ? (
             <div className="pt-2">
               <button
@@ -636,10 +686,12 @@ export default function CyberQuantumHub({
     })();
     if (!content) return null;
     return (
-      <div className="space-y-5">
-        {content}
-        <ModuleFieldBriefPanel moduleId={mod.id} />
-      </div>
+      <Suspense fallback={<SubPageLoadingFallback />}>
+        <div className="space-y-5">
+          {content}
+          <ModuleFieldBriefPanel moduleId={mod.id} />
+        </div>
+      </Suspense>
     );
   };
 
@@ -647,14 +699,16 @@ export default function CyberQuantumHub({
     const activeModule = CYBER_HUB_MODULES.find((m) => m.id === activeSubPageId);
     if (activeModule) {
       return (
-        <CyberModuleSubPageShell
-          module={activeModule}
-          onBackToHub={() => setActiveSubPageId(null)}
-        >
-          {renderDedicatedSubPage(activeModule) ?? (
-            <ModuleFieldBriefPanel moduleId={activeModule.id} />
-          )}
-        </CyberModuleSubPageShell>
+        <Suspense fallback={<SubPageLoadingFallback />}>
+          <CyberModuleSubPageShell
+            module={activeModule}
+            onBackToHub={() => setActiveSubPageId(null)}
+          >
+            {renderDedicatedSubPage(activeModule) ?? (
+              <ModuleFieldBriefPanel moduleId={activeModule.id} />
+            )}
+          </CyberModuleSubPageShell>
+        </Suspense>
       );
     }
   }
@@ -662,18 +716,32 @@ export default function CyberQuantumHub({
   return (
     <div
       id="cyber-quantum-hub-page"
-      className="w-full min-h-screen bg-[#06090E] text-slate-200 px-2 sm:px-4 pb-20"
+      className={
+        isCatalogVisible
+          ? 'w-full min-h-screen bg-[#06090E] text-slate-200 px-2 sm:px-4 pb-20'
+          : 'w-full flex-1 min-h-0 bg-[#06090E] text-slate-200 px-3 sm:px-5 pb-14 lg:pb-12'
+      }
     >
-      <div className="w-full max-w-[1480px] mx-auto py-5 sm:py-7 space-y-6">
+      <div
+        className={
+          isCatalogVisible
+            ? 'w-full max-w-[1480px] mx-auto py-3 sm:py-4 space-y-3.5'
+            : 'w-full max-w-[1480px] mx-auto py-2 sm:py-2.5 space-y-2.5'
+        }
+      >
         {/* Top Action Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-4 border-b border-slate-800/90">
+        <div
+          className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800/90 ${
+            isCatalogVisible ? 'pb-2.5' : 'pb-2'
+          }`}
+        >
           <button
             id="cyber-hub-back-btn"
             type="button"
             onClick={onBack}
-            className="w-full sm:w-auto inline-flex items-center justify-center sm:justify-start gap-2 px-4 py-2.5 min-h-[42px] rounded-lg bg-[#0E1621] hover:bg-slate-800 border border-slate-700/80 text-xs font-mono font-medium text-slate-200 hover:text-[#06B6D4] transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4]"
+            className="w-full sm:w-auto inline-flex items-center justify-center sm:justify-start gap-2 px-3 py-1.5 min-h-[34px] rounded-lg bg-[#0E1621] hover:bg-slate-800 border border-slate-700/80 text-[11px] font-mono font-medium text-slate-200 hover:text-[#06B6D4] transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4]"
           >
-            <ArrowLeft className="w-4 h-4 shrink-0" />
+            <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
             <span>{ui.backToEngine}</span>
           </button>
 
@@ -681,9 +749,9 @@ export default function CyberQuantumHub({
             id="cyber-hub-export-pdf-btn"
             type="button"
             onClick={handleExportPdf}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[42px] rounded-lg bg-[#06B6D4] hover:bg-cyan-400 text-[#06090E] text-xs font-mono font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-3 py-1.5 min-h-[34px] rounded-lg bg-[#06B6D4] hover:bg-cyan-400 text-[#06090E] text-[11px] font-mono font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]"
           >
-            <FileDown className="w-4 h-4 shrink-0" />
+            <FileDown className="w-3.5 h-3.5 shrink-0" />
             <span>{ui.exportPdfBtn}</span>
           </button>
         </div>
@@ -693,7 +761,7 @@ export default function CyberQuantumHub({
           <div
             id="cyber-hub-pdf-toast"
             role="status"
-            className="flex items-center justify-between gap-3 px-4 py-3 rounded-lg bg-[#0E1621] border border-[#10B981]/60 text-xs font-mono text-[#00E676]"
+            className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-lg bg-[#0E1621] border border-[#10B981]/60 text-xs font-mono text-[#00E676]"
           >
             <div className="flex items-center gap-2.5">
               <CheckCircle2 className="w-4 h-4 shrink-0 text-[#00E676]" />
@@ -711,22 +779,22 @@ export default function CyberQuantumHub({
         )}
 
         {/* Header Title & Subtitle */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-[#0E1621] border border-[#F59E0B]/50 flex items-center justify-center shrink-0">
-                <Radar className="w-5 h-5 text-[#F59E0B]" />
-              </div>
-              <h1 className="text-2xl sm:text-3xl font-display font-bold tracking-tight text-white uppercase">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-[#0E1621] border border-[#F59E0B]/50 flex items-center justify-center shrink-0">
+              <Radar className="w-4 h-4 text-[#F59E0B]" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-lg sm:text-xl font-display font-bold tracking-tight text-white uppercase leading-tight">
                 CYBER IN <span className="text-[#F59E0B]">QUANTUM HUB</span>
               </h1>
+              <p className="text-xs text-slate-400 max-w-4xl leading-snug truncate">
+                {ui.headerSubtitle}
+              </p>
             </div>
-            <p className="text-sm sm:text-base text-slate-400 max-w-3xl leading-relaxed">
-              {ui.headerSubtitle}
-            </p>
           </div>
 
-          <div className="text-xs font-mono text-slate-400 tabular-nums whitespace-nowrap">
+          <div className="text-[11px] font-mono text-slate-400 tabular-nums whitespace-nowrap shrink-0">
             <span className="text-[#00E676] font-semibold">
               {catalogCounts.active} {ui.activeBadgeSuffix}
             </span>
@@ -741,55 +809,53 @@ export default function CyberQuantumHub({
         <section
           id="cyber-hub-guida-informativa"
           aria-label={ui.guideBoxTitle}
-          className="rounded-xl bg-[#1A160B] border border-[#F59E0B]/55 p-4 sm:p-5 space-y-2"
+          className="rounded-xl bg-[#1A160B] border border-[#F59E0B]/55 px-3 py-2 sm:px-3.5 sm:py-2 space-y-0.5"
         >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
-            <div className="flex items-center gap-2 text-[#FBBF24]">
-              <Info className="w-4 h-4 shrink-0" />
-              <h2 className="text-xs sm:text-sm font-mono font-bold uppercase tracking-wider">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+            <div className="flex items-center gap-1.5 text-[#FBBF24]">
+              <Info className="w-3.5 h-3.5 shrink-0" />
+              <h2 className="text-[11px] font-mono font-bold uppercase tracking-wider">
                 {ui.guideBoxTitle}
               </h2>
             </div>
-            <span className="text-[11px] font-mono text-amber-200/90 tabular-nums">
+            <span className="text-[10px] font-mono text-amber-200/90 tabular-nums">
               {updatedAtLine}
             </span>
           </div>
-          <p className="text-xs sm:text-[13px] text-amber-50/90 leading-relaxed">
+          <p className="text-[11px] text-amber-50/90 leading-snug">
             {ui.guideBoxBody}
           </p>
         </section>
 
         {/* Always-Visible KPI Block (directly below the yellow Guida informativa box) */}
-        <section id="cyber-hub-always-kpi" className="space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                id="cyber-hub-kpi-source-badge"
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border text-[11px] font-mono font-bold uppercase tracking-wide ${
-                  cbomSummary
-                    ? 'bg-[#10B981]/10 border-[#10B981]/50 text-[#00E676]'
-                    : 'bg-[#F59E0B]/15 border-[#F59E0B]/60 text-[#FBBF24]'
-                }`}
-              >
-                {cbomSummary
-                  ? `${ui.realScanBadge} ${new Date(cbomSummary.scannedAt).toLocaleDateString(
-                      {
-                        it: 'it-IT', en: 'en-GB', zh: 'zh-CN', ja: 'ja-JP', ko: 'ko-KR',
-                        de: 'de-DE', fr: 'fr-FR', es: 'es-ES', ru: 'ru-RU', uk: 'uk-UA',
-                      }[language] ?? 'en-GB'
-                    )}`
-                  : ui.demoValuesBadge}
-              </span>
-              <span className="text-[11px] font-mono text-slate-400">
-                {ui.kpiDisclaimer}
-              </span>
-            </div>
+        <section id="cyber-hub-always-kpi" className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2 px-0.5">
+            <span
+              id="cyber-hub-kpi-source-badge"
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-mono font-bold uppercase tracking-wide ${
+                cbomSummary
+                  ? 'bg-[#10B981]/10 border-[#10B981]/50 text-[#00E676]'
+                  : 'bg-[#F59E0B]/15 border-[#F59E0B]/60 text-[#FBBF24]'
+              }`}
+            >
+              {cbomSummary
+                ? `${ui.realScanBadge} ${new Date(cbomSummary.scannedAt).toLocaleDateString(
+                    {
+                      it: 'it-IT', en: 'en-GB', zh: 'zh-CN', ja: 'ja-JP', ko: 'ko-KR',
+                      de: 'de-DE', fr: 'fr-FR', es: 'es-ES', ru: 'ru-RU', uk: 'uk-UA',
+                    }[language] ?? 'en-GB'
+                  )}`
+                : ui.demoValuesBadge}
+            </span>
+            <span className="text-[10px] font-mono text-slate-400">
+              {ui.kpiDisclaimer}
+            </span>
           </div>
 
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
-            <div className="bg-[#0E1621] border border-slate-800 rounded-xl p-4 space-y-1">
-              <div className="flex items-start justify-between gap-1.5">
-                <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+            <div className="bg-[#0E1621] border border-slate-800 rounded-lg px-3 py-2 space-y-0.5">
+              <div className="flex items-center justify-between gap-1.5">
+                <p className="text-[10px] font-mono uppercase tracking-wider text-slate-400 truncate">
                   {ui.kpiTitleCbom}
                 </p>
                 {!cbomSummary && (
@@ -798,34 +864,34 @@ export default function CyberQuantumHub({
                   </span>
                 )}
               </div>
-              <p className="text-2xl font-mono font-bold text-[#06B6D4] tabular-nums">
+              <p className="text-lg sm:text-xl font-mono font-bold text-[#06B6D4] tabular-nums leading-tight">
                 {cbomSummary ? `${cbomSummary.pqcReadinessPercent}%` : ui.kpiLabels.cbomDemoValue}
               </p>
-              <p className="text-xs text-slate-400">
+              <p className="text-[11px] text-slate-400 leading-tight truncate">
                 {cbomSummary
                   ? `${cbomSummary.totalAssets} · ${ui.kpiLabels.cbomRealDesc}`
                   : ui.kpiLabels.cbomDemoDesc}
               </p>
             </div>
 
-            <div className="bg-[#0E1621] border border-slate-800 rounded-xl p-4 space-y-1">
-              <div className="flex items-start justify-between gap-1.5">
-                <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+            <div className="bg-[#0E1621] border border-slate-800 rounded-lg px-3 py-2 space-y-0.5">
+              <div className="flex items-center justify-between gap-1.5">
+                <p className="text-[10px] font-mono uppercase tracking-wider text-slate-400 truncate">
                   {ui.kpiTitleDora}
                 </p>
                 <span className="text-[9px] font-mono font-bold uppercase text-[#FBBF24] shrink-0">
                   DEMO
                 </span>
               </div>
-              <p className="text-2xl font-mono font-bold text-[#00E676] tabular-nums">
+              <p className="text-lg sm:text-xl font-mono font-bold text-[#00E676] tabular-nums leading-tight">
                 {ui.kpiLabels.doraDemoValue}
               </p>
-              <p className="text-xs text-slate-400">{ui.kpiLabels.doraDemoDesc}</p>
+              <p className="text-[11px] text-slate-400 leading-tight truncate">{ui.kpiLabels.doraDemoDesc}</p>
             </div>
 
-            <div className="bg-[#0E1621] border border-slate-800 rounded-xl p-4 space-y-1">
-              <div className="flex items-start justify-between gap-1.5">
-                <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+            <div className="bg-[#0E1621] border border-slate-800 rounded-lg px-3 py-2 space-y-0.5">
+              <div className="flex items-center justify-between gap-1.5">
+                <p className="text-[10px] font-mono uppercase tracking-wider text-slate-400 truncate">
                   {ui.kpiTitleHndl}
                 </p>
                 {!cbomSummary && (
@@ -834,24 +900,24 @@ export default function CyberQuantumHub({
                   </span>
                 )}
               </div>
-              <p className="text-2xl font-mono font-bold text-[#F59E0B] tabular-nums">
+              <p className="text-lg sm:text-xl font-mono font-bold text-[#F59E0B] tabular-nums leading-tight">
                 {cbomSummary
                   ? `${cbomSummary.hndlExposedCount}`
                   : ui.kpiLabels.hndlDemoValue}
               </p>
-              <p className="text-xs text-slate-400">
+              <p className="text-[11px] text-slate-400 leading-tight truncate">
                 {cbomSummary ? ui.kpiLabels.hndlRealDesc : ui.kpiLabels.hndlDemoDesc}
               </p>
             </div>
 
-            <div className="bg-[#0E1621] border border-[#8B5CF6]/40 rounded-xl p-4 space-y-1">
-              <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+            <div className="bg-[#0E1621] border border-[#8B5CF6]/40 rounded-lg px-3 py-2 space-y-0.5">
+              <p className="text-[10px] font-mono uppercase tracking-wider text-slate-400 truncate">
                 {ui.kpiTitleAiQpu}
               </p>
-              <p className="text-2xl font-mono font-bold text-[#10B981]">
+              <p className="text-lg sm:text-xl font-mono font-bold text-[#10B981] leading-tight">
                 {ui.kpiLabels.aiQpuValue}
               </p>
-              <p className="text-xs text-slate-300">
+              <p className="text-[11px] text-slate-300 leading-tight truncate">
                 {ui.kpiLabels.aiQpuDemoDesc}
               </p>
             </div>
@@ -927,68 +993,163 @@ export default function CyberQuantumHub({
                 </div>
               </section>
 
-            {/* Progress Bar & Clickable Sequence Strip inside the Wizard */}
+            {/* Optional Advanced Search, Status & Tabs */}
+            {showAdvancedControls && (
+              <div className="space-y-3">
+                <section
+                  aria-label={ui.searchPlaceholder}
+                  className="bg-[#0B111A] border border-slate-800 rounded-xl p-3.5 space-y-3"
+                >
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
+                    <div className="lg:col-span-8 relative">
+                      <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="cyber-hub-search-input"
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder={ui.searchPlaceholder}
+                        className="w-full bg-[#06090E] border border-slate-700/80 focus:border-[#06B6D4] rounded-lg pl-10 pr-9 py-2 min-h-[40px] text-sm text-white placeholder:text-slate-500 outline-none transition-colors"
+                      />
+                      {searchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setSearchQuery('')}
+                          aria-label={ui.clearSearchLabel}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-200 cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="lg:col-span-4">
+                      <select
+                        id="cyber-hub-regulation-select"
+                        value={regulationFilter}
+                        onChange={(e) =>
+                          setRegulationFilter(e.target.value as 'Tutte le normative' | CyberRegulation)
+                        }
+                        className="w-full bg-[#06090E] border border-slate-700/80 focus:border-[#06B6D4] rounded-lg px-3 py-2 text-sm font-mono text-slate-200 outline-none cursor-pointer"
+                      >
+                        {(['Tutte le normative', ...orderedRegulations] as Array<'Tutte le normative' | CyberRegulation>).map((reg) => (
+                          <option key={reg} value={reg} className="bg-[#0B111A] text-white">
+                            {reg === 'Tutte le normative' ? ui.allRegulationsLabel : reg}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] font-mono uppercase tracking-wider text-slate-500">
+                        {ui.statusFilterLabel}
+                      </span>
+                      {(
+                        [
+                          { id: 'all', label: ui.statusAll },
+                          { id: 'active', label: ui.statusActiveOnly },
+                          { id: 'inactive', label: ui.statusInactiveOnly },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setStatusFilter(opt.id)}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-mono font-medium border cursor-pointer ${
+                            statusFilter === opt.id
+                              ? 'bg-[#10B981]/15 border-[#10B981]/70 text-[#00E676]'
+                              : 'bg-[#0E1621] border-slate-700/80 text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </section>
+
+                <nav
+                  aria-label="CYBER IN QUANTUM HUB"
+                  className="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-slate-800"
+                >
+                  {CYBER_HUB_TABS.map((tab) => {
+                    const isActive = activeTab === tab.id;
+                    const localizedTab = ui.tabs[tab.id] ?? tab.label;
+                    const label =
+                      tab.count !== undefined ? `${localizedTab} (${tab.count})` : localizedTab;
+                    return (
+                      <button
+                        key={tab.id}
+                        id={`cyber-hub-tab-${tab.id}`}
+                        type="button"
+                        onClick={() => handleSelectTab(tab.id)}
+                        className={`px-3 py-2 rounded-t-lg text-xs font-mono font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums border-b-2 ${
+                          isActive
+                            ? 'bg-[#0E1621] border-[#06B6D4] text-[#06B6D4]'
+                            : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-[#0B111A]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </nav>
+              </div>
+            )}
+
+            {/* Single Unified 3-Color Completion Bar (Urgente Adesso / Prossimi 2–4 Anni / Medio-Lungo Termine) */}
             {filteredModules.length > 0 && (
-              <section className="space-y-3 rounded-xl bg-[#0E1621] border border-slate-800 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
-                  <div className="flex flex-wrap items-center gap-3 text-slate-300 tabular-nums">
+              <section
+                id="cyber-wizard-tricolor-progress"
+                aria-label={w10('queueHeading')}
+                className="space-y-2 rounded-xl bg-[#0E1621] border border-slate-800 px-4 py-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
+                  <div className="flex flex-wrap items-center gap-3 tabular-nums">
                     {activeInlineIndex >= 0 && (
                       <span className="font-bold text-[#06B6D4]">
                         {w10('moduleOfLabel')} {activeInlineIndex + 1} {w10('ofWord')}{' '}
                         {filteredModules.length}
                       </span>
                     )}
-                    <span className="text-slate-400">
-                      {w10('completedCountLabel')}:{' '}
-                      <strong className="text-[#00E676]">
-                        {completedInPathCount} / {filteredModules.length}
-                      </strong>
-                    </span>
                   </div>
-                  <span className="text-[11px] text-slate-500 uppercase tracking-wider">
-                    {w10('queueHeading')}
-                  </span>
+
+                  <div className="flex flex-wrap items-center gap-3 text-[10px] font-mono">
+                    {urgencyProgress.map((seg) => (
+                      <span key={seg.id} className={`inline-flex items-center gap-1.5 ${seg.textClass}`}>
+                        <span className={`w-2 h-2 rounded-full shrink-0 ${seg.dotClass}`} />
+                        <span>{seg.label}</span>
+                      </span>
+                    ))}
+                  </div>
                 </div>
 
-                <progress
-                  value={completedInPathCount}
-                  max={filteredModules.length}
-                  aria-label={`${w10('completedCountLabel')} ${completedInPathCount}/${filteredModules.length}`}
-                  className="w-full h-2 rounded-full overflow-hidden accent-[#10B981] bg-slate-800 [&::-webkit-progress-bar]:bg-slate-800 [&::-webkit-progress-value]:bg-[#10B981] [&::-webkit-progress-value]:transition-all [&::-moz-progress-bar]:bg-[#10B981]"
-                />
-
-                <div className="flex flex-wrap items-center gap-1.5 max-h-32 overflow-y-auto pr-1">
-                  {filteredModules.map((rawMod, idx) => {
-                    const isDone = !!completedWizardModuleIds[rawMod.id];
-                    const isCurrent = activeInlineModuleId === rawMod.id && crossLinkModuleId === null;
+                <div
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={filteredModules.length}
+                  aria-valuenow={urgencyProgress.reduce((sum, s) => sum + s.done, 0)}
+                  className="w-full h-3 rounded-full overflow-hidden flex bg-slate-900 border border-slate-700/80"
+                >
+                  {urgencyProgress.map((seg, idx) => {
+                    const segWidthPct = (seg.total / filteredModules.length) * 100;
+                    const fillPct = seg.total > 0 ? (seg.done / seg.total) * 100 : 0;
                     return (
-                      <button
-                        key={rawMod.id}
-                        type="button"
-                        onClick={() => {
-                          setCrossLinkModuleId(null);
-                          setExpandedWizardModuleId(rawMod.id);
-                          setInlineToolTarget(null);
-                          setCbomSummary(readStoredCbomSummary());
-                          setIsInlineCollapsed(false);
-                          setWizardPathCompleted(false);
-                          scrollToInlineWizardModule();
-                        }}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-mono border cursor-pointer transition-colors tabular-nums ${
-                          isCurrent
-                            ? 'bg-[#06B6D4]/20 border-[#06B6D4] text-white font-bold'
-                            : isDone
-                            ? 'bg-[#10B981]/15 border-[#10B981]/60 text-[#00E676]'
-                            : 'bg-[#0B111A] border-slate-700/80 text-slate-400 hover:border-slate-500 hover:text-slate-200'
+                      <div
+                        key={seg.id}
+                        style={{ width: `${segWidthPct}%` }}
+                        title={`${seg.label}: ${seg.done}/${seg.total}`}
+                        className={`relative h-full ${seg.trackClass} ${
+                          idx < urgencyProgress.length - 1 ? 'border-r border-[#06090E]' : ''
                         }`}
                       >
-                        {isDone ? (
-                          <Check className="w-3 h-3 shrink-0" />
-                        ) : (
-                          <span className="text-[10px] opacity-75">{idx + 1}.</span>
-                        )}
-                        <span>{rawMod.code}</span>
-                      </button>
+                        <div
+                          style={{ width: `${fillPct}%` }}
+                          className={`h-full ${seg.fillClass} transition-all duration-300`}
+                        />
+                      </div>
                     );
                   })}
                 </div>
@@ -1105,18 +1266,6 @@ export default function CyberQuantumHub({
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setInlineToolTarget(null);
-                        setCbomSummary(readStoredCbomSummary());
-                        setIsInlineCollapsed(true);
-                      }}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B111A] hover:bg-slate-800 border border-slate-700 text-[11px] font-mono text-slate-300 hover:text-white cursor-pointer whitespace-nowrap shrink-0 self-start"
-                    >
-                      <ChevronUp className="w-3.5 h-3.5" />
-                      <span>{w10('collapseInlineBtn')}</span>
-                    </button>
                   </div>
 
                   {/* Urgent-but-not-active disclosure */}
@@ -1229,7 +1378,9 @@ export default function CyberQuantumHub({
                               </div>
                             )}
                         </section>
-                        <ModuleFieldBriefPanel moduleId={activeInlineRawMod.id} />
+                        <Suspense fallback={<SubPageLoadingFallback />}>
+                          <ModuleFieldBriefPanel moduleId={activeInlineRawMod.id} />
+                        </Suspense>
                       </div>
                     )}
 
@@ -1259,6 +1410,14 @@ export default function CyberQuantumHub({
                         </div>
 
                         <div className="p-3 sm:p-5">
+                          <Suspense
+                            fallback={
+                              <div className="py-12 flex items-center justify-center gap-2 text-xs font-mono text-cyan-300">
+                                <span className="h-4 w-4 rounded-full border-2 border-cyan-400/30 border-t-cyan-400 animate-spin" />
+                                <span>Loading...</span>
+                              </div>
+                            }
+                          >
                           {inlineToolTarget === 'pqc_cbom' ? (
                             <CbomScanner onBack={handleCloseInlineTool} />
                           ) : inlineToolTarget === 'pqc_locker' ? (
@@ -1287,6 +1446,7 @@ export default function CyberQuantumHub({
                               />
                             </div>
                           ) : null}
+                          </Suspense>
                         </div>
                       </section>
                     )}
@@ -1351,471 +1511,22 @@ export default function CyberQuantumHub({
               );
             })()}
 
-            {/* Optional Advanced Search, Status & Tabs */}
-            {showAdvancedControls && (
-              <div className="space-y-4">
-                <section
-                  aria-label={ui.searchPlaceholder}
-                  className="bg-[#0B111A] border border-slate-800 rounded-xl p-4 space-y-3.5"
-                >
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
-                    <div className="lg:col-span-8 relative">
-                      <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        id="cyber-hub-search-input"
-                        type="text"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder={ui.searchPlaceholder}
-                        className="w-full bg-[#06090E] border border-slate-700/80 focus:border-[#06B6D4] rounded-lg pl-10 pr-9 py-2.5 min-h-[44px] text-base sm:text-sm text-white placeholder:text-slate-500 outline-none transition-colors"
-                      />
-                      {searchQuery && (
-                        <button
-                          type="button"
-                          onClick={() => setSearchQuery('')}
-                          aria-label={ui.clearSearchLabel}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-200 cursor-pointer"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
 
-                    <div className="lg:col-span-4">
-                      <select
-                        id="cyber-hub-regulation-select"
-                        value={regulationFilter}
-                        onChange={(e) =>
-                          setRegulationFilter(e.target.value as 'Tutte le normative' | CyberRegulation)
-                        }
-                        className="w-full bg-[#06090E] border border-slate-700/80 focus:border-[#06B6D4] rounded-lg px-3.5 py-2.5 text-sm font-mono text-slate-200 outline-none cursor-pointer"
-                      >
-                        {(['Tutte le normative', ...orderedRegulations] as Array<'Tutte le normative' | CyberRegulation>).map((reg) => (
-                          <option key={reg} value={reg} className="bg-[#0B111A] text-white">
-                            {reg === 'Tutte le normative' ? ui.allRegulationsLabel : reg}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
 
-                  <div className="flex flex-wrap items-center justify-end gap-2.5">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[11px] font-mono uppercase tracking-wider text-slate-500">
-                        {ui.statusFilterLabel}
-                      </span>
-                      {(
-                        [
-                          { id: 'all', label: ui.statusAll },
-                          { id: 'active', label: ui.statusActiveOnly },
-                          { id: 'inactive', label: ui.statusInactiveOnly },
-                        ] as const
-                      ).map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => setStatusFilter(opt.id)}
-                          className={`px-2.5 py-1 rounded-md text-[11px] font-mono font-medium border cursor-pointer ${
-                            statusFilter === opt.id
-                              ? 'bg-[#10B981]/15 border-[#10B981]/70 text-[#00E676]'
-                              : 'bg-[#0E1621] border-slate-700/80 text-slate-400 hover:text-slate-200'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </section>
-
-                <nav
-                  aria-label="CYBER IN QUANTUM HUB"
-                  className="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-slate-800"
-                >
-                  {CYBER_HUB_TABS.map((tab) => {
-                    const isActive = activeTab === tab.id;
-                    const localizedTab = ui.tabs[tab.id] ?? tab.label;
-                    const label =
-                      tab.count !== undefined ? `${localizedTab} (${tab.count})` : localizedTab;
-                    return (
-                      <button
-                        key={tab.id}
-                        id={`cyber-hub-tab-${tab.id}`}
-                        type="button"
-                        onClick={() => handleSelectTab(tab.id)}
-                        className={`px-3.5 py-2.5 rounded-t-lg text-xs font-mono font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums border-b-2 ${
-                          isActive
-                            ? 'bg-[#0E1621] border-[#06B6D4] text-[#06B6D4]'
-                            : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-[#0B111A]'
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
-                </nav>
-              </div>
-            )}
-
-            {/* Active Filter Summary + Active / Urgent Counts */}
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-slate-400">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
-                <span>
-                  {ui.shownModulesPrefix} <strong className="text-white">{filteredModules.length}</strong>{' '}
-                  {ui.shownModulesOf} {CYBER_HUB_MODULES.length}
-                </span>
-                <span className="text-slate-600" aria-hidden="true">|</span>
-                <span>
-                  {ui.summaryLabels.activeModules}:{' '}
-                  <strong className="text-[#00E676]">{catalogCounts.active}</strong>
-                </span>
-                <span>
-                  {ui.summaryLabels.urgentActive}:{' '}
-                  <strong className="text-[#06B6D4]">{catalogCounts.urgentActive}</strong>
-                </span>
-                <span>
-                  {ui.summaryLabels.urgentInactive}:{' '}
-                  <strong className="text-[#FBBF24]">{catalogCounts.urgentInactive}</strong>
-                </span>
-              </div>
-              {(activeTab !== 'panoramica' ||
-                urgencyFilter !== 'all' ||
-                statusFilter !== 'all' ||
-                regulationFilter !== 'Tutte le normative' ||
-                searchQuery.trim() !== '') && (
+            {/* Empty state when filters return zero modules */}
+            {filteredModules.length === 0 && (
+              <div className="bg-[#0E1621] border border-slate-800 rounded-xl p-10 text-center space-y-3">
+                <p className="text-base font-display font-semibold text-white">{ui.emptyTitle}</p>
+                <p className="text-sm text-slate-400 max-w-md mx-auto">{ui.emptyDesc}</p>
                 <button
                   type="button"
                   onClick={resetAllFilters}
-                  className="text-[#06B6D4] hover:underline cursor-pointer"
+                  className="px-4 py-2 rounded-lg bg-[#06B6D4] text-[#06090E] text-xs font-mono font-bold cursor-pointer"
                 >
-                  {ui.resetFiltersBtn}
+                  {ui.emptyBtn} ({CYBER_HUB_MODULES.length})
                 </button>
-              )}
-            </div>
-
-        {/* Grouped Urgency Subcategories (3-Column Grid inside each band, sorted by profile relevance) */}
-        {filteredModules.length === 0 ? (
-          <div className="bg-[#0E1621] border border-slate-800 rounded-xl p-10 text-center space-y-3">
-            <p className="text-base font-display font-semibold text-white">{ui.emptyTitle}</p>
-            <p className="text-sm text-slate-400 max-w-md mx-auto">{ui.emptyDesc}</p>
-            <button
-              type="button"
-              onClick={resetAllFilters}
-              className="px-4 py-2 rounded-lg bg-[#06B6D4] text-[#06090E] text-xs font-mono font-bold cursor-pointer"
-            >
-              {ui.emptyBtn} ({CYBER_HUB_MODULES.length})
-            </button>
-          </div>
-        ) : (
-          <div className="space-y-8">
-            {(
-              [
-                {
-                  id: 'Urgente Adesso' as CyberUrgency,
-                  label: ui.urgencyNow,
-                  dot: 'bg-red-500',
-                  border: 'border-[#F59E0B]/45',
-                  bg: 'bg-[#F59E0B]/10',
-                  text: 'text-[#F59E0B]',
-                },
-                {
-                  id: 'Prossimi 2–4 Anni' as CyberUrgency,
-                  label: ui.urgencyMid,
-                  dot: 'bg-yellow-400',
-                  border: 'border-yellow-400/40',
-                  bg: 'bg-yellow-400/10',
-                  text: 'text-yellow-300',
-                },
-                {
-                  id: 'Medio-Lungo Termine' as CyberUrgency,
-                  label: ui.urgencyLong,
-                  dot: 'bg-[#06B6D4]',
-                  border: 'border-[#06B6D4]/40',
-                  bg: 'bg-[#06B6D4]/10',
-                  text: 'text-[#06B6D4]',
-                },
-              ]
-            ).map((band) => {
-              const bandMods = filteredModules.filter((m) => m.urgency === band.id);
-              if (bandMods.length === 0) return null;
-              const altaCount = activeProfileId
-                ? bandMods.filter((m) => getModuleRelevance(m.code, activeProfileId) === 'alta').length
-                : 0;
-
-              return (
-                <section key={band.id} className="space-y-4">
-                  <div
-                    className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border ${band.border} ${band.bg} px-4 py-3`}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${band.dot}`} />
-                      <h3 className={`text-sm sm:text-base font-mono font-bold uppercase tracking-wide ${band.text}`}>
-                        {band.label}
-                      </h3>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums">
-                      {altaCount > 0 && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#10B981]/15 border border-[#10B981]/50 text-[10px] font-bold uppercase text-[#00E676]">
-                          <Check className="w-3 h-3 shrink-0" />
-                          <span>{altaCount} · {p10('recommendedBadge')}</span>
-                        </span>
-                      )}
-                      <span className="text-slate-200 font-semibold">
-                        {bandMods.length} {w10('modulesCountWord')}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {bandMods.map((rawMod) => {
-              const mod = localizeCyberModule(rawMod, language);
-              const isActive = mod.status === 'ATTIVO';
-              const isCineca =
-                mod.node.includes('CINECA') ||
-                mod.node.includes('DAMA') ||
-                mod.description.includes('CINECA');
-
-              const urgencyColor =
-                mod.urgency === 'Urgente Adesso'
-                  ? 'text-[#F59E0B]'
-                  : mod.urgency === 'Prossimi 2–4 Anni'
-                  ? 'text-yellow-300'
-                  : 'text-[#06B6D4]';
-
-              const statusColor = isActive ? 'text-[#00E676]' : 'text-[#64748B]';
-
-              const isUrgentInactive = mod.urgency === 'Urgente Adesso' && !isActive;
-              const isPlanOpen = !!expandedPlanIds[mod.id];
-              const isCardExpanded = activeInlineModuleId === mod.id && crossLinkModuleId === null;
-              const isCardDone = !!completedWizardModuleIds[mod.id];
-              const profileRel = activeProfileId
-                ? getModuleRelevance(mod.code, activeProfileId)
-                : null;
-
-              return (
-                <article
-                  key={mod.id}
-                  data-testid={`cyber-module-card-${mod.id}`}
-                  onClick={() => {
-                    if (isCardExpanded) {
-                      setIsInlineCollapsed(true);
-                    } else {
-                      handleOpenModule(mod);
-                    }
-                  }}
-                  className={`bg-[#0E1621] rounded-xl p-5 flex flex-col justify-between gap-4 border transition-colors cursor-pointer ${
-                    isCardExpanded
-                      ? 'border-[#06B6D4] ring-1 ring-[#06B6D4]/60'
-                      : isCardDone
-                      ? 'border-[#10B981]/75 hover:border-[#00E676]'
-                      : isActive
-                      ? 'border-[#10B981]/45 hover:border-[#00E676]/80'
-                      : isUrgentInactive
-                      ? 'border-[#F59E0B]/55 hover:border-[#FBBF24]'
-                      : 'border-[#334155]/80 hover:border-[#06B6D4]/60'
-                  }`}
-                >
-                  <div className="space-y-3">
-                    {/* Top Metadata Row */}
-                    <div className="flex items-start justify-between gap-2 text-[11px] font-mono">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
-                        <span className={`font-bold ${urgencyColor}`}>
-                          {getLocalizedUrgencyShort(mod.urgency, ui)}
-                        </span>
-                        <span className="text-slate-600" aria-hidden="true">
-                          ·
-                        </span>
-                        <span className={`font-bold ${statusColor}`}>
-                          {getLocalizedStatus(mod.status, ui)}
-                        </span>
-                        {mod.regulations.length > 0 && (
-                          <>
-                            <span className="text-slate-600" aria-hidden="true">
-                              ·
-                            </span>
-                            <span className="text-slate-400 truncate">
-                              {mod.regulations.join(' / ')}
-                            </span>
-                          </>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {isCardDone && (
-                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#10B981]/20 border border-[#10B981]/50 text-[9px] font-mono font-bold text-[#00E676]">
-                            <Check className="w-2.5 h-2.5" />
-                            <span>{w10('doneBadge')}</span>
-                          </span>
-                        )}
-                        <span className="text-slate-500 tabular-nums">{mod.code}</span>
-                      </div>
-                    </div>
-
-                    {profileRel && (
-                      <div className="flex items-center gap-2 text-[10px] font-mono font-bold uppercase tracking-wide">
-                        {profileRel === 'alta' ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#10B981]/15 border border-[#10B981]/60 text-[#00E676]">
-                            <Check className="w-3 h-3 shrink-0" />
-                            <span>{p10('recommendedBadge')}</span>
-                          </span>
-                        ) : profileRel === 'media' ? (
-                          <span className="text-slate-400">{p10('relevanceMedium')}</span>
-                        ) : (
-                          <span className="text-slate-500">{p10('relevanceLow')}</span>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Uppercase Title */}
-                    <h2 className="text-sm font-mono font-bold uppercase tracking-wide text-white leading-snug">
-                      {mod.title}
-                    </h2>
-
-                    {/* Technical Description (max 2-3 lines) */}
-                    <p className="text-xs sm:text-[13px] text-slate-300 leading-relaxed line-clamp-3">
-                      {mod.description}
-                    </p>
-
-                    {/* Urgent-but-not-active disclosure */}
-                    {isUrgentInactive && (
-                      <div
-                        className="flex items-start gap-2 rounded-lg bg-[#F59E0B]/10 border border-[#F59E0B]/45 px-2.5 py-2 text-[11px] text-amber-100 leading-snug"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <AlertTriangle className="w-3.5 h-3.5 text-[#F59E0B] shrink-0 mt-0.5" />
-                        <div className="space-y-0.5">
-                          <p className="font-semibold text-[#FBBF24]">
-                            {ui.urgentInactiveBanner}
-                          </p>
-                          {mod.expectedDate && (
-                            <p className="text-amber-100/85">
-                              {ui.expectedDateLabel}:{' '}
-                              {EXPECTED_DATE_I18N[mod.expectedDate]
-                                ? pick10(EXPECTED_DATE_I18N[mod.expectedDate], language)
-                                : mod.expectedDate}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Expandable 4+1 Field Action Plan */}
-                    {isPlanOpen && (
-                      <div
-                        className="rounded-lg bg-[#0B111A] border border-slate-700/90 p-3 space-y-2 text-[11px] leading-relaxed"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <div>
-                          <span className="font-mono uppercase tracking-wider text-[#10B981] font-bold">
-                            {ui.actionPlanLabels.whatToDo}:{' '}
-                          </span>
-                          <span className="text-slate-200">{mod.actionPlan.whatToDo}</span>
-                        </div>
-                        <div>
-                          <span className="font-mono uppercase tracking-wider text-[#F59E0B] font-bold">
-                            {ui.actionPlanLabels.deadline}:{' '}
-                          </span>
-                          <span className="text-slate-200">{mod.actionPlan.deadline}</span>
-                        </div>
-                        <div>
-                          <span className="font-mono uppercase tracking-wider text-[#06B6D4] font-bold">
-                            {ui.actionPlanLabels.owner}:{' '}
-                          </span>
-                          <span className="text-slate-200">{mod.actionPlan.owner}</span>
-                        </div>
-                        <div>
-                          <span className="font-mono uppercase tracking-wider text-[#8B5CF6] font-bold">
-                            {ui.actionPlanLabels.evidence}:{' '}
-                          </span>
-                          <span className="text-slate-200">{mod.actionPlan.evidence}</span>
-                        </div>
-                        {mod.actionPlan.riskIfSkipped && (
-                          <div className="pt-1 border-t border-slate-800">
-                            <span className="font-mono uppercase tracking-wider text-red-400 font-bold">
-                              {ui.actionPlanLabels.riskIfSkipped}:{' '}
-                            </span>
-                            <span className="text-red-100/90">
-                              {mod.actionPlan.riskIfSkipped}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Card Footer: Linked Node + Plan Toggle + Action Button */}
-                  <div className="pt-3 border-t border-slate-800/90 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <span className="block text-[10px] font-mono uppercase tracking-wider text-slate-500">
-                          {ui.linkedNodeLabel}
-                        </span>
-                        <span
-                          className={`block text-[11px] font-mono truncate ${
-                            isCineca ? 'text-[#8B5CF6] font-semibold' : 'text-slate-300'
-                          }`}
-                          title={mod.node}
-                        >
-                          {mod.node}
-                        </span>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleActionPlan(mod.id);
-                        }}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-700/80 bg-[#0B111A] hover:border-[#06B6D4] text-[10px] font-mono text-slate-300 hover:text-[#06B6D4] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                        aria-expanded={isPlanOpen}
-                      >
-                        <ClipboardList className="w-3 h-3 shrink-0" />
-                        <span>
-                          {isPlanOpen
-                            ? ui.actionPlanLabels.closePlanBtn
-                            : ui.actionPlanLabels.openPlanBtn}
-                        </span>
-                        {isPlanOpen ? (
-                          <ChevronUp className="w-3 h-3 shrink-0" />
-                        ) : (
-                          <ChevronDown className="w-3 h-3 shrink-0" />
-                        )}
-                      </button>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (isCardExpanded) {
-                          setIsInlineCollapsed(true);
-                        } else {
-                          handleOpenModule(mod);
-                        }
-                      }}
-                      className={`w-full px-3 py-1.5 rounded-lg text-[11px] font-mono font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                        isCardExpanded
-                          ? 'bg-[#06B6D4] text-[#06090E] border border-[#06B6D4]'
-                          : isCardDone
-                          ? 'bg-[#10B981]/20 hover:bg-[#06B6D4] text-[#00E676] hover:text-[#06090E] border border-[#10B981]/60'
-                          : isActive
-                          ? 'bg-[#10B981]/15 hover:bg-[#06B6D4] text-[#00E676] hover:text-[#06090E] border border-[#10B981]/50 hover:border-[#06B6D4]'
-                          : 'bg-slate-800/80 hover:bg-[#06B6D4]/20 text-slate-200 hover:text-[#06B6D4] border border-[#334155] hover:border-[#06B6D4]'
-                      }`}
-                    >
-                      {isCardExpanded
-                        ? w10('collapseInlineBtn')
-                        : w10('expandInlineBtn')}
-                    </button>
-                  </div>
-                </article>
-              );
-                    })}
-                  </div>
-                </section>
-              );
-            })}
-          </div>
-        )}
+              </div>
+            )}
             </div>
           </div>
         )}

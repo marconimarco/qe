@@ -1,21 +1,32 @@
-import React, { useState, useEffect } from 'react';
-import SectorSelector from './components/SectorSelector';
-import QuantumDashboard from './components/QuantumDashboard';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import LanguageSelector from './components/LanguageSelector';
-import IBMQuantumInterface from './components/IBMQuantumInterface';
-import SendToDamaInterface from './components/SendToDamaInterface';
-import PrivacyPolicyModal from './components/PrivacyPolicyModal';
-import DisclaimerModal from './components/DisclaimerModal';
-import HelpModal from './components/HelpModal';
-import LoginScreen from './components/LoginScreen';
 import PublicLandingPage from './components/PublicLandingPage';
-import DailyTimerExpiredScreen from './components/DailyTimerExpiredScreen';
-import AdminUserManagementModal from './components/AdminUserManagementModal';
-import AccessDeniedModal from './components/AccessDeniedModal';
-import TrialDisclaimerModal from './components/TrialDisclaimerModal';
-import TestPage from './components/TestPage';
-import AppLockScreen from './components/AppLockScreen';
-import CyberQuantumHub from './components/CyberQuantumHub';
+
+const SectorSelector = lazy(() => import('./components/SectorSelector'));
+const LoginScreen = lazy(() => import('./components/LoginScreen'));
+const DailyTimerExpiredScreen = lazy(() => import('./components/DailyTimerExpiredScreen'));
+const AppLockScreen = lazy(() => import('./components/AppLockScreen'));
+const PrivacyPolicyModal = lazy(() => import('./components/PrivacyPolicyModal'));
+const DisclaimerModal = lazy(() => import('./components/DisclaimerModal'));
+const HelpModal = lazy(() => import('./components/HelpModal'));
+const AccessDeniedModal = lazy(() => import('./components/AccessDeniedModal'));
+const TrialDisclaimerModal = lazy(() => import('./components/TrialDisclaimerModal'));
+
+const QuantumDashboard = lazy(() => import('./components/QuantumDashboard'));
+const IBMQuantumInterface = lazy(() => import('./components/IBMQuantumInterface'));
+const SendToDamaInterface = lazy(() => import('./components/SendToDamaInterface'));
+const AdminUserManagementModal = lazy(() => import('./components/AdminUserManagementModal'));
+const TestPage = lazy(() => import('./components/TestPage'));
+const CyberQuantumHub = lazy(() => import('./components/CyberQuantumHub'));
+
+const ModuleLoadingFallback = () => (
+  <div className="flex-1 min-h-[240px] flex items-center justify-center bg-[#050505] text-cyan-300 font-mono text-xs tracking-widest uppercase">
+    <div className="flex items-center gap-3">
+      <span className="h-4 w-4 rounded-full border-2 border-cyan-400/30 border-t-cyan-400 animate-spin" />
+      <span>Loading...</span>
+    </div>
+  </div>
+);
 import { SectorId, SECTORS, LanguageCode } from './types';
 import { TranslationProvider, useTranslation } from './lib/TranslationContext';
 import { Layers, ShieldCheck, User, LogOut, Users, Crown, AlertTriangle, WifiOff, Clock } from 'lucide-react';
@@ -112,12 +123,14 @@ export default function App() {
               onOpenLogin={() => setPreAuthView('login')}
             />
           ) : (
-            <LoginScreen
-              language={currentLanguage}
-              onLanguageChange={handleLanguageChange}
-              onBackToLanding={() => setPreAuthView('landing')}
-              onLoginSuccess={(user) => setCurrentUser(user)}
-            />
+            <Suspense fallback={<ModuleLoadingFallback />}>
+              <LoginScreen
+                language={currentLanguage}
+                onLanguageChange={handleLanguageChange}
+                onBackToLanding={() => setPreAuthView('landing')}
+                onLoginSuccess={(user) => setCurrentUser(user)}
+              />
+            </Suspense>
           )}
         </TranslationProvider>
       </PWAInstallProvider>
@@ -227,36 +240,42 @@ function LicenseGate({
 
   if (licenseEval.isLocked) {
     return (
-      <AppLockScreen
-        currentUser={currentUser}
-        evaluation={licenseEval}
-        language={currentLanguage}
-        isOnline={isOnline}
-        onUnlocked={() => setTick((v) => v + 1)}
-        onLogout={onLogout}
-      />
+      <Suspense fallback={<ModuleLoadingFallback />}>
+        <AppLockScreen
+          currentUser={currentUser}
+          evaluation={licenseEval}
+          language={currentLanguage}
+          isOnline={isOnline}
+          onUnlocked={() => setTick((v) => v + 1)}
+          onLogout={onLogout}
+        />
+      </Suspense>
     );
   }
 
   // Non-admin only: Mandatory blocking Trial / Test Version Notice after login (no EULA/NDA/Privacy popup)
   if (currentUser.role !== 'admin' && !hasAcceptedTrial) {
     return (
-      <TrialDisclaimerModal
-        isFirstLoginFlow={false}
-        onAccept={onAcceptTrial}
-        onDecline={onLogout}
-      />
+      <Suspense fallback={<ModuleLoadingFallback />}>
+        <TrialDisclaimerModal
+          isFirstLoginFlow={false}
+          onAccept={onAcceptTrial}
+          onDecline={onLogout}
+        />
+      </Suspense>
     );
   }
 
   if (dailyStatus.limited && dailyStatus.expired) {
     return (
-      <DailyTimerExpiredScreen
-        username={currentUser.username}
-        limitMinutes={dailyLimitMinutes}
-        language={currentLanguage}
-        onLogout={onLogout}
-      />
+      <Suspense fallback={<ModuleLoadingFallback />}>
+        <DailyTimerExpiredScreen
+          username={currentUser.username}
+          limitMinutes={dailyLimitMinutes}
+          language={currentLanguage}
+          onLogout={onLogout}
+        />
+      </Suspense>
     );
   }
 
@@ -496,79 +515,97 @@ function AppContent({
       </div>
 
       {/* Privacy Policy Modal */}
-      <PrivacyPolicyModal
-        isOpen={isPrivacyPolicyOpen}
-        onClose={() => setIsPrivacyPolicyOpen(false)}
-        canEdit={currentUser.role === 'admin'}
-        canDownload={currentUser.role === 'admin'}
-      />
+      {isPrivacyPolicyOpen && (
+        <Suspense fallback={null}>
+          <PrivacyPolicyModal
+            isOpen={isPrivacyPolicyOpen}
+            onClose={() => setIsPrivacyPolicyOpen(false)}
+            canEdit={currentUser.role === 'admin'}
+            canDownload={currentUser.role === 'admin'}
+          />
+        </Suspense>
+      )}
 
       {/* Help Modal */}
-      <HelpModal
-        isOpen={isHelpModalOpen}
-        onClose={() => setIsHelpModalOpen(false)}
-        currentUser={currentUser}
-        onNavigateToSection={(sectionId) => {
-          if (sectionId === 'agent_ai') {
-            if (!isIconAllowedForUser(currentUser, 'agent_ai')) {
-              handleAccessDenied('agent_ai', t('s_agent_ai_name'));
-              return;
-            }
-            setIsTestPageOpen(true);
-            return;
-          }
-          if (sectionId === 'pqc_group') {
-            if (!isIconAllowedForUser(currentUser, 'pqc_group')) {
-              handleAccessDenied('pqc_group', t('s_pqc_group_name'));
-              return;
-            }
-            setSelectedSectorId(null);
-            setIsIbmInterfaceOpen(false);
-            setIsDamaInterfaceOpen(false);
-            setIsCyberHubOpen(false);
-            setIsTestPageOpen(false);
-            setReturnToSubMenu('pqc_group');
-            return;
-          }
-          handleSelectSector(sectionId as SectorId);
-        }}
-      />
+      {isHelpModalOpen && (
+        <Suspense fallback={null}>
+          <HelpModal
+            isOpen={isHelpModalOpen}
+            onClose={() => setIsHelpModalOpen(false)}
+            currentUser={currentUser}
+            onNavigateToSection={(sectionId) => {
+              if (sectionId === 'agent_ai') {
+                if (!isIconAllowedForUser(currentUser, 'agent_ai')) {
+                  handleAccessDenied('agent_ai', t('s_agent_ai_name'));
+                  return;
+                }
+                setIsTestPageOpen(true);
+                return;
+              }
+              if (sectionId === 'pqc_group') {
+                if (!isIconAllowedForUser(currentUser, 'pqc_group')) {
+                  handleAccessDenied('pqc_group', t('s_pqc_group_name'));
+                  return;
+                }
+                setSelectedSectorId(null);
+                setIsIbmInterfaceOpen(false);
+                setIsDamaInterfaceOpen(false);
+                setIsCyberHubOpen(false);
+                setIsTestPageOpen(false);
+                setReturnToSubMenu('pqc_group');
+                return;
+              }
+              handleSelectSector(sectionId as SectorId);
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Disclaimer Modal (Modifiable by Admin) */}
-      <DisclaimerModal
-        isOpen={isDisclaimerModalOpen}
-        onClose={() => setIsDisclaimerModalOpen(false)}
-        canEdit={currentUser.role === 'admin'}
-      />
+      {isDisclaimerModalOpen && (
+        <Suspense fallback={null}>
+          <DisclaimerModal
+            isOpen={isDisclaimerModalOpen}
+            onClose={() => setIsDisclaimerModalOpen(false)}
+            canEdit={currentUser.role === 'admin'}
+          />
+        </Suspense>
+      )}
 
       {/* Trial / Beta Test Disclaimer Modal (informational on-demand via footer for non-admin users) */}
       {currentUser.role !== 'admin' && isTrialDisclaimerOpen && (
-        <TrialDisclaimerModal
-          readOnly={true}
-          onClose={() => setIsTrialDisclaimerOpen(false)}
-          onAccept={() => setIsTrialDisclaimerOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <TrialDisclaimerModal
+            readOnly={true}
+            onClose={() => setIsTrialDisclaimerOpen(false)}
+            onAccept={() => setIsTrialDisclaimerOpen(false)}
+          />
+        </Suspense>
       )}
 
-      {/* Admin User Management Modal (Only for admins) */}
-      {currentUser.role === 'admin' && (
-        <AdminUserManagementModal
-          isOpen={isAdminUsersModalOpen}
-          onClose={() => setIsAdminUsersModalOpen(false)}
-          currentUser={currentUser}
-          onSessionUpdated={onSessionUpdated}
-        />
+      {/* Admin User Management Modal (Only for admins, loaded on demand) */}
+      {currentUser.role === 'admin' && isAdminUsersModalOpen && (
+        <Suspense fallback={null}>
+          <AdminUserManagementModal
+            isOpen={isAdminUsersModalOpen}
+            onClose={() => setIsAdminUsersModalOpen(false)}
+            currentUser={currentUser}
+            onSessionUpdated={onSessionUpdated}
+          />
+        </Suspense>
       )}
 
       {/* Access Denied Modal */}
       {deniedModal && (
-        <AccessDeniedModal
-          isOpen={deniedModal.isOpen}
-          onClose={() => setDeniedModal(null)}
-          iconId={deniedModal.iconId}
-          iconName={deniedModal.iconName}
-          currentUser={currentUser}
-        />
+        <Suspense fallback={null}>
+          <AccessDeniedModal
+            isOpen={deniedModal.isOpen}
+            onClose={() => setDeniedModal(null)}
+            iconId={deniedModal.iconId}
+            iconName={deniedModal.iconName}
+            currentUser={currentUser}
+          />
+        </Suspense>
       )}
 
       {/* Elegant glassmorphism Top Header bar (overflow-visible to let language dropdown show cleanly) */}
@@ -710,6 +747,7 @@ function AppContent({
           ? 'min-h-0 overflow-hidden'
           : ''
       }`}>
+        <Suspense fallback={<ModuleLoadingFallback />}>
         {isTestPageOpen ? (
           <TestPage 
             currentUser={currentUser}
@@ -879,6 +917,7 @@ function AppContent({
             onAccessDenied={handleAccessDenied}
           />
         )}
+        </Suspense>
       </main>
 
       {/* Non-intrusive offline mode notice when connection is disconnected */}

@@ -16,7 +16,6 @@ import {
   ArrowRight,
   AlertCircle,
 } from 'lucide-react';
-import { jsPDF } from 'jspdf';
 import LanguageSelector from './LanguageSelector';
 import { LanguageCode } from '../types';
 import { SHOWCASE_AGENT_AI_CODE_EXCERPT, trShowcase } from '../lib/publicShowcaseI18n';
@@ -47,7 +46,7 @@ export default function PublicLandingPage({
     }
   };
 
-  const handleDownloadSampleReport = () => {
+  const handleDownloadSampleReport = async () => {
     const sanitizePdfText = (input: string) =>
       input
         .replace(/\u2019|\u2018/g, "'")
@@ -58,6 +57,7 @@ export default function PublicLandingPage({
         .replace(/\u00b2/g, '^2')
         .replace(/\u03b8/g, 'theta');
 
+    const { jsPDF } = await import('jspdf');
     const doc = new jsPDF({ unit: 'pt', format: 'a4' });
     const pageWidth = doc.internal.pageSize.getWidth();
     const pageHeight = doc.internal.pageSize.getHeight();

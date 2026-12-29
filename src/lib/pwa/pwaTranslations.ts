@@ -1,4 +1,22 @@
-import { ClassicalLang, resolveClassicalLang } from '../classicalExecutionTranslations';
+type ClassicalLang = 'it' | 'en' | 'zh' | 'de' | 'fr' | 'ja' | 'es' | 'ko' | 'ru' | 'uk';
+
+function resolveClassicalLang(lang?: string): ClassicalLang {
+  if (
+    lang === 'it' ||
+    lang === 'en' ||
+    lang === 'zh' ||
+    lang === 'de' ||
+    lang === 'fr' ||
+    lang === 'ja' ||
+    lang === 'es' ||
+    lang === 'ko' ||
+    lang === 'ru' ||
+    lang === 'uk'
+  ) {
+    return lang;
+  }
+  return 'en';
+}
 
 export interface PwaLocalePack {
   installAppFull: string;
