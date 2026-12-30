@@ -2,16 +2,20 @@ import React, { useEffect, useMemo, useState, Suspense, lazy } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  BookOpen,
   Check,
   CheckCircle2,
   ChevronRight,
   Compass,
   FileDown,
   Info,
+  Layers,
   Radar,
   RotateCcw,
+  Scale,
   Search,
   SlidersHorizontal,
+  Wrench,
   X,
 } from 'lucide-react';
 import {
@@ -27,8 +31,10 @@ import {
 import {
   type CyberProfileChoice,
   type CyberUserProfileId,
+  getModuleRelevance,
   getOrderedRegulationsForProfile,
   readStoredCyberProfile,
+  relevanceRank,
   sortWithinUrgencyBands,
   writeStoredCyberProfile,
 } from '../data/cyberHubProfiles';
@@ -163,6 +169,14 @@ import {
 } from './cyberHub/ProfileSelectorAndTop5';
 import { PROFILE_UI_I18N } from './cyberHub/profileStrings';
 import { pick10 } from '../lib/cyberHubSubpageI18n';
+import DataHandlingNotice from './DataHandlingNotice';
+import { HUB_ENV_I18N, STEP_6_PHASES_I18N } from '../lib/cyberHubServicesI18n';
+import {
+  type CyberHubOpsState,
+  readOpsState,
+  writeOpsState,
+} from '../lib/cyberHubServicesStore';
+const OperationalServicesView = lazy(() => import('./cyberHub/OperationalServicesView'));
 const CbomScanner = lazy(() => import('./pqc/CbomScanner'));
 const QuantumLocker = lazy(() => import('./pqc/QuantumLocker'));
 const QuantumKeyGen = lazy(() => import('./pqc/QuantumKeyGen'));
@@ -207,9 +221,11 @@ export default function CyberQuantumHub({
     CYBER_HUB_LAST_UPDATED_ISO
   )}`;
 
-  // 4th layer: browser-only user profile (never sent to any server)
-  const [profileChoice, setProfileChoice] = useState<CyberProfileChoice>(() =>
-    readStoredCyberProfile()
+  // 4th layer: browser-only preview profile (never overrides admin-assigned account profile)
+  const accountAssignedProfile = (currentUser as { cyberProfileId?: CyberUserProfileId } | null)
+    ?.cyberProfileId ?? null;
+  const [profileChoice, setProfileChoice] = useState<CyberProfileChoice>(
+    () => readStoredCyberProfile() ?? accountAssignedProfile
   );
   const [isChangingProfile, setIsChangingProfile] = useState(false);
   const activeProfileId: CyberUserProfileId | null =
@@ -217,6 +233,17 @@ export default function CyberQuantumHub({
 
   const isCatalogVisible = profileChoice !== null && !isChangingProfile;
   const [showAdvancedControls, setShowAdvancedControls] = useState(false);
+  const [hubEnv, setHubEnv] = useState<'info' | 'ops'>('info');
+  const [infoViewMode, setInfoViewMode] = useState<'urgency' | 'step' | 'regulation'>('urgency');
+  const [opsState, setOpsState] = useState<CyberHubOpsState>(() => readOpsState());
+
+  const handleUpdateOpsState = (updater: (prev: CyberHubOpsState) => CyberHubOpsState) => {
+    setOpsState((prev) => {
+      const next = updater(prev);
+      writeOpsState(next);
+      return next;
+    });
+  };
 
   const [activeTab, setActiveTab] = useState<CyberTabId>('panoramica');
   const [urgencyFilter, setUrgencyFilter] = useState<UrgencyFilter>('all');
@@ -399,6 +426,8 @@ export default function CyberQuantumHub({
 
   const handleOpenLinkedModule = (id: number) => {
     if (isCatalogVisible) {
+      setHubEnv('info');
+      setInfoViewMode('urgency');
       const inCurrentList = filteredModules.some((m) => m.id === id);
       if (inCurrentList) {
         setCrossLinkModuleId(null);
@@ -441,6 +470,42 @@ export default function CyberQuantumHub({
     window.setTimeout(() => {
       setPdfConfirmToast((prev) => (prev && prev.includes(fileName) ? null : prev));
     }, 6500);
+  };
+
+  const handleExportOpsPdf = async () => {
+    const { exportCyberHubOpsPdf } = await import('../lib/cyberHubOpsPdfReport');
+    const fileName = exportCyberHubOpsPdf({
+      opsState,
+      language,
+      profileId: activeProfileId,
+    });
+    setPdfConfirmToast(
+      ui.pdfToastMsg.replace('{file}', fileName).replace('{count}', '14')
+    );
+    window.setTimeout(() => {
+      setPdfConfirmToast((prev) => (prev && prev.includes(fileName) ? null : prev));
+    }, 6500);
+  };
+
+  const getRelevanceBadge = (code: string) => {
+    if (!activeProfileId) return null;
+    const rel = getModuleRelevance(code, activeProfileId);
+    if (rel === 'alta') {
+      return {
+        label: p10('relevanceHigh'),
+        cls: 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300',
+      };
+    }
+    if (rel === 'media') {
+      return {
+        label: p10('relevanceMedium'),
+        cls: 'bg-amber-500/15 border-amber-500/50 text-amber-300',
+      };
+    }
+    return {
+      label: p10('relevanceLow'),
+      cls: 'bg-slate-800 border-slate-600 text-slate-300',
+    };
   };
 
   const resetAllFilters = () => {
@@ -748,11 +813,15 @@ export default function CyberQuantumHub({
           <button
             id="cyber-hub-export-pdf-btn"
             type="button"
-            onClick={handleExportPdf}
+            onClick={isCatalogVisible && hubEnv === 'ops' ? handleExportOpsPdf : handleExportPdf}
             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-3 py-1.5 min-h-[34px] rounded-lg bg-[#06B6D4] hover:bg-cyan-400 text-[#06090E] text-[11px] font-mono font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]"
           >
             <FileDown className="w-3.5 h-3.5 shrink-0" />
-            <span>{ui.exportPdfBtn}</span>
+            <span>
+              {isCatalogVisible && hubEnv === 'ops'
+                ? pick10(HUB_ENV_I18N.exportOpsPdfBtn, language)
+                : pick10(HUB_ENV_I18N.exportInfoPdfBtn, language)}
+            </span>
           </button>
         </div>
 
@@ -786,7 +855,7 @@ export default function CyberQuantumHub({
             </div>
             <div className="min-w-0">
               <h1 className="text-lg sm:text-xl font-display font-bold tracking-tight text-white uppercase leading-tight">
-                CYBER IN <span className="text-[#F59E0B]">QUANTUM HUB</span>
+                CYBER <span className="text-[#F59E0B]">QUANTUM HUB</span>
               </h1>
               <p className="text-xs text-slate-400 max-w-4xl leading-snug truncate">
                 {ui.headerSubtitle}
@@ -940,10 +1009,330 @@ export default function CyberQuantumHub({
               onChangeProfile={handleOpenProfileChanger}
             />
 
+            {/* Two Primary Hub Environments */}
+            <div
+              id="cyber-hub-env-switcher"
+              className="grid grid-cols-1 md:grid-cols-2 gap-3"
+            >
+              <button
+                id="cyber-hub-env-info-btn"
+                type="button"
+                onClick={() => {
+                  setHubEnv('info');
+                  setInlineToolTarget(null);
+                }}
+                className={`flex items-start gap-3 p-4 rounded-2xl border-2 text-left transition-all cursor-pointer ${
+                  hubEnv === 'info'
+                    ? 'bg-[#0E1E2E] border-[#06B6D4] text-white shadow-lg shadow-cyan-950/40'
+                    : 'bg-[#0B111A] border-slate-800 text-slate-300 hover:border-slate-600'
+                }`}
+              >
+                <div
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                    hubEnv === 'info'
+                      ? 'bg-[#06B6D4]/20 text-[#06B6D4]'
+                      : 'bg-slate-800 text-slate-400'
+                  }`}
+                >
+                  <BookOpen className="w-5 h-5" />
+                </div>
+                <div className="min-w-0 space-y-1">
+                  <p className="text-sm sm:text-base font-display font-bold tracking-tight uppercase">
+                    {pick10(HUB_ENV_I18N.envInfoTitle, language)}
+                  </p>
+                  <p className="text-xs text-slate-400 leading-snug">
+                    {pick10(HUB_ENV_I18N.envInfoDesc, language)}
+                  </p>
+                </div>
+              </button>
+
+              <button
+                id="cyber-hub-env-ops-btn"
+                type="button"
+                onClick={() => {
+                  setHubEnv('ops');
+                  setInlineToolTarget(null);
+                }}
+                className={`flex items-start gap-3 p-4 rounded-2xl border-2 text-left transition-all cursor-pointer ${
+                  hubEnv === 'ops'
+                    ? 'bg-[#111E1B] border-[#10B981] text-white shadow-lg shadow-emerald-950/40'
+                    : 'bg-[#0B111A] border-slate-800 text-slate-300 hover:border-slate-600'
+                }`}
+              >
+                <div
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                    hubEnv === 'ops'
+                      ? 'bg-[#10B981]/20 text-[#10B981]'
+                      : 'bg-slate-800 text-slate-400'
+                  }`}
+                >
+                  <Wrench className="w-5 h-5" />
+                </div>
+                <div className="min-w-0 space-y-1">
+                  <p className="text-sm sm:text-base font-display font-bold tracking-tight uppercase">
+                    {pick10(HUB_ENV_I18N.envOpsTitle, language)}
+                  </p>
+                  <p className="text-xs text-slate-400 leading-snug">
+                    {pick10(HUB_ENV_I18N.envOpsDesc, language)}
+                  </p>
+                </div>
+              </button>
+            </div>
+
+            {hubEnv === 'ops' ? (
+              <div className="space-y-4">
+                <DataHandlingNotice noticeKey="cyber_hub" compact />
+                <Suspense fallback={<SubPageLoadingFallback />}>
+                  <OperationalServicesView
+                    profileId={activeProfileId}
+                    opsState={opsState}
+                    onUpdateState={handleUpdateOpsState}
+                    cbomSummary={cbomSummary}
+                    onOpenTool={handleOpenTool}
+                    onOpenModuleById={handleOpenLinkedModule}
+                  />
+                </Suspense>
+
+                {inlineToolTarget && (
+                  <section
+                    id="cyber-inline-tool-panel"
+                    className="scroll-mt-4 rounded-xl border-2 border-[#06B6D4]/75 bg-[#06090E] overflow-hidden"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-[#0B111A] border-b border-slate-800">
+                      <div className="flex flex-wrap items-center gap-2 text-xs font-mono min-w-0">
+                        <span className="px-2 py-0.5 rounded bg-[#06B6D4]/20 border border-[#06B6D4]/60 text-[#06B6D4] font-bold uppercase tracking-wide">
+                          {w10('inlineToolBadge')}
+                        </span>
+                        <span className="text-white font-bold truncate">
+                          {INLINE_TOOL_LABELS[inlineToolTarget]}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setInlineToolTarget(null);
+                          setCbomSummary(readStoredCbomSummary());
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0E1621] hover:bg-slate-800 border border-slate-700 text-[11px] font-mono font-semibold text-slate-200 hover:text-white cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                        <span>{w10('closeInlineToolBtn')}</span>
+                      </button>
+                    </div>
+                    <div className="p-3 sm:p-5">
+                      <Suspense fallback={<SubPageLoadingFallback />}>
+                        {inlineToolTarget === 'pqc_cbom' ? (
+                          <CbomScanner
+                            onBack={() => {
+                              setInlineToolTarget(null);
+                              setCbomSummary(readStoredCbomSummary());
+                            }}
+                          />
+                        ) : inlineToolTarget === 'pqc_locker' ? (
+                          <QuantumLocker onBack={() => setInlineToolTarget(null)} />
+                        ) : inlineToolTarget === 'pqc_keygen' ? (
+                          <QuantumKeyGen onBack={() => setInlineToolTarget(null)} />
+                        ) : inlineToolTarget === 'pqc_chat' ? (
+                          <div className="max-h-[78vh] overflow-y-auto">
+                            <QuantumChat onBack={() => setInlineToolTarget(null)} />
+                          </div>
+                        ) : inlineToolTarget === 'send_to_ibm' ? (
+                          <div className="max-h-[78vh] overflow-y-auto">
+                            <IBMQuantumInterface onBack={() => setInlineToolTarget(null)} />
+                          </div>
+                        ) : inlineToolTarget === 'send_to_dama' ? (
+                          <div className="max-h-[78vh] overflow-y-auto">
+                            <SendToDamaInterface onBack={() => setInlineToolTarget(null)} />
+                          </div>
+                        ) : inlineToolTarget === 'agent_ai' ? (
+                          <div className="max-h-[78vh] overflow-y-auto">
+                            <TestPage
+                              currentUser={currentUser}
+                              onBack={() => setInlineToolTarget(null)}
+                              onOpenIbm={() => handleOpenTool('send_to_ibm')}
+                              setSharedQasm={setSharedQasm}
+                            />
+                          </div>
+                        ) : null}
+                      </Suspense>
+                    </div>
+                  </section>
+                )}
+              </div>
+            ) : (
             <div
               id="cyber-hub-active-wizard"
               className="bg-[#0B111A] border border-slate-700/90 rounded-2xl p-4 sm:p-6 space-y-5"
             >
+              <DataHandlingNotice noticeKey="cyber_hub" compact />
+              {/* 3 Visible Informational Views: Per Urgenza | Per Step (6 fasi) | Per Normativa */}
+              <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-slate-800">
+                {(
+                  [
+                    {
+                      id: 'urgency' as const,
+                      label: pick10(HUB_ENV_I18N.viewByUrgency, language),
+                      icon: <Compass className="w-3.5 h-3.5" />,
+                    },
+                    {
+                      id: 'step' as const,
+                      label: pick10(HUB_ENV_I18N.viewByStep, language),
+                      icon: <Layers className="w-3.5 h-3.5" />,
+                    },
+                    {
+                      id: 'regulation' as const,
+                      label: pick10(HUB_ENV_I18N.viewByRegulation, language),
+                      icon: <Scale className="w-3.5 h-3.5" />,
+                    },
+                  ]
+                ).map((v) => (
+                  <button
+                    key={v.id}
+                    id={`cyber-info-view-${v.id}`}
+                    type="button"
+                    onClick={() => setInfoViewMode(v.id)}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-mono font-bold border transition-colors cursor-pointer ${
+                      infoViewMode === v.id
+                        ? 'bg-[#06B6D4]/20 border-[#06B6D4] text-[#67E8F9]'
+                        : 'bg-[#0E1621] border-slate-700 text-slate-300 hover:border-slate-500'
+                    }`}
+                  >
+                    {v.icon}
+                    <span>{v.label}</span>
+                  </button>
+                ))}
+              </div>
+
+              {infoViewMode === 'step' && (
+                <div id="cyber-hub-view-steps" className="space-y-4">
+                  {STEP_6_PHASES_I18N.map((phase) => {
+                    const phaseMods = phase.codes
+                      .map((code) => CYBER_HUB_MODULES.find((m) => m.code === code))
+                      .filter((m): m is CyberHubModule => !!m)
+                      .sort((a, b) => {
+                        if (!activeProfileId) return a.id - b.id;
+                        return (
+                          relevanceRank(getModuleRelevance(a.code, activeProfileId)) -
+                          relevanceRank(getModuleRelevance(b.code, activeProfileId))
+                        );
+                      });
+                    return (
+                      <section
+                        key={phase.id}
+                        className="rounded-xl bg-[#0E1621] border border-slate-800 p-4 space-y-3"
+                      >
+                        <div>
+                          <h3 className="text-sm font-display font-bold text-white">
+                            {pick10(phase.title, language)}
+                          </h3>
+                          <p className="text-xs text-slate-400 mt-0.5">
+                            {pick10(phase.desc, language)}
+                          </p>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                          {phaseMods.map((raw) => {
+                            const loc = localizeCyberModule(raw, language);
+                            const rel = getRelevanceBadge(raw.code);
+                            const isAct = raw.status === 'ATTIVO';
+                            return (
+                              <button
+                                key={raw.id}
+                                type="button"
+                                onClick={() => handleOpenLinkedModule(raw.id)}
+                                className="flex flex-col gap-1.5 p-3 rounded-lg bg-[#0B111A] hover:bg-slate-800/80 border border-slate-800 hover:border-[#06B6D4]/60 text-left transition-colors cursor-pointer"
+                              >
+                                <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
+                                  <span className="font-bold text-[#06B6D4]">{raw.code}</span>
+                                  <span className={isAct ? 'text-[#00E676]' : 'text-slate-400'}>
+                                    {getLocalizedStatus(raw.status, ui)}
+                                  </span>
+                                  {rel && (
+                                    <span className={`px-1.5 py-0.5 rounded border ${rel.cls}`}>
+                                      {rel.label}
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-xs font-semibold text-white line-clamp-2">
+                                  {loc.title}
+                                </p>
+                                <p className="text-[10px] font-mono text-slate-400">
+                                  {ui.tabs[raw.tab] ?? raw.tab} · {getLocalizedUrgency(raw.urgency, ui)}
+                                </p>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </section>
+                    );
+                  })}
+                </div>
+              )}
+
+              {infoViewMode === 'regulation' && (
+                <div id="cyber-hub-view-regulations" className="space-y-4">
+                  {orderedRegulations.map((reg) => {
+                    const regMods = CYBER_HUB_MODULES.filter((m) =>
+                      m.regulations.includes(reg)
+                    ).sort((a, b) => {
+                      if (!activeProfileId) return a.id - b.id;
+                      return (
+                        relevanceRank(getModuleRelevance(a.code, activeProfileId)) -
+                        relevanceRank(getModuleRelevance(b.code, activeProfileId))
+                      );
+                    });
+                    if (regMods.length === 0) return null;
+                    return (
+                      <section
+                        key={reg}
+                        className="rounded-xl bg-[#0E1621] border border-slate-800 p-4 space-y-3"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-sm font-display font-bold text-[#FBBF24]">{reg}</h3>
+                          <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+                            {regMods.length}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                          {regMods.map((raw) => {
+                            const loc = localizeCyberModule(raw, language);
+                            const rel = getRelevanceBadge(raw.code);
+                            const isAct = raw.status === 'ATTIVO';
+                            return (
+                              <button
+                                key={`${reg}-${raw.id}`}
+                                type="button"
+                                onClick={() => handleOpenLinkedModule(raw.id)}
+                                className="flex flex-col gap-1.5 p-3 rounded-lg bg-[#0B111A] hover:bg-slate-800/80 border border-slate-800 hover:border-[#F59E0B]/60 text-left transition-colors cursor-pointer"
+                              >
+                                <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
+                                  <span className="font-bold text-[#06B6D4]">{raw.code}</span>
+                                  <span className={isAct ? 'text-[#00E676]' : 'text-slate-400'}>
+                                    {getLocalizedStatus(raw.status, ui)}
+                                  </span>
+                                  {rel && (
+                                    <span className={`px-1.5 py-0.5 rounded border ${rel.cls}`}>
+                                      {rel.label}
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-xs font-semibold text-white line-clamp-2">
+                                  {loc.title}
+                                </p>
+                                <p className="text-[10px] font-mono text-slate-400">
+                                  {ui.tabs[raw.tab] ?? raw.tab} · {getLocalizedUrgency(raw.urgency, ui)}
+                                </p>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </section>
+                    );
+                  })}
+                </div>
+              )}
+
+              {infoViewMode === 'urgency' && (
+              <>
               {/* Compact Urgency-by-Profile Navigation Bar */}
               <section className="space-y-3 pb-4 border-b border-slate-800">
                 <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -1071,7 +1460,7 @@ export default function CyberQuantumHub({
                 </section>
 
                 <nav
-                  aria-label="CYBER IN QUANTUM HUB"
+                  aria-label="Cyber Quantum Hub"
                   className="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-slate-800"
                 >
                   {CYBER_HUB_TABS.map((tab) => {
@@ -1245,6 +1634,14 @@ export default function CyberQuantumHub({
                             <span>{w10('doneBadge')}</span>
                           </span>
                         )}
+                        {(() => {
+                          const rel = getRelevanceBadge(expandedMod.code);
+                          return rel ? (
+                            <span className={`px-2 py-0.5 rounded border font-semibold ${rel.cls}`}>
+                              {rel.label}
+                            </span>
+                          ) : null;
+                        })()}
                         <span className="text-slate-500 tabular-nums">{expandedMod.code}</span>
                       </div>
 
@@ -1527,7 +1924,10 @@ export default function CyberQuantumHub({
                 </button>
               </div>
             )}
+              </>
+              )}
             </div>
+            )}
           </div>
         )}
       </div>

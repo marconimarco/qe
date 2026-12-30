@@ -6,7 +6,7 @@ import { buildCyberHubReportModel, sanitizeForPdf } from '../../lib/cyberHubPdfR
 import { LanguageCode } from '../../types';
 import { computeBcgPqcBudget } from '../../components/cyberHub/BcgPqcCostSubPage';
 
-test('CYBER IN QUANTUM HUB dataset matches exact 52-module counts, zero duplicates, action plans, and tab totals', () => {
+test('CYBER QUANTUM HUB dataset matches exact 52-module counts, zero duplicates, action plans, and tab totals', () => {
   assert.equal(CYBER_HUB_MODULES.length, 52);
 
   const uniqueIds = new Set(CYBER_HUB_MODULES.map((m) => m.id));
@@ -218,7 +218,8 @@ test('10-profile layer covers all 52 modules, all 10 languages, reorders without
     now: new Date('2026-12-25T10:00:00Z'),
   });
   assert.equal(bankReport.profileId, 'banca-finanza');
-  assert.equal(bankReport.profileLabel, 'Banca / Finanza');
+  assert.equal(bankReport.profileLabel, 'Banca-finanza (CISO, Risk, Pagamenti, Quantum Lead)');
+  assert.equal(bankReport.fileName, 'CYBER_QUANTUM_HUB_Report_Moduli_Informativi_IT_2026-12-25.pdf');
   assert.deepEqual(
     bankReport.nextActions.map((a) => a.code),
     bankTop5

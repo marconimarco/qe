@@ -1,4 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
+import DataHandlingNotice from '../DataHandlingNotice';
+import { UPLOAD_LIMIT_HINT_I18N } from '../../lib/dataHandlingStrings';
+import { pick10 } from '../../lib/cyberHubSubpageI18n';
 import { motion } from 'motion/react';
 import {
   Lock,
@@ -454,8 +457,8 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
             </button>
           </div>
         ) : (
-          <p className="text-[9px] text-gray-600 mt-1 font-mono uppercase">
-            {t('locker_max_file_info')}
+          <p className="text-[11px] text-amber-300/90 mt-1 font-mono text-center">
+            {pick10(UPLOAD_LIMIT_HINT_I18N.locker, language)}
           </p>
         )}
       </div>
@@ -543,6 +546,9 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
             <FileText className="w-7 h-7 text-cyan-400" />
             <span className="text-xs font-mono font-bold text-white uppercase">
               {t('locker_load_vault')}
+            </span>
+            <span className="text-[11px] font-mono text-amber-300/90">
+              {pick10(UPLOAD_LIMIT_HINT_I18N.locker, language)}
             </span>
             {decryptPayload && (
               <span className="text-[11px] font-mono text-emerald-300">
@@ -1223,6 +1229,8 @@ export default function QuantumLocker({ onBack }: { onBack?: (forceHome?: boolea
           </button>
         </div>
       </div>
+
+      <DataHandlingNotice noticeKey="locker" compact />
 
       {/* Guided Wizard containing ALL Encrypt & Decrypt inputs and results inside the steps */}
       <PqcGuidedWizard

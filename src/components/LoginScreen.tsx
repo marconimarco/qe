@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import DataHandlingNotice from './DataHandlingNotice';
 import {
   Key,
   Lock,
@@ -231,6 +232,8 @@ export default function LoginScreen({
             Quantum Engine
           </h1>
         </div>
+
+        <DataHandlingNotice noticeKey="account" compact className="mb-4" />
 
         {/* Login / Access Request Box */}
         <div className="bg-gradient-to-b from-[#0f172a]/95 to-[#0b0f19]/95 border border-quantum-primary/50 rounded-3xl p-5 sm:p-8 shadow-2xl backdrop-blur-xl relative overflow-hidden login-pulse-border">

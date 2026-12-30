@@ -1,6 +1,9 @@
 import { EndInterviewResultsView } from "./EndInterviewModal";
 import QuantumParticleCanvas from "./QuantumParticleCanvas";
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import DataHandlingNotice from './DataHandlingNotice';
+import { UPLOAD_LIMIT_HINT_I18N } from '../lib/dataHandlingStrings';
+import { pick10 } from '../lib/cyberHubSubpageI18n';
 import { 
   ArrowLeft, Terminal, Loader2, Sparkles, Cpu, RotateCcw, 
   CheckCircle2, Layers, Zap, Shield, Database, Activity, Compass, 
@@ -2651,6 +2654,8 @@ ${ui.quantumFooterHint}`;
         </div>
       </div>
 
+      <DataHandlingNotice noticeKey="agent_ai" compact className="shrink-0 mx-2 sm:mx-4 mt-2" />
+
       <div className="flex flex-1 min-h-0 overflow-hidden justify-center bg-slate-950/50 w-full px-2 sm:px-4 py-2 sm:py-3">
         <div className="w-full max-w-[1480px] mx-auto h-full min-h-0 flex flex-col border border-white/15 rounded-2xl relative bg-slate-950/90 shadow-[0_10px_50px_rgba(0,0,0,0.85)] overflow-hidden">
           {currentPhase !== '5_done' && (
@@ -2822,7 +2827,8 @@ ${ui.quantumFooterHint}`;
                   <div className="sticky top-0 bg-slate-900/95 backdrop-blur-md py-1.5 z-10 flex flex-col gap-2.5 border-b border-white/10 pb-3">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between text-xs font-mono text-cyan-300 font-semibold gap-1">
                       <span className="flex items-center gap-1.5">
-                        <Compass className="w-3.5 h-3.5 text-amber-400" /> {ui.chooseScenarioFor} {displaySelectedSector}:
+                        <Compass className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                        <span>{`${ui.chooseScenarioFor} ${displaySelectedSector}:`}</span>
                       </span>
                       <span className="text-[11px] text-amber-300/80 font-normal">
                         {ui.infraNote}
@@ -3051,6 +3057,9 @@ ${ui.quantumFooterHint}`;
                     <Download className="w-4 h-4 text-cyan-400 animate-bounce shrink-0" />
                     <span>{ui.demoCsvBtn}</span>
                   </button>
+                  <p className="w-full text-center text-[11px] font-mono text-amber-300/90 -mt-3">
+                    {pick10(UPLOAD_LIMIT_HINT_I18N.agent_ai, language)}
+                  </p>
                 </div>
 
                 <div className="p-3 bg-gradient-to-r from-cyan-950/40 to-slate-900/60 border border-cyan-500/40 rounded-lg text-xs font-mono flex flex-col gap-1.5 shadow-sm">

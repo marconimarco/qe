@@ -1,4 +1,7 @@
 import React, { useState, useRef, useMemo, useEffect } from 'react';
+import DataHandlingNotice from '../DataHandlingNotice';
+import { UPLOAD_LIMIT_HINT_I18N } from '../../lib/dataHandlingStrings';
+import { pick10 } from '../../lib/cyberHubSubpageI18n';
 import {
   FileSearch,
   Upload,
@@ -268,6 +271,9 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
                   </div>
                   <p className="text-sm font-sans font-bold text-white">{ui.dropTitle}</p>
                   <p className="text-xs font-mono text-gray-400">{ui.dropSubtitle}</p>
+                  <p className="text-[11px] font-mono text-amber-300/90">
+                    {pick10(UPLOAD_LIMIT_HINT_I18N.cbom, language)}
+                  </p>
                 </div>
                 {errorMsg && (
                   <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs font-mono text-red-300 flex items-center gap-2">
@@ -309,7 +315,10 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
                       className="w-full bg-black/70 border border-white/15 rounded-xl px-3 py-2 text-xs font-mono text-white outline-none focus:border-quantum-primary"
                     />
                   </div>
-                  <div className="sm:col-span-8 flex items-end justify-end">
+                  <div className="sm:col-span-8 flex flex-col sm:flex-row sm:items-end justify-end gap-2">
+                    <span className="text-[11px] font-mono text-amber-300/90">
+                      {pick10(UPLOAD_LIMIT_HINT_I18N.cbom, language)}
+                    </span>
                     <button
                       id="cbom-scan-pasted-btn"
                       type="button"
@@ -475,6 +484,8 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
         </div>
       </div>
 
+      <DataHandlingNotice noticeKey="cbom" compact />
+
       {/* Guided Selection Wizard (Contains Upload / Paste / Preset panels individually inside Step 2) */}
       <PqcGuidedWizard
         id="cbom-guided-wizard"
@@ -488,8 +499,8 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
           report ? (
             <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs font-mono text-emerald-200">
               <span>
-                {report.summary.totalAssets} asset rilevati in {report.summary.totalFilesScanned} file · PQC Readiness:{' '}
-                <strong className="text-white tabular-nums">{report.summary.pqcReadinessPercent}%</strong>
+                {ui.kpiAssetsLabel}: <strong className="text-white tabular-nums">{report.summary.totalAssets}</strong> ({ui.kpiAssetsSub(report.summary.totalFilesScanned)}) ·{' '}
+                <strong className="text-white tabular-nums">{ui.kpiSafeSub(report.summary.pqcReadinessPercent)}</strong>
               </span>
               <button
                 type="button"

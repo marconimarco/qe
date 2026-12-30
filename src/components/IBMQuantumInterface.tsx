@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
+import DataHandlingNotice from './DataHandlingNotice';
+import { pick10, type L10 } from '../lib/cyberHubSubpageI18n';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   ArrowLeft, 
@@ -32,13 +34,19 @@ import {
 import { useTranslation } from '../lib/TranslationContext';
 import { clientEncryptVault, clientDecryptVault } from '../lib/pqc/clientPqcFallback';
 
+// Order: [it, en, zh, ja, ko, de, fr, es, ru, uk]
+const IBM_CHECK_QPU_I18N: Record<'idle' | 'busy', L10> = {
+  idle: ['Verifica QPU', 'Check QPU', '检查 QPU', 'QPU確認', 'QPU 확인', 'QPU prüfen', 'Vérifier QPU', 'Verificar QPU', 'Проверить QPU', 'Перевірити QPU'],
+  busy: ['Verifica...', 'Checking...', '检查中...', '確認中...', '확인 중...', 'Prüfung...', 'Vérification...', 'Verificando...', 'Проверка...', 'Перевірка...'],
+};
+
 interface Props {
   onBack: () => void;
   initialCode?: string;
 }
 
 export default function IBMQuantumInterface({ onBack, initialCode }: Props) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const [circuitCode, setCircuitCode] = useState<string>(initialCode || `// Quantum Circuit Example (OpenQASM 2.0)
 OPENQASM 2.0;
 include "qelib1.inc";
@@ -702,17 +710,17 @@ measure q -> c;`);
   return (
     <div className="flex flex-col flex-1 min-h-0 w-full max-w-7xl mx-auto px-3 sm:px-6 pt-2 sm:pt-3 pb-14 sm:pb-16 relative text-white overflow-hidden">
       {/* Title block */}
-      <nav className="shrink-0 flex items-center justify-between mb-2 border-b border-white/5 pb-2">
+      <nav className="shrink-0 flex flex-wrap items-center justify-between gap-2 mb-2 border-b border-white/5 pb-2">
         <button 
           onClick={onBack}
-          className="flex items-center gap-2 text-gray-400 hover:text-quantum-primary transition-colors py-1 group cursor-pointer"
+          className="flex items-center gap-2 text-gray-400 hover:text-quantum-primary transition-colors py-1 group cursor-pointer min-w-0"
         >
-          <ArrowLeft className="w-4 h-4 sm:w-5 h-5 group-hover:-translate-x-1 transition-transform" />
-          <span className="font-mono text-[10px] sm:text-xs tracking-widest uppercase">{t('ibm_back_home')}</span>
+          <ArrowLeft className="w-4 h-4 sm:w-5 h-5 group-hover:-translate-x-1 transition-transform shrink-0" />
+          <span className="font-mono text-[10px] sm:text-xs tracking-widest uppercase truncate">{t('ibm_back_home')}</span>
         </button>
-        <div className="flex items-center gap-2 px-3 py-1 bg-quantum-primary/10 border border-quantum-primary/30 rounded-full">
-          <Cpu className="w-3.5 h-3.5 text-quantum-primary animate-pulse" />
-          <span className="font-mono text-[9px] uppercase tracking-widest text-quantum-primary">{t('ibm_system_status_ready')}</span>
+        <div className="flex items-center gap-1.5 px-2.5 py-1 bg-quantum-primary/10 border border-quantum-primary/30 rounded-full shrink-0 max-w-full">
+          <Cpu className="w-3.5 h-3.5 text-quantum-primary animate-pulse shrink-0" />
+          <span className="font-mono text-[9px] uppercase tracking-wider sm:tracking-widest text-quantum-primary truncate">{t('ibm_system_status_ready')}</span>
         </div>
       </nav>
 
@@ -727,19 +735,19 @@ measure q -> c;`);
         </div>
 
         {/* PQC Global Mode Toggle */}
-        <div className="bg-black/60 border border-quantum-primary/30 px-3 py-2 rounded-2xl backdrop-blur-md flex items-center justify-between gap-4 shrink-0 shadow-[0_0_25px_rgba(0,242,255,0.1)]">
-          <div className="flex items-center gap-2.5">
-            <div className={`p-2 rounded-xl border transition-all ${usePqc ? 'bg-quantum-primary/20 border-quantum-primary text-quantum-primary shadow-[0_0_15px_rgba(0,242,255,0.3)]' : 'bg-white/5 border-white/10 text-gray-500'}`}>
+        <div className="bg-black/60 border border-quantum-primary/30 px-3 py-2 rounded-2xl backdrop-blur-md flex items-center justify-between gap-3 w-full md:w-auto md:shrink-0 min-w-0 shadow-[0_0_25px_rgba(0,242,255,0.1)]">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className={`p-2 rounded-xl border transition-all shrink-0 ${usePqc ? 'bg-quantum-primary/20 border-quantum-primary text-quantum-primary shadow-[0_0_15px_rgba(0,242,255,0.3)]' : 'bg-white/5 border-white/10 text-gray-500'}`}>
               <Lock className="w-4 h-4" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <span className="font-mono text-xs font-black uppercase text-white tracking-wider">{t('ibm_pqc_encryption')}</span>
                 <span className={`text-[8px] font-mono px-2 py-0.5 rounded uppercase font-bold ${usePqc ? 'bg-green-500/20 text-green-400 border border-green-500/30' : 'bg-gray-800 text-gray-400'}`}>
                   {usePqc ? t('ibm_nist_fips') : 'OFF'}
                 </span>
               </div>
-              <p className="text-[9px] font-mono text-gray-400">{t('ibm_ml_kem_aes')}</p>
+              <p className="text-[9px] font-mono text-gray-400 truncate">{t('ibm_ml_kem_aes')}</p>
             </div>
           </div>
 
@@ -756,6 +764,8 @@ measure q -> c;`);
         </div>
       </div>
 
+      <DataHandlingNotice noticeKey="ibm" compact className="shrink-0 mb-2.5" />
+
       <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch overflow-y-auto lg:overflow-hidden scrollbar-hide">
         {/* Left column: Inputs */}
         <div className="lg:col-span-7 flex flex-col gap-3 min-h-0">
@@ -764,20 +774,20 @@ measure q -> c;`);
               ? 'border-amber-500/80 shadow-[0_0_25px_rgba(245,158,11,0.2)]'
               : 'border-white/10 hover:border-quantum-primary/30'
           }`}>
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <h3 className="text-xs font-black uppercase tracking-widest text-white font-mono flex items-center gap-2">
-                <Key className="w-4 h-4 text-quantum-primary" />
-                {t('ibm_api_key_token')}
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h3 className="text-xs font-black uppercase tracking-widest text-white font-mono flex items-center gap-2 min-w-0">
+                <Key className="w-4 h-4 text-quantum-primary shrink-0" />
+                <span className="truncate">{t('ibm_api_key_token')}</span>
               </h3>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                 <button
                   type="button"
                   onClick={handleCheckBackends}
                   disabled={isCheckingBackends}
-                  className="text-[9px] font-mono px-2 py-0.5 rounded bg-quantum-primary/10 hover:bg-quantum-primary/20 border border-quantum-primary/30 text-quantum-primary transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  className="text-[9px] font-mono px-2 py-1 rounded bg-quantum-primary/10 hover:bg-quantum-primary/20 border border-quantum-primary/30 text-quantum-primary transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-50"
                 >
                   <RefreshCw className={`w-2.5 h-2.5 ${isCheckingBackends ? 'animate-spin' : ''}`} />
-                  {isCheckingBackends ? 'Verifica...' : 'Verifica QPU'}
+                  {pick10(isCheckingBackends ? IBM_CHECK_QPU_I18N.busy : IBM_CHECK_QPU_I18N.idle, language)}
                 </button>
                 <a 
                   href="https://quantum.cloud.ibm.com/" 
@@ -823,7 +833,7 @@ measure q -> c;`);
                 <select
                   value={selectedBackend}
                   onChange={(e) => setSelectedBackend(e.target.value)}
-                  className="bg-black/70 border border-white/15 rounded-lg px-2 py-1 text-[10px] font-mono text-quantum-primary focus:border-quantum-primary focus:outline-none max-w-[215px]"
+                  className="bg-black/70 border border-white/15 rounded-lg px-2 py-1 text-[10px] font-mono text-quantum-primary focus:border-quantum-primary focus:outline-none w-full sm:w-auto sm:max-w-[215px]"
                 >
                   <option value="auto">{t('ibm_backend_auto')}</option>
                   {availableBackends.map((b) => (
@@ -929,7 +939,7 @@ measure q -> c;`);
                 if (validationState) setValidationState(null);
               }}
               placeholder={t('ibm_code_placeholder')}
-              className="flex-1 min-h-0 w-full bg-quantum-bg border border-white/10 rounded-xl p-3 text-xs font-mono text-white leading-relaxed focus:border-quantum-primary focus:outline-none focus:ring-1 focus:ring-quantum-primary/20 resize-none scrollbar-hide"
+              className="flex-1 min-h-[180px] lg:min-h-0 w-full bg-quantum-bg border border-white/10 rounded-xl p-3 text-xs font-mono text-white leading-relaxed focus:border-quantum-primary focus:outline-none focus:ring-1 focus:ring-quantum-primary/20 resize-y lg:resize-none scrollbar-hide"
             />
 
             {validationState && (
@@ -964,12 +974,12 @@ measure q -> c;`);
                 )}
               </div>
               
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
                 <button
                   type="button"
                   onClick={handleValidateCircuit}
                   disabled={isValidating || isLoading}
-                  className="px-3 py-2 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-[10px] font-mono font-bold uppercase tracking-wider text-gray-200 transition-colors cursor-pointer disabled:opacity-50"
+                  className="flex-1 sm:flex-none px-3 py-2 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-[10px] font-mono font-bold uppercase tracking-wider text-gray-200 transition-colors cursor-pointer disabled:opacity-50"
                 >
                   {isValidating ? t('ibm_validating_btn') : t('ibm_validate_qasm_btn')}
                 </button>
@@ -977,14 +987,14 @@ measure q -> c;`);
                 <button 
                   onClick={executeSend}
                   disabled={isLoading}
-                  className="btn-quantum bg-quantum-primary/10 flex items-center justify-center gap-2 px-5 py-2 disabled:opacity-50 disabled:cursor-not-allowed uppercase font-black text-xs tracking-widest text-quantum-primary hover:text-quantum-bg font-mono cursor-pointer"
+                  className="flex-1 sm:flex-none btn-quantum bg-quantum-primary/10 flex items-center justify-center gap-2 px-4 sm:px-5 py-2 disabled:opacity-50 disabled:cursor-not-allowed uppercase font-black text-xs tracking-wider sm:tracking-widest text-quantum-primary hover:text-quantum-bg font-mono cursor-pointer"
                 >
                   {isLoading ? (
-                    <RefreshCw className="w-4 h-4 animate-spin text-quantum-primary group-hover:text-quantum-bg" />
+                    <RefreshCw className="w-4 h-4 animate-spin text-quantum-primary group-hover:text-quantum-bg shrink-0" />
                   ) : (
-                    <Play className="w-4 h-4 text-quantum-primary group-hover:text-quantum-bg fill-current" />
+                    <Play className="w-4 h-4 text-quantum-primary group-hover:text-quantum-bg fill-current shrink-0" />
                   )}
-                  {usePqc ? t('ibm_send_encrypted_btn') : t('ibm_send_code_btn')}
+                  <span className="truncate">{usePqc ? t('ibm_send_encrypted_btn') : t('ibm_send_code_btn')}</span>
                 </button>
               </div>
             </div>
@@ -1097,11 +1107,11 @@ measure q -> c;`);
           </div>
 
           {/* Job Details & Calculated Quantum Registers */}
-          <div className="quantum-card bg-black/40 border-white/10 p-3.5 sm:p-4 flex flex-col flex-1 min-h-0 overflow-hidden">
-            <div className="shrink-0 flex items-center justify-between gap-2 mb-3">
-              <h3 className="text-xs font-black uppercase tracking-widest text-white font-mono flex items-center gap-2">
-                <Clock className="w-4 h-4 text-quantum-primary" />
-                {t('ibm_register_status_results')}
+          <div className="quantum-card bg-black/40 border-white/10 p-3.5 sm:p-4 flex flex-col flex-1 min-h-[260px] lg:min-h-0 overflow-hidden">
+            <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h3 className="text-xs font-black uppercase tracking-widest text-white font-mono flex items-center gap-2 min-w-0">
+                <Clock className="w-4 h-4 text-quantum-primary shrink-0" />
+                <span className="truncate">{t('ibm_register_status_results')}</span>
               </h3>
               <button
                 type="button"
@@ -1109,9 +1119,9 @@ measure q -> c;`);
                   fetchSavedJobs();
                   setShowHistoryDrawer(!showHistoryDrawer);
                 }}
-                className="text-[9px] font-mono px-2 py-1 rounded bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-quantum-primary transition-colors flex items-center gap-1 cursor-pointer"
+                className="text-[9px] font-mono px-2 py-1 rounded bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-quantum-primary transition-colors flex items-center gap-1 cursor-pointer shrink-0"
               >
-                <Layers className="w-3 h-3" />
+                <Layers className="w-3 h-3 shrink-0" />
                 {showHistoryDrawer ? t('ibm_close_history') : `${t('ibm_saved_jobs')} (${savedJobs.length})`}
               </button>
             </div>
@@ -1267,7 +1277,7 @@ measure q -> c;`);
 
               {finalResults ? (
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[10px] text-gray-400 uppercase font-mono">{t('ibm_state_measurement')} & {t('ibm_business_translation')}</span>
                     {pqcDecryptedResults ? (
                       <span className="text-[9px] text-green-400 font-bold flex items-center gap-1 bg-green-500/10 px-2 py-0.5 rounded border border-green-500/30 font-mono">
@@ -1336,7 +1346,7 @@ measure q -> c;`);
                         animate={{ opacity: 1, y: 0 }}
                         className="p-3.5 rounded-xl border border-indigo-500/25 bg-gradient-to-br from-[#0e162b] to-[#080d19] space-y-2.5 font-sans shadow-md"
                       >
-                        <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2">
                           <div className="flex items-center gap-2">
                             <div className="p-1 rounded-md bg-indigo-500/20 text-indigo-400">
                               <Zap className="w-3.5 h-3.5" />
@@ -1420,7 +1430,7 @@ measure q -> c;`);
 
                         {/* Top state badge with translation */}
                         <div className="bg-quantum-primary/10 border border-quantum-primary/30 p-2.5 rounded-lg space-y-1.5">
-                          <div className="flex items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
                               <Sparkles className="w-4 h-4 text-quantum-primary shrink-0 animate-pulse" />
                               <div>

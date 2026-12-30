@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, Shield, Edit3, Eye, Save, RotateCcw, Copy, Check, Download, FileText } from 'lucide-react';
+import DataHandlingNotice from './DataHandlingNotice';
 
 export const DEFAULT_PRIVACY_POLICY_TEXT = `===========================================================================
 ====
@@ -240,6 +241,10 @@ export default function PrivacyPolicyModal({
           >
             <X className="w-5 h-5" />
           </button>
+        </div>
+
+        <div className="px-4 sm:px-6 pt-3 pb-1 bg-black/25 border-b border-white/5 shrink-0">
+          <DataHandlingNotice noticeKey="account" compact />
         </div>
 
         {/* Toolbar */}

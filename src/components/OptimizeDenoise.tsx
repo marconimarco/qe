@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import DataHandlingNotice from './DataHandlingNotice';
 import { motion, AnimatePresence } from 'motion/react';
 import { useTranslation } from '../lib/TranslationContext';
 import {
@@ -325,6 +326,8 @@ qc.measure([0, 1, 2], [0, 1, 2])`);
           </p>
         </div>
       </div>
+
+      <DataHandlingNotice noticeKey="nisq" compact className="shrink-0" />
 
       <div className="shrink-0 grid grid-cols-1 min-[440px]:grid-cols-3 sm:flex sm:flex-wrap bg-white/5 border border-white/10 rounded-xl p-1 w-full sm:w-fit gap-1">
         <button

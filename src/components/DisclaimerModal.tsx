@@ -1,6 +1,32 @@
 import React, { useState, useEffect } from 'react';
 import { X, AlertTriangle, Edit3, Eye, Save, RotateCcw, Copy, Check, Download, FileText, ShieldCheck, Lock } from 'lucide-react';
 import { useTranslation } from '../lib/TranslationContext';
+import { pick10, type L10 } from '../lib/cyberHubSubpageI18n';
+
+// Order: [it, en, zh, ja, ko, de, fr, es, ru, uk]
+const LEGAL_UI: Record<string, L10> = {
+  prefix: ['Note Legali •', 'Legal Notes •', '法律声明 •', '法的通知 •', '법적 고지 •', 'Rechtliche Hinweise •', 'Mentions légales •', 'Notas Legales •', 'Правовая информация •', 'Правова інформація •'],
+  close: ['Chiudi', 'Close', '关闭', '閉じる', '닫기', 'Schließen', 'Fermer', 'Cerrar', 'Закрыть', 'Закрити'],
+  eulaTab: ['EULA (Licenza d’Uso)', 'EULA (License)', 'EULA（许可协议）', 'EULA（利用許諾）', 'EULA(라이선스)', 'EULA (Lizenz)', 'EULA (Licence)', 'EULA (Licencia)', 'EULA (Лицензия)', 'EULA (Ліцензія)'],
+  ndaTab: ['NDA (Riservatezza)', 'NDA (Confidentiality)', 'NDA（保密协议）', 'NDA（秘密保持）', 'NDA(비밀유지)', 'NDA (Vertraulichkeit)', 'NDA (Confidentialité)', 'NDA (Confidencialidad)', 'NDA (Конфиденциальность)', 'NDA (Конфіденційність)'],
+  preview: ['Anteprima', 'Preview', '预览', 'プレビュー', '미리보기', 'Vorschau', 'Aperçu', 'Vista previa', 'Предпросмотр', 'Попередній перегляд'],
+  editAdmin: ['Modifica Testo (Admin)', 'Edit Text (Admin)', '编辑文本（管理员）', 'テキスト編集（管理者）', '텍스트 편집(관리자)', 'Text bearbeiten (Admin)', 'Modifier le texte (Admin)', 'Editar Texto (Admin)', 'Изменить текст (Админ)', 'Редагувати текст (Адмін)'],
+  saveChanges: ['Salva Modifiche', 'Save Changes', '保存更改', '変更を保存', '변경사항 저장', 'Änderungen speichern', 'Enregistrer', 'Guardar Cambios', 'Сохранить изменения', 'Зберегти зміни'],
+  resetTitle: ['Ripristina testo predefinito di questa sezione', 'Reset this section to default', '将此部分重置为默认文本', 'このセクションをデフォルトに戻す', '이 섹션을 기본값으로 재설정', 'Diesen Abschnitt zurücksetzen', 'Réinitialiser cette section', 'Restablecer esta sección', 'Сбросить этот раздел', 'Скинути цей розділ'],
+  resetDefault: ['Ripristina Default', 'Reset Default', '恢复默认', 'デフォルトに戻す', '기본값 복원', 'Standard wiederherstellen', 'Réinitialiser', 'Restablecer', 'Сбросить', 'Скинути'],
+  confirmReset: ['Conferma Reset', 'Confirm Reset', '确认重置', 'リセット確定', '초기화 확인', 'Zurücksetzen bestätigen', 'Confirmer', 'Confirmar', 'Подтвердить сброс', 'Підтвердити скидання'],
+  cancel: ['Annulla', 'Cancel', '取消', 'キャンセル', '취소', 'Abbrechen', 'Annuler', 'Cancelar', 'Отмена', 'Скасувати'],
+  words: ['parole', 'words', '词', '語', '단어', 'Wörter', 'mots', 'palabras', 'слов', 'слів'],
+  chars: ['caratteri', 'characters', '字符', '文字', '문자', 'Zeichen', 'caractères', 'caracteres', 'символов', 'символів'],
+  copyTitle: ['Copia negli appunti', 'Copy to clipboard', '复制到剪贴板', 'クリップボードにコピー', '클립보드에 복사', 'In Zwischenablage kopieren', 'Copier dans le presse-papiers', 'Copiar al portapapeles', 'Копировать в буфер', 'Копіювати в буфер'],
+  copied: ['Copiato', 'Copied', '已复制', 'コピー済', '복사됨', 'Kopiert', 'Copié', 'Copiado', 'Скопировано', 'Скопійовано'],
+  copy: ['Copia', 'Copy', '复制', 'コピー', '복사', 'Kopieren', 'Copier', 'Copiar', 'Копировать', 'Копіювати'],
+  downloadTitle: ['Scarica file .txt', 'Download as .txt file', '下载 .txt 文件', '.txtファイルとしてダウンロード', '.txt 파일로 다운로드', 'Als .txt herunterladen', 'Télécharger en .txt', 'Descargar como .txt', 'Скачать .txt', 'Завантажити .txt'],
+  downloadTxt: ['Scarica TXT', 'Download TXT', '下载 TXT', 'TXT をダウンロード', 'TXT 다운로드', 'TXT herunterladen', 'Télécharger TXT', 'Descargar TXT', 'Скачать TXT', 'Завантажити TXT'],
+  savedLocal: ['Salvato nel browser (localStorage)', 'Saved persistently in local storage', '已保存在本地浏览器存储中', 'ブラウザのローカルストレージに保存', '브라우저 로컬 저장소에 저장됨', 'Lokal im Browser gespeichert', 'Enregistré dans le navigateur', 'Guardado localmente en el navegador', 'Сохранено локально в браузере', 'Збережено локально у браузері'],
+  placeholder: ['Inserisci o modifica il testo legale...', 'Enter or modify legal document text...', '输入或修改法律文本...', '法的文書のテキストを入力または編集...', '법률 문서 텍스트를 입력하거나 수정하세요...', 'Rechtstext eingeben oder bearbeiten...', 'Saisissez ou modifiez le texte juridique...', 'Introduce o modifica el texto legal...', 'Введите или измените юридический текст...', 'Введіть або змініть юридичний текст...'],
+  saveExit: ['Salva ed Esci', 'Save & Exit', '保存并退出', '保存して閉じる', '저장 후 닫기', 'Speichern & Schließen', 'Enregistrer et fermer', 'Guardar y Salir', 'Сохранить и выйти', 'Зберегти та вийти'],
+};
 
 export type LegalDocumentTab = 'disclaimer' | 'eula' | 'nda';
 
@@ -812,7 +838,7 @@ export default function DisclaimerModal({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[10px] font-mono uppercase tracking-widest text-gray-400">
-                  {isIt ? 'Note Legali •' : 'Legal Notes •'}
+                  {pick10(LEGAL_UI.prefix, language)}
                 </span>
                 <h2 className="text-sm sm:text-lg font-display font-bold uppercase tracking-wider text-white truncate">
                   {isIt ? activeConfig.titleIt : activeConfig.titleEn}
@@ -831,7 +857,7 @@ export default function DisclaimerModal({
             id="close-disclaimer-modal"
             onClick={onClose}
             className="p-2 hover:bg-white/10 text-gray-400 hover:text-white rounded-xl transition-colors cursor-pointer shrink-0"
-            title={isIt ? 'Chiudi' : 'Close'}
+            title={pick10(LEGAL_UI.close, language)}
           >
             <X className="w-5 h-5" />
           </button>
@@ -864,7 +890,7 @@ export default function DisclaimerModal({
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5 text-cyan-400" />
-            <span>{isIt ? 'EULA (Licenza d’Uso)' : 'EULA (License)'}</span>
+            <span>{pick10(LEGAL_UI.eulaTab, language)}</span>
           </button>
 
           <button
@@ -878,7 +904,7 @@ export default function DisclaimerModal({
             }`}
           >
             <Lock className="w-3.5 h-3.5 text-emerald-400" />
-            <span>{isIt ? 'NDA (Riservatezza)' : 'NDA (Confidentiality)'}</span>
+            <span>{pick10(LEGAL_UI.ndaTab, language)}</span>
           </button>
         </div>
 
@@ -897,12 +923,12 @@ export default function DisclaimerModal({
                 {isEditing ? (
                   <>
                     <Eye className="w-3.5 h-3.5" />
-                    <span>{isIt ? 'Anteprima' : 'Preview'}</span>
+                    <span>{pick10(LEGAL_UI.preview, language)}</span>
                   </>
                 ) : (
                   <>
                     <Edit3 className={`w-3.5 h-3.5 ${accentClasses.editIcon}`} />
-                    <span>{isIt ? 'Modifica Testo (Admin)' : 'Edit Text (Admin)'}</span>
+                    <span>{pick10(LEGAL_UI.editAdmin, language)}</span>
                   </>
                 )}
               </button>
@@ -914,7 +940,7 @@ export default function DisclaimerModal({
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-green-500/20 hover:bg-green-500/30 text-green-300 border border-green-500/40 transition-all font-bold cursor-pointer"
               >
                 <Save className="w-3.5 h-3.5" />
-                <span>{isIt ? 'Salva Modifiche' : 'Save Changes'}</span>
+                <span>{pick10(LEGAL_UI.saveChanges, language)}</span>
               </button>
             )}
 
@@ -922,10 +948,10 @@ export default function DisclaimerModal({
               <button
                 onClick={() => setConfirmReset(true)}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-red-500/20 text-gray-400 hover:text-red-300 border border-white/10 hover:border-red-500/30 transition-all cursor-pointer"
-                title={isIt ? 'Ripristina testo predefinito di questa sezione' : 'Reset this section to default'}
+                title={pick10(LEGAL_UI.resetTitle, language)}
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{isIt ? 'Ripristina Default' : 'Reset Default'}</span>
+                <span className="hidden sm:inline">{pick10(LEGAL_UI.resetDefault, language)}</span>
               </button>
             )}
 
@@ -935,13 +961,13 @@ export default function DisclaimerModal({
                   onClick={handleConfirmReset}
                   className="px-2.5 py-1.5 rounded-lg bg-red-500/25 hover:bg-red-500/35 text-red-200 border border-red-500/40 font-bold cursor-pointer"
                 >
-                  {isIt ? 'Conferma Reset' : 'Confirm Reset'}
+                  {pick10(LEGAL_UI.confirmReset, language)}
                 </button>
                 <button
                   onClick={() => setConfirmReset(false)}
                   className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 border border-white/10 cursor-pointer"
                 >
-                  {isIt ? 'Annulla' : 'Cancel'}
+                  {pick10(LEGAL_UI.cancel, language)}
                 </button>
               </div>
             )}
@@ -949,25 +975,25 @@ export default function DisclaimerModal({
 
           <div className="flex items-center gap-2">
             <span className="text-[10px] text-gray-500 hidden md:inline">
-              {wordCount} {isIt ? 'parole' : 'words'} • {charCount} {isIt ? 'caratteri' : 'characters'}
+              {wordCount} {pick10(LEGAL_UI.words, language)} • {charCount} {pick10(LEGAL_UI.chars, language)}
             </span>
 
             <button
               onClick={handleCopy}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 border border-white/10 transition-all cursor-pointer"
-              title={isIt ? 'Copia negli appunti' : 'Copy to clipboard'}
+              title={pick10(LEGAL_UI.copyTitle, language)}
             >
               {copied ? <Check className="w-3.5 h-3.5 text-green-400" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copied ? (isIt ? 'Copiato' : 'Copied') : (isIt ? 'Copia' : 'Copy')}</span>
+              <span>{copied ? pick10(LEGAL_UI.copied, language) : pick10(LEGAL_UI.copy, language)}</span>
             </button>
 
             <button
               onClick={handleDownload}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 border border-white/10 transition-all cursor-pointer"
-              title={isIt ? 'Scarica file .txt' : 'Download as .txt file'}
+              title={pick10(LEGAL_UI.downloadTitle, language)}
             >
               <Download className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{isIt ? 'Scarica TXT' : 'Download TXT'}</span>
+              <span className="hidden sm:inline">{pick10(LEGAL_UI.downloadTxt, language)}</span>
             </button>
           </div>
         </div>
@@ -983,9 +1009,9 @@ export default function DisclaimerModal({
 
           {isEditing ? (
             <div className="h-full flex flex-col space-y-2">
-              <div className={`flex items-center justify-between text-[11px] ${accentClasses.editIcon}`}>
+              <div className={`flex flex-wrap items-center justify-between gap-2 text-[11px] ${accentClasses.editIcon}`}>
                 <span>{isIt ? activeConfig.editBannerIt : activeConfig.editBannerEn}</span>
-                <span>{isIt ? 'Salvato nel browser (localStorage)' : 'Saved persistently in local storage'}</span>
+                <span>{pick10(LEGAL_UI.savedLocal, language)}</span>
               </div>
               <textarea
                 value={currentText}
@@ -997,7 +1023,7 @@ export default function DisclaimerModal({
                 }
                 rows={24}
                 className={`w-full h-[55vh] p-4 bg-black/70 border rounded-xl font-mono text-xs text-gray-200 focus:outline-none focus:ring-2 resize-none leading-relaxed ${accentClasses.textareaBorder}`}
-                placeholder={isIt ? 'Inserisci o modifica il testo legale...' : 'Enter or modify legal document text...'}
+                placeholder={pick10(LEGAL_UI.placeholder, language)}
               />
             </div>
           ) : (
@@ -1024,14 +1050,14 @@ export default function DisclaimerModal({
                 onClick={handleSave}
                 className={`px-4 py-1.5 font-bold uppercase text-xs rounded-xl transition-colors cursor-pointer ${accentClasses.saveExitBtn}`}
               >
-                {isIt ? 'Salva ed Esci' : 'Save & Exit'}
+                {pick10(LEGAL_UI.saveExit, language)}
               </button>
             )}
             <button
               onClick={onClose}
               className="px-4 py-1.5 bg-white/10 hover:bg-white/20 text-white font-medium text-xs rounded-xl transition-colors cursor-pointer"
             >
-              {isIt ? 'Chiudi' : 'Close'}
+              {pick10(LEGAL_UI.close, language)}
             </button>
           </div>
         </div>

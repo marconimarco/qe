@@ -1,0 +1,203 @@
+import type { L10 } from './cyberHubSubpageI18n';
+
+export type DataHandlingNoticeKey =
+  | 'cbom'
+  | 'locker'
+  | 'keygen'
+  | 'chat'
+  | 'agent_ai'
+  | 'cineca'
+  | 'ibm'
+  | 'nisq'
+  | 'cyber_hub'
+  | 'account';
+
+export type UploadLimitHintKey = 'cbom' | 'locker' | 'agent_ai' | 'cineca_csv';
+
+// Order: [it, en, zh, ja, ko, de, fr, es, ru, uk]
+export const DATA_HANDLING_TITLE_I18N: L10 = [
+  'Come vengono trattati i dati',
+  'How data is handled',
+  '数据处理方式',
+  'データの取り扱いについて',
+  '데이터 처리 방식',
+  'Wie Daten verarbeitet werden',
+  'Comment les données sont traitées',
+  'Cómo se tratan los datos',
+  'Как обрабатываются данные',
+  'Як обробляються дані',
+];
+
+export const DATA_HANDLING_TEXT_I18N: Record<DataHandlingNoticeKey, L10> = {
+  cbom: [
+    'I file analizzati restano nel tuo browser, non vengono caricati né memorizzati sui nostri server. Limite: 5 MB per singolo file. Il report viene generato localmente e puoi scaricarlo.',
+    'Analyzed files remain in your browser and are neither uploaded nor stored on our servers. Limit: 5 MB per single file. The report is generated locally and you can download it.',
+    '所分析的文件仅保留在您的浏览器中，不会上传或存储在我们的服务器上。限制：单个文件 5 MB。报告在本地生成，可供您下载。',
+    '解析されたファイルはブラウザ内に留まり、当社サーバーにはアップロード・保存されません。上限：1ファイルあたり 5 MB。レポートはローカルで生成され、ダウンロードできます。',
+    '분석된 파일은 브라우저에만 남으며 서버에 업로드되거나 저장되지 않습니다. 제한: 단일 파일당 5 MB. 보고서는 로컬에서 생성되며 직접 다운로드할 수 있습니다.',
+    'Analysierte Dateien verbleiben in Ihrem Browser und werden weder hochgeladen noch auf unseren Servern gespeichert. Limit: 5 MB pro einzelner Datei. Der Bericht wird lokal erstellt und kann heruntergeladen werden.',
+    'Les fichiers analysés restent dans votre navigateur et ne sont ni téléversés ni stockés sur nos serveurs. Limite : 5 Mo par fichier. Le rapport est généré localement et vous pouvez le télécharger.',
+    'Los archivos analizados permanecen en tu navegador y no se suben ni se almacenan en nuestros servidores. Límite: 5 MB por archivo. El informe se genera localmente y puedes descargarlo.',
+    'Анализируемые файлы остаются в вашем браузере и не загружаются и не хранятся на наших серверах. Лимит: 5 МБ на один файл. Отчет формируется локально, и вы можете его скачать.',
+    'Аналізовані файли залишаються у вашому браузері й не завантажуються та не зберігаються на наших серверах. Ліміт: 5 МБ на один файл. Звіт формується локально, і ви можете його завантажити.',
+  ],
+  locker: [
+    'Cifratura e decifratura avvengono nel tuo browser. Documenti e chiavi non vengono inviati né memorizzati da Quantum Engine. File consigliati fino a 50 MB: oltre, l\'elaborazione nel browser usa molta memoria e può rallentare o bloccare la scheda, soprattutto su smartphone.',
+    'Encryption and decryption happen in your browser. Documents and keys are neither sent to nor stored by Quantum Engine. Recommended file size up to 50 MB: above that, browser processing uses a lot of memory and may slow down or freeze the tab, especially on smartphones.',
+    '加密和解密均在您的浏览器中进行。文档和密钥不会被发送到 Quantum Engine，也不会被其存储。建议文件大小不超过 50 MB：超过后浏览器处理会占用大量内存，可能导致标签页变慢或卡顿，尤其是在智能手机上。',
+    '暗号化と復号はブラウザ内で行われます。文書と鍵は Quantum Engine に送信も保存もされません。推奨ファイルサイズは最大 50 MB です。それ以上の場合、ブラウザでの処理に大量のメモリを使用し、特にスマートフォンではタブが遅くなったり停止したりすることがあります。',
+    '암호화와 복호화는 브라우저에서 수행됩니다. 문서와 키는 Quantum Engine으로 전송되거나 저장되지 않습니다. 권장 파일 크기는 최대 50 MB이며, 초과 시 브라우저 처리가 많은 메모리를 사용해 특히 스마트폰에서 탭이 느려지거나 멈출 수 있습니다.',
+    'Ver- und Entschlüsselung erfolgen in Ihrem Browser. Dokumente und Schlüssel werden weder an Quantum Engine gesendet noch dort gespeichert. Empfohlene Dateigröße bis 50 MB: Darüber verbraucht die Verarbeitung im Browser viel Speicher und kann den Tab verlangsamen oder einfrieren, besonders auf Smartphones.',
+    'Le chiffrement et le déchiffrement s\'effectuent dans votre navigateur. Les documents et clés ne sont ni envoyés ni stockés par Quantum Engine. Fichiers recommandés jusqu\'à 50 Mo : au-delà, le traitement dans le navigateur consomme beaucoup de mémoire et peut ralentir ou bloquer l\'onglet, surtout sur smartphone.',
+    'El cifrado y el descifrado ocurren en tu navegador. Quantum Engine no envía ni almacena documentos ni claves. Archivos recomendados hasta 50 MB: por encima, el procesamiento en el navegador usa mucha memoria y puede ralentizar o bloquear la pestaña, especialmente en móviles.',
+    'Шифрование и расшифровка происходят в вашем браузере. Документы и ключи не отправляются и не хранятся в Quantum Engine. Рекомендуемый размер файлов до 50 МБ: при большем объеме обработка в браузере расходует много памяти и может замедлить или зависнуть вкладку, особенно на смартфоне.',
+    'Шифрування та розшифрування відбуваються у вашому браузері. Документи та ключі не надсилаються й не зберігаються в Quantum Engine. Рекомендовані файли до 50 МБ: за більшого обсягу обробка у браузері споживає багато пам\'яті й може сповільнити або зависнути вкладку, особливо на смартфоні.',
+  ],
+  keygen: [
+    'Le chiavi vengono generate nel tuo browser. La chiave privata resta sotto il tuo controllo, protetta da password nel backup che scarichi tu. Importa solo backup JSON e conteggi QPU di piccole dimensioni.',
+    'Keys are generated in your browser. The private key remains under your control, protected by a password in the backup you download. Only import small JSON backups and QPU count files.',
+    '密钥在您的浏览器中生成。私钥始终由您掌控，并受密码保护存储在您自行下载的备份中。请仅导入体积较小的 JSON 备份和 QPU 计数文件。',
+    '鍵はブラウザ内で生成されます。秘密鍵はご自身の管理下に置かれ、ダウンロードするバックアップ内でパスワードにより保護されます。インポートは小容量の JSON バックアップと QPU カウントのみにしてください。',
+    '키는 브라우저에서 생성됩니다. 개인 키는 사용자가 직접 다운로드하는 백업 파일에 비밀번호로 보호되어 관리됩니다. 작은 크기의 JSON 백업 및 QPU 카운트 파일만 가져오세요.',
+    'Schlüssel werden in Ihrem Browser erzeugt. Der private Schlüssel bleibt unter Ihrer Kontrolle, passwortgeschützt im Backup, das Sie selbst herunterladen. Importieren Sie nur kleine JSON-Backups und QPU-Zählwerte.',
+    'Les clés sont générées dans votre navigateur. La clé privée reste sous votre contrôle, protégée par mot de passe dans la sauvegarde que vous téléchargez. Importez uniquement des sauvegardes JSON et des comptages QPU de petite taille.',
+    'Las claves se generan en tu navegador. La clave privada permanece bajo tu control, protegida por contraseña en la copia de seguridad que descargas. Importa solo copias JSON y conteos QPU de pequeño tamaño.',
+    'Ключи генерируются в вашем браузере. Закрытый ключ остается под вашим контролем и защищен паролем в резервной копии, которую вы скачиваете. Импортируйте только небольшие JSON-бэкапы и файлы счетчиков QPU.',
+    'Ключі генеруються у вашому браузері. Приватний ключ залишається під вашим контролем, захищений паролем у резервній копії, яку ви завантажуєте. Імпортуйте лише невеликі JSON-резервні копії та файли лічильників QPU.',
+  ],
+  chat: [
+    'I messaggi sono cifrati end-to-end nel browser. Il server trasporta solo dati cifrati e non può leggere il contenuto. Solo messaggi di testo, nessun allegato.',
+    'Messages are end-to-end encrypted in the browser. The server transports only encrypted data and cannot read the content. Text messages only, no attachments.',
+    '消息在浏览器中进行端到端加密。服务器仅传输加密数据，无法读取消息内容。仅支持文本消息，不支持附件。',
+    'メッセージはブラウザ内でエンドツーエンド暗号化されます。サーバーは暗号化データのみを転送し、内容を読むことはできません。テキストメッセージのみで、添付ファイルは非対応です。',
+    '메시지는 브라우저에서 종단 간 암호화됩니다. 서버는 암호화된 데이터만 전달하며 내용을 읽을 수 없습니다. 텍스트 메시지만 지원되며 첨부 파일은 없습니다.',
+    'Nachrichten werden im Browser Ende-zu-Ende-verschlüsselt. Der Server überträgt nur verschlüsselte Daten und kann den Inhalt nicht lesen. Nur Textnachrichten, keine Anhänge.',
+    'Les messages sont chiffrés de bout en bout dans le navigateur. Le serveur ne transporte que des données chiffrées et ne peut pas lire le contenu. Messages texte uniquement, aucune pièce jointe.',
+    'Los mensajes se cifran de extremo a extremo en el navegador. El servidor solo transporta datos cifrados y no puede leer el contenido. Solo mensajes de texto, sin archivos adjuntos.',
+    'Сообщения шифруются сквозным шифрованием в браузере. Сервер передает только зашифрованные данные и не может прочитать содержимое. Только текстовые сообщения, без вложений.',
+    'Повідомлення шифруються наскрізним шифруванням у браузері. Сервер передає лише зашифровані дані та не може прочитати вміст. Лише текстові повідомлення, без вкладень.',
+  ],
+  agent_ai: [
+    'Modalità assistita con Gemini: le risposte dell\'intervista e i dati CSV/Excel possono essere inviati a Google Gemini, con limite complessivo 10 MB. In modalità deterministica senza Gemini, l\'elaborazione resta nell\'applicazione. Per la generazione quantistica vengono usate al massimo 127 righe/qubit. Non inserire dati personali o segreti aziendali nella modalità assistita.',
+    'Gemini-assisted mode: interview answers and CSV/Excel data may be sent to Google Gemini, with a 10 MB total limit. In deterministic mode without Gemini, processing stays inside the application. Up to 127 rows/qubits are used for quantum generation. Do not enter personal data or company secrets in assisted mode.',
+    'Gemini 辅助模式：访谈回答和 CSV/Excel 数据可能会发送至 Google Gemini，总大小上限为 10 MB。在不使用 Gemini 的确定性模式下，处理保留在应用内部。量子生成最多使用 127 行/量子比特。请勿在辅助模式中输入个人数据或商业机密。',
+    'Gemini アシストモード：ヒアリング回答および CSV/Excel データが合計 10 MB を上限として Google Gemini に送信される場合があります。Gemini を使わない決定論的モードでは、処理はアプリ内で完結します。量子生成では最大 127 行／量子ビットまで使用されます。アシストモードに個人情報や企業秘密を入力しないでください。',
+    'Gemini 지원 모드: 인터뷰 답변 및 CSV/Excel 데이터가 총 10 MB 한도 내에서 Google Gemini로 전송될 수 있습니다. Gemini 없는 결정론적 모드에서는 처리가 앱 내부에서만 이루어집니다. 양자 생성에는 최대 127행/큐비트가 사용됩니다. 지원 모드에는 개인정보나 기업 기밀을 입력하지 마세요.',
+    'Gemini-unterstützter Modus: Interviewantworten und CSV/Excel-Daten können bis zu einem Gesamtlimit von 10 MB an Google Gemini gesendet werden. Im deterministischen Modus ohne Gemini bleibt die Verarbeitung in der Anwendung. Für die Quantengenerierung werden maximal 127 Zeilen/Qubits verwendet. Geben Sie im unterstützten Modus keine personenbezogenen Daten oder Betriebsgeheimnisse ein.',
+    'Mode assisté avec Gemini : les réponses de l\'entretien et les données CSV/Excel peuvent être envoyées à Google Gemini, dans une limite totale de 10 Mo. En mode déterministe sans Gemini, le traitement reste dans l\'application. Pour la génération quantique, un maximum de 127 lignes/qubits est utilisé. Ne saisissez pas de données personnelles ou de secrets d\'entreprise en mode assisté.',
+    'Modo asistido con Gemini: las respuestas de la entrevista y los datos CSV/Excel pueden enviarse a Google Gemini, con un límite total de 10 MB. En modo determinista sin Gemini, el procesamiento permanece dentro de la aplicación. Para la generación cuántica se usan como máximo 127 filas/qubits. No introduzcas datos personales ni secretos empresariales en el modo asistido.',
+    'Режим с поддержкой Gemini: ответы опроса и данные CSV/Excel могут отправляться в Google Gemini с общим лимитом 10 МБ. В детерминированном режиме без Gemini обработка остается внутри приложения. Для квантовой генерации используется максимум 127 строк/кубитов. Не вводите персональные данные или коммерческие тайны в режиме с поддержкой ИИ.',
+    'Режим із підтримкою Gemini: відповіді опитування та дані CSV/Excel можуть надсилатися до Google Gemini із загальним лімітом 10 МБ. У детермінованому режимі без Gemini обробка залишається всередині застосунку. Для квантової генерації використовується щонайбільше 127 рядків/кубітів. Не вводьте персональні дані чи комерційні таємниці в режимі з підтримкою ШІ.',
+  ],
+  cineca: [
+    'Scenari, parametri e CSV incollati o caricati vengono elaborati nel tuo browser per generare il codice. Nessun invio a Gemini. File CSV grandi possono rallentare il browser: usa file leggeri e colonne necessarie. Il codice viene lanciato da te sulla macchina che scegli: SOL, NOX o Leonardo.',
+    'Scenarios, parameters, and pasted or uploaded CSVs are processed in your browser to generate the code. Nothing is sent to Gemini. Large CSV files may slow down the browser: use lightweight files and only the required columns. You launch the code yourself on the machine you choose: SOL, NOX, or Leonardo.',
+    '场景、参数以及粘贴或上传的 CSV 都在您的浏览器中处理以生成代码。不会发送至 Gemini。大型 CSV 文件可能会拖慢浏览器：请使用轻量文件并仅保留必要列。代码由您在所选机器（SOL、NOX 或 Leonardo）上自行运行。',
+    'シナリオ、パラメータ、貼り付けまたはアップロードした CSV はコード生成のためブラウザ内で処理されます。Gemini への送信はありません。大きな CSV はブラウザを遅くすることがあるため、軽量なファイルと必要な列のみを使用してください。コードは SOL、NOX、Leonardo からお好みのマシン上でご自身で実行してください。',
+    '시나리오, 매개변수 및 붙여넣거나 업로드한 CSV는 코드 생성을 위해 브라우저에서 처리됩니다. Gemini로 전송되지 않습니다. 큰 CSV 파일은 브라우저를 느리게 할 수 있으니 가벼운 파일과 필요한 열만 사용하세요. 코드는 SOL, NOX 또는 Leonardo 중 선택한 머신에서 직접 실행합니다.',
+    'Szenarien, Parameter sowie eingefügte oder hochgeladene CSV-Dateien werden zur Code-Erstellung in Ihrem Browser verarbeitet. Es erfolgt kein Versand an Gemini. Große CSV-Dateien können den Browser verlangsamen: Verwenden Sie schlanke Dateien und nur die nötigen Spalten. Den Code starten Sie selbst auf der Maschine Ihrer Wahl: SOL, NOX oder Leonardo.',
+    'Les scénarios, paramètres et CSV collés ou téléversés sont traités dans votre navigateur pour générer le code. Aucun envoi vers Gemini. Les fichiers CSV volumineux peuvent ralentir le navigateur : utilisez des fichiers légers et uniquement les colonnes nécessaires. Vous lancez le code vous-même sur la machine de votre choix : SOL, NOX ou Leonardo.',
+    'Los escenarios, parámetros y CSV pegados o cargados se procesan en tu navegador para generar el código. No se envía nada a Gemini. Los CSV grandes pueden ralentizar el navegador: usa archivos ligeros y solo las columnas necesarias. Tú lanzas el código en la máquina que elijas: SOL, NOX o Leonardo.',
+    'Сценарии, параметры, вставленные и загруженные CSV обрабатываются в вашем браузере для генерации кода. Данные не отправляются в Gemini. Большие CSV-файлы могут замедлить браузер: используйте легкие файлы и только нужные столбцы. Код запускается вами на выбранной машине: SOL, NOX или Leonardo.',
+    'Сценарії, параметри, вставлені та завантажені CSV обробляються у вашому браузері для генерації коду. Дані не надсилаються до Gemini. Великі CSV-файли можуть сповільнити браузер: використовуйте легкі файли та лише потрібні стовпці. Код запускаєте ви самі на обраній машині: SOL, NOX або Leonardo.',
+  ],
+  ibm: [
+    'Il circuito viene inviato a IBM Quantum solo quando premi tu invio, con la tua chiave API. Limite invio 10 MB. Quantum Engine non memorizza i tuoi risultati oltre lo storico del tuo account.',
+    'The circuit is sent to IBM Quantum only when you press submit, using your own API key. Upload limit 10 MB. Quantum Engine does not store your results beyond your account history.',
+    '电路仅在您使用自己的 API 密钥点击提交时才会发送至 IBM Quantum。提交上限 10 MB。除您的账户历史记录外，Quantum Engine 不会存储您的结果。',
+    '回路は、ご自身の API キーを使って送信ボタンを押したときにのみ IBM Quantum に送信されます。送信上限は 10 MB です。Quantum Engine はアカウント履歴を超えて結果を保存しません。',
+    '회로는 본인의 API 키를 사용해 직접 전송을 눌렀을 때만 IBM Quantum으로 전송됩니다. 전송 한도 10 MB. Quantum Engine은 계정 기록 외에 결과를 저장하지 않습니다.',
+    'Der Schaltkreis wird erst dann mit Ihrem eigenen API-Schlüssel an IBM Quantum gesendet, wenn Sie auf Senden klicken. Sendelimit 10 MB. Quantum Engine speichert Ihre Ergebnisse nicht über Ihren Kontoverlauf hinaus.',
+    'Le circuit est envoyé à IBM Quantum uniquement lorsque vous appuyez sur envoyer, avec votre propre clé API. Limite d\'envoi 10 Mo. Quantum Engine ne conserve pas vos résultats au-delà de l\'historique de votre compte.',
+    'El circuito se envía a IBM Quantum solo cuando pulsas enviar, con tu propia clave API. Límite de envío 10 MB. Quantum Engine no almacena tus resultados más allá del historial de tu cuenta.',
+    'Схема отправляется в IBM Quantum только когда вы сами нажимаете отправку, с вашим API-ключом. Лимит отправки 10 МБ. Quantum Engine не хранит ваши результаты сверх истории вашего аккаунта.',
+    'Схема надсилається до IBM Quantum лише коли ви самі натискаєте відправлення, з вашим API-ключем. Ліміт надсилання 10 МБ. Quantum Engine не зберігає ваші результати понад історію вашого акаунта.',
+  ],
+  nisq: [
+    'La pulizia del circuito avviene nell\'applicazione. La rifinitura con Gemini è opzionale: se la attivi, il circuito viene inviato a Google Gemini con limite 10 MB.',
+    'Circuit cleaning happens inside the application. Refinement with Gemini is optional: if you enable it, the circuit is sent to Google Gemini with a 10 MB limit.',
+    '电路清理在应用内部完成。使用 Gemini 进行优化为可选项：如果启用，电路将在 10 MB 上限内发送至 Google Gemini。',
+    '回路のクリーニングはアプリ内で行われます。Gemini による仕上げは任意です。有効にした場合、上限 10 MB で回路が Google Gemini に送信されます。',
+    '회로 정리는 앱 내부에서 수행됩니다. Gemini를 통한 다듬기는 선택 사항이며, 활성화하면 10 MB 한도 내에서 회로가 Google Gemini로 전송됩니다.',
+    'Die Bereinigung des Schaltkreises erfolgt in der Anwendung. Die Verfeinerung mit Gemini ist optional: Wenn Sie sie aktivieren, wird der Schaltkreis mit einem Limit von 10 MB an Google Gemini gesendet.',
+    'Le nettoyage du circuit s\'effectue dans l\'application. L\'affinage avec Gemini est facultatif : si vous l\'activez, le circuit est envoyé à Google Gemini avec une limite de 10 Mo.',
+    'La limpieza del circuito se realiza dentro de la aplicación. El refinamiento con Gemini es opcional: si lo activas, el circuito se envía a Google Gemini con límite de 10 MB.',
+    'Очистка схемы происходит внутри приложения. Доработка с помощью Gemini необязательна: если вы ее включите, схема будет отправлена в Google Gemini с лимитом 10 МБ.',
+    'Очищення схеми відбувається всередині застосунку. Доопрацювання за допомогою Gemini необов\'язкове: якщо ви його увімкнете, схему буде надіслано до Google Gemini з лімітом 10 МБ.',
+  ],
+  cyber_hub: [
+    'Guida informativa non ufficiale e non certificata. I valori mostrati possono essere dimostrativi. Testi incollati e registri dei Servizi Operativi restano nel tuo browser. Il report PDF viene generato dai dati che inserisci tu.',
+    'Unofficial and uncertified informational guide. Displayed values may be illustrative. Pasted texts and Operational Services logs remain in your browser. The PDF report is generated from the data you enter.',
+    '非官方且未经认证的参考指南。显示的数值可能为演示数据。粘贴的文本和实操服务记录仅保留在您的浏览器中。PDF 报告由您输入的数据生成。',
+    '非公式かつ未認証の情報ガイドです。表示される値はデモンストレーション用の場合があります。貼り付けたテキストや運用サービスの記録はブラウザ内に留まります。PDF レポートは入力されたデータから生成されます。',
+    '비공식 및 미인증 정보 가이드입니다. 표시된 값은 데모용일 수 있습니다. 붙여넣은 텍스트와 운영 서비스 기록은 브라우저에만 남습니다. PDF 보고서는 사용자가 입력한 데이터로 생성됩니다.',
+    'Inoffizieller und nicht zertifizierter Informationsleitfaden. Angezeigte Werte können demonstrativ sein. Eingefügte Texte und Protokolle der Operativen Dienste bleiben in Ihrem Browser. Der PDF-Bericht wird aus den von Ihnen eingegebenen Daten erstellt.',
+    'Guide informatif non officiel et non certifié. Les valeurs affichées peuvent être démonstratives. Les textes collés et les registres des Services Opérationnels restent dans votre navigateur. Le rapport PDF est généré à partir des données que vous saisissez.',
+    'Guía informativa no oficial y no certificada. Los valores mostrados pueden ser demostrativos. Los textos pegados y los registros de los Servicios Operativos permanecen en tu navegador. El informe PDF se genera con los datos que introduces.',
+    'Неофициальное и несертифицированное информационное руководство. Отображаемые значения могут быть демонстрационными. Вставленные тексты и журналы операционных сервисов остаются в вашем браузере. PDF-отчет формируется из введенных вами данных.',
+    'Неофіційний і несертифікований інформаційний посібник. Відображені значення можуть бути демонстраційними. Вставлені тексти та журнали операційних сервісів залишаються у вашому браузері. PDF-звіт формується з введених вами даних.',
+  ],
+  account: [
+    'Dati di account, profilo, piano e contatori sono gestiti su infrastruttura Google Firebase per login e funzionamento del servizio. Non includono i file elaborati localmente nei servizi PQC e CINECA.',
+    'Account, profile, plan, and counter data are managed on Google Firebase infrastructure for login and service operation. They do not include files processed locally in the PQC and CINECA services.',
+    '账户、配置、方案和计数数据在 Google Firebase 基础设施上管理，用于登录和服务运行。它们不包含在 PQC 和 CINECA 服务中本地处理的文件。',
+    'アカウント、プロファイル、プラン、カウンターのデータはログインおよびサービス運用のため Google Firebase インフラ上で管理されます。PQC および CINECA サービスでローカル処理されるファイルは含まれません。',
+    '계정, 프로필, 요금제 및 카운터 데이터는 로그인과 서비스 운영을 위해 Google Firebase 인프라에서 관리됩니다. PQC 및 CINECA 서비스에서 로컬로 처리된 파일은 포함되지 않습니다.',
+    'Konto-, Profil-, Plan- und Zählerdaten werden für Anmeldung und Dienstbetrieb auf Google-Firebase-Infrastruktur verwaltet. Sie umfassen keine lokal in den PQC- und CINECA-Diensten verarbeiteten Dateien.',
+    'Les données de compte, profil, offre et compteurs sont gérées sur l\'infrastructure Google Firebase pour la connexion et le fonctionnement du service. Elles n\'incluent pas les fichiers traités localement dans les services PQC et CINECA.',
+    'Los datos de cuenta, perfil, plan y contadores se gestionan en infraestructura Google Firebase para el inicio de sesión y funcionamiento del servicio. No incluyen los archivos procesados localmente en los servicios PQC y CINECA.',
+    'Данные аккаунта, профиля, тарифа и счетчиков обрабатываются в инфраструктуре Google Firebase для входа и работы сервиса. Они не включают файлы, обрабатываемые локально в сервисах PQC и CINECA.',
+    'Дані акаунта, профілю, плану та лічильників обробляються в інфраструктурі Google Firebase для входу та роботи сервісу. Вони не містять файлів, що обробляються локально в сервісах PQC і CINECA.',
+  ],
+};
+
+export const UPLOAD_LIMIT_HINT_I18N: Record<UploadLimitHintKey, L10> = {
+  cbom: [
+    'Max 5 MB per file, elaborazione locale.',
+    'Max 5 MB per file, local processing.',
+    '单文件最大 5 MB，本地处理。',
+    '1ファイル最大 5 MB・ローカル処理。',
+    '파일당 최대 5 MB, 로컬 처리.',
+    'Max. 5 MB pro Datei, lokale Verarbeitung.',
+    'Max 5 Mo par fichier, traitement local.',
+    'Máx. 5 MB por archivo, proceso local.',
+    'Макс. 5 МБ на файл, локальная обработка.',
+    'Макс. 5 МБ на файл, локальна обробка.',
+  ],
+  locker: [
+    'Consigliati fino a 50 MB, elaborazione locale.',
+    'Recommended up to 50 MB, local processing.',
+    '建议最大 50 MB，本地处理。',
+    '推奨最大 50 MB・ローカル処理。',
+    '최대 50 MB 권장, 로컬 처리.',
+    'Empfohlen bis 50 MB, lokale Verarbeitung.',
+    'Recommandé jusqu\'à 50 Mo, traitement local.',
+    'Recomendado hasta 50 MB, proceso local.',
+    'Рекомендуется до 50 МБ, локально.',
+    'Рекомендовано до 50 МБ, локально.',
+  ],
+  agent_ai: [
+    'CSV/Excel leggeri; con Gemini limite 10 MB.',
+    'Lightweight CSV/Excel; 10 MB limit with Gemini.',
+    '轻量 CSV/Excel；使用 Gemini 时上限 10 MB。',
+    '軽量 CSV/Excel（Gemini 利用時は上限 10 MB）。',
+    '가벼운 CSV/Excel; Gemini 사용 시 10 MB 한도.',
+    'Schlanke CSV/Excel; mit Gemini Limit 10 MB.',
+    'CSV/Excel légers ; limite 10 Mo avec Gemini.',
+    'CSV/Excel ligeros; límite 10 MB con Gemini.',
+    'Легкие CSV/Excel; с Gemini лимит 10 МБ.',
+    'Легкі CSV/Excel; з Gemini ліміт 10 МБ.',
+  ],
+  cineca_csv: [
+    'CSV leggero, elaborazione locale.',
+    'Lightweight CSV, local processing.',
+    '轻量 CSV，本地处理。',
+    '軽量 CSV・ローカル処理。',
+    '가벼운 CSV, 로컬 처리.',
+    'Schlanke CSV, lokale Verarbeitung.',
+    'CSV léger, traitement local.',
+    'CSV ligero, proceso local.',
+    'Легкий CSV, локально.',
+    'Легкий CSV, локально.',
+  ],
+};

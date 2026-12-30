@@ -165,6 +165,7 @@ export interface CyberHubReportModel {
   catalogRows: Array<{
     code: string;
     title: string;
+    areaLabel: string;
     urgencyRaw: CyberHubModule['urgency'];
     urgencyLabel: string;
     statusRaw: CyberHubModule['status'];
@@ -232,7 +233,7 @@ export function buildCyberHubReportModel(params: CyberHubPdfParams): CyberHubRep
   const pdf = getCyberHubPdfStrings(language);
   const updatedAtFormatted = formatCyberHubUpdatedDate(language, CYBER_HUB_LAST_UPDATED_ISO);
   const generatedAtLabel = formatDateByLang(now, language, true);
-  const fileName = `CYBER_IN_QUANTUM_HUB_Report_CDA_${language.toUpperCase()}_${now.toISOString().slice(0, 10)}.pdf`;
+  const fileName = `CYBER_QUANTUM_HUB_Report_Moduli_Informativi_${language.toUpperCase()}_${now.toISOString().slice(0, 10)}.pdf`;
   const isDemoValues = !cbomSummary;
 
   const kpiSourceBadge = cbomSummary
@@ -332,6 +333,7 @@ export function buildCyberHubReportModel(params: CyberHubPdfParams): CyberHubRep
     return {
       code: m.code,
       title: m.title,
+      areaLabel: ui.tabs[m.tab] ?? m.tab,
       urgencyRaw: m.urgency,
       urgencyLabel: getLocalizedUrgency(m.urgency, ui),
       statusRaw: m.status,
@@ -652,17 +654,21 @@ function exportUnicodeCanvasPdf(
     ctx.fillText(row.code, marginX + 10, y + 24);
     ctx.font = `15px ${fontStack}`;
     titleLines.forEach((l, li) => ctx.fillText(l, marginX + 86, y + 24 + li * 20));
+    ctx.fillStyle = '#475569';
+    ctx.font = `13px ${fontStack}`;
+    ctx.fillText(row.areaLabel.slice(0, 18), marginX + 530, y + 24);
+    ctx.font = `14px ${fontStack}`;
     ctx.fillStyle =
       row.urgencyRaw === 'Urgente Adesso'
         ? '#DC2626'
         : row.urgencyRaw === 'Prossimi 2–4 Anni'
         ? '#B45309'
         : '#0284C7';
-    ctx.fillText(row.urgencyLabel.slice(0, 14), marginX + 540, y + 24);
+    ctx.fillText(row.urgencyLabel.slice(0, 12), marginX + 670, y + 24);
     ctx.fillStyle = row.statusRaw === 'ATTIVO' ? '#059669' : '#64748B';
-    ctx.fillText(row.statusLabel.slice(0, 14), marginX + 670, y + 24);
+    ctx.fillText(row.statusLabel.slice(0, 12), marginX + 785, y + 24);
     ctx.fillStyle = '#334155';
-    noteLines.forEach((l, li) => ctx.fillText(l, marginX + 790, y + 24 + li * 20));
+    noteLines.forEach((l, li) => ctx.fillText(l, marginX + 895, y + 24 + li * 20));
     y += rowH;
   }
 
@@ -955,6 +961,7 @@ export function exportCyberHubAuditPdf(params: CyberHubPdfParams): string {
       [
         sanitizeForPdf(pdf.colCode),
         sanitizeForPdf(pdf.colModule),
+        'Area',
         sanitizeForPdf(pdf.colUrgency),
         sanitizeForPdf(pdf.colStatus),
         sanitizeForPdf(pdf.colRegulations),
@@ -964,6 +971,7 @@ export function exportCyberHubAuditPdf(params: CyberHubPdfParams): string {
     body: model.catalogRows.map((row) => [
       row.code,
       sanitizeForPdf(row.title),
+      sanitizeForPdf(row.areaLabel),
       sanitizeForPdf(row.urgencyLabel),
       sanitizeForPdf(row.statusLabel),
       sanitizeForPdf(row.regulations),
@@ -973,30 +981,31 @@ export function exportCyberHubAuditPdf(params: CyberHubPdfParams): string {
     headStyles: {
       fillColor: [14, 22, 33],
       textColor: [245, 158, 11],
-      fontSize: 7.2,
+      fontSize: 6.9,
       fontStyle: 'bold',
     },
-    bodyStyles: { fontSize: 6.8, textColor: [15, 23, 42], valign: 'middle' },
+    bodyStyles: { fontSize: 6.4, textColor: [15, 23, 42], valign: 'middle' },
     styles: {
-      cellPadding: 1.8,
+      cellPadding: 1.6,
       lineColor: [203, 213, 225],
       lineWidth: 0.15,
       overflow: 'linebreak',
     },
     columnStyles: {
       0: { cellWidth: 13, fontStyle: 'bold' },
-      1: { cellWidth: 42 },
-      2: { cellWidth: 22, halign: 'center' },
+      1: { cellWidth: 38 },
+      2: { cellWidth: 25 },
       3: { cellWidth: 20, halign: 'center' },
-      4: { cellWidth: 32 },
-      5: { cellWidth: 53 },
+      4: { cellWidth: 19, halign: 'center' },
+      5: { cellWidth: 29 },
+      6: { cellWidth: 38 },
     },
     margin: { left: 14, right: 14 },
     didParseCell: (data) => {
       if (data.section === 'body') {
         const row = model.catalogRows[data.row.index];
         if (!row) return;
-        if (data.column.index === 2) {
+        if (data.column.index === 3) {
           if (row.urgencyRaw === 'Urgente Adesso') {
             data.cell.styles.textColor = [220, 38, 38];
             data.cell.styles.fontStyle = 'bold';
@@ -1006,7 +1015,7 @@ export function exportCyberHubAuditPdf(params: CyberHubPdfParams): string {
             data.cell.styles.textColor = [6, 182, 212];
           }
         }
-        if (data.column.index === 3) {
+        if (data.column.index === 4) {
           if (row.statusRaw === 'ATTIVO') {
             data.cell.styles.textColor = [5, 150, 105];
             data.cell.styles.fontStyle = 'bold';
@@ -1016,7 +1025,7 @@ export function exportCyberHubAuditPdf(params: CyberHubPdfParams): string {
             data.cell.styles.textColor = [100, 116, 139];
           }
         }
-        if (data.column.index === 5 && row.isUrgentInactive) {
+        if (data.column.index === 6 && row.isUrgentInactive) {
           data.cell.styles.textColor = [146, 64, 14];
           data.cell.styles.fontStyle = 'bold';
         }

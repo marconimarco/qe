@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import DataHandlingNotice from '../DataHandlingNotice';
 import { motion } from 'motion/react';
 import {
   MessageSquare,
@@ -776,6 +777,8 @@ export default function QuantumChat({ onBack: _onBack }: { onBack?: (forceHome?:
               </span>
             </div>
           </div>
+
+          <DataHandlingNotice noticeKey="chat" compact />
 
           {lobbyError && (
             <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-xl flex items-start gap-2.5 text-xs font-mono text-red-200">

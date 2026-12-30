@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import DataHandlingNotice from '../DataHandlingNotice';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Key,
@@ -1038,6 +1039,8 @@ export default function QuantumKeyGen({ onBack }: { onBack?: (forceHome?: boolea
           {t('keygen_desc')}
         </p>
       </div>
+
+      <DataHandlingNotice noticeKey="keygen" className="mx-4 sm:mx-0" />
 
       {/* Step 0: Explicit Module Picker (KEM vs Digital Signature) */}
       {activeModule === null ? (

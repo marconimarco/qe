@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import DataHandlingNotice from './DataHandlingNotice';
+import { UPLOAD_LIMIT_HINT_I18N } from '../lib/dataHandlingStrings';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -1683,6 +1685,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
 
               {renderAccessOpportunitiesCard(false)}
             </div>
+            <DataHandlingNotice noticeKey="cineca" compact className="mt-4" />
           </header>
 
           <div className="w-full py-2">
@@ -1782,6 +1785,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
           <p className="text-sm text-slate-300 leading-relaxed max-w-2xl mt-2">
             Catalogo di {DISCOVERY_ALL.length} scenari di scoperta. Scegli una categoria, poi uno scenario, configura i parametri e genera il codice.
           </p>
+          <DataHandlingNotice noticeKey="cineca" compact className="mt-4" />
         </header>
 
         {/* WIZARD A 4 STEP PER IL CATALOGO DI SCOPERTA */}
@@ -1798,7 +1802,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                 {researchWizardStep === 1 && '1. Categoria applicativa'}
                 {researchWizardStep === 2 && '2. Scelta dello scenario'}
                 {researchWizardStep === 3 && '3. Parametri'}
-                {researchWizardStep === 4 && '4. Riepilogo e codice'}
+                {researchWizardStep === 4 && (cUi.stepTitles[3] ?? WIZARD_STEP_TITLES[3])}
               </h2>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -1830,6 +1834,20 @@ export default function SendToDamaInterface({ onBack }: Props) {
             </div>
           </div>
 
+          <div
+            className="w-full h-1.5 bg-slate-800/90 rounded-full overflow-hidden mb-6"
+            role="progressbar"
+            aria-valuemin={1}
+            aria-valuemax={4}
+            aria-valuenow={researchWizardStep}
+            aria-label={cUi.stepProgressAria(researchWizardStep)}
+          >
+            <div
+              className="h-full bg-purple-400 transition-all duration-300"
+              style={{ width: `${(researchWizardStep / 4) * 100}%` }}
+            />
+          </div>
+
           {/* STEP 1: CATEGORIA */}
           {researchWizardStep === 1 && (
             <div className="space-y-5">
@@ -1850,6 +1868,8 @@ export default function SendToDamaInterface({ onBack }: Props) {
                         }
                         setResearchCategory(cat.name);
                         setResearchScenario(null);
+                        setResearchGeneratedCode(null);
+                        setCopiedTarget(null);
                         setResearchWizardStep(2);
                       }}
                       className={`text-left flex flex-col justify-between p-5 rounded-xl border transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 ${
@@ -1991,6 +2011,8 @@ export default function SendToDamaInterface({ onBack }: Props) {
                         type="button"
                         onClick={() => {
                           setResearchScenario(scenario);
+                          setResearchGeneratedCode(null);
+                          setCopiedTarget(null);
                           setResearchWizardStep(3);
                         }}
                         className={`text-left flex flex-col justify-start p-4 sm:p-5 rounded-xl border transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 ${
@@ -2075,6 +2097,9 @@ export default function SendToDamaInterface({ onBack }: Props) {
                           }}
                         />
                       </label>
+                      <span className="text-[11px] font-mono text-amber-300/90">
+                        {pick10(UPLOAD_LIMIT_HINT_I18N.cineca_csv, language)}
+                      </span>
                       <button
                         type="button"
                         onClick={() => {
@@ -2246,6 +2271,9 @@ export default function SendToDamaInterface({ onBack }: Props) {
                           }}
                         />
                       </label>
+                      <span className="text-[11px] font-mono text-amber-300/90">
+                        {pick10(UPLOAD_LIMIT_HINT_I18N.cineca_csv, language)}
+                      </span>
                       <button
                         type="button"
                         onClick={() => {
@@ -2374,321 +2402,551 @@ export default function SendToDamaInterface({ onBack }: Props) {
         )}
 
         {/* STEP 4: RIEPILOGO + CODICE */}
-        {researchWizardStep === 4 && researchScenario && (
-          <div className="space-y-6">
-            <div className="rounded-xl border border-slate-800 bg-[#080B12] p-5 space-y-3">
-              <h3 className="text-base font-display font-semibold text-white">Riepilogo</h3>
-              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-xs sm:text-sm">
-                <div><dt className="text-slate-400">Categoria</dt><dd className="text-white">{researchScenario.category}</dd></div>
-                <div><dt className="text-slate-400">Scenario</dt><dd className="text-white">{researchScenario.title}</dd></div>
-                <div><dt className="text-slate-400">Archetipo</dt><dd className="text-purple-200">{researchScenario.archetype}</dd></div>
-                <div><dt className="text-slate-400">Destinazione</dt><dd className="text-white">{researchScenario.destination}</dd></div>
-              </dl>
-              {researchScenario.archetype === 'QML' ? (
-                <div className="flex flex-wrap items-center gap-3 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const parsed = parseCsv(researchQmlCsvText);
-                      const numericCols = parsed.headers.filter((h) => h !== researchQmlTargetCol);
-                      const featuresMatrix = csvToNumberMatrix(parsed, numericCols);
-                      const targetWeights = csvToNumberVector(parsed, researchQmlTargetCol);
-                      const discoveryBundle = generateDiscoveryBundleQmlKernel(
-                        researchScenario as unknown as QuantumScenario,
-                        DEFAULT_SOL_PARAMS,
-                        {
-                          featuresMatrix,
-                          targetWeights,
-                          featureDimension: featuresMatrix[0]?.length ?? researchQmlFeatureDimension,
-                          reps: researchQmlReps,
-                          entanglement: researchQmlEntanglement,
-                          shots: researchQmlShots,
-                        } as unknown as ValidatedStep1Data,
-                        'emulator'
-                      );
-                      setResearchGeneratedCode(discoveryBundle);
-                    }}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-purple-400 hover:bg-purple-300 text-slate-950 text-sm font-semibold transition-colors cursor-pointer"
-                  >
-                    <Terminal className="w-4 h-4" />
-                    Genera codice
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setResearchWizardStep(3)}
-                    className="text-xs font-mono text-slate-300 hover:text-white underline underline-offset-2 cursor-pointer"
-                  >
-                    Modifica dati CSV / parametri (Step 3)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const blob = new Blob([QML_FEATURES_TARGET_TEMPLATE_CSV], { type: 'text/csv' });
-                      const url = URL.createObjectURL(blob);
-                      const a = document.createElement('a');
-                      a.href = url;
-                      a.download = QML_FEATURES_TARGET_TEMPLATE_FILENAME;
-                      a.click();
-                      URL.revokeObjectURL(url);
-                    }}
-                    className="text-xs font-mono text-purple-300 hover:text-purple-200 underline underline-offset-2 cursor-pointer"
-                  >
-                    Scarica esempio CSV
-                  </button>
-                  {researchQmlCsvValidation?.valid && (
-                    <span className="text-xs font-mono text-emerald-300">
-                      CSV pronto: {researchQmlCsvValidation.rowCount} righe · target: {researchQmlTargetCol}
-                    </span>
+        {researchWizardStep === 4 && researchScenario && (() => {
+          const isResSol = researchScenario.destination === 'CINECA SOL';
+          const isResIbm = researchScenario.destination === 'IBM Quantum';
+          const supportedArchetypes = [
+            'QML',
+            'QUBO',
+            'funnel',
+            'simulazione',
+            'ML',
+            'MILP',
+            'VQE',
+            'DFT',
+            'MD',
+            'DP',
+          ];
+          const isSupportedArchetype = supportedArchetypes.includes(researchScenario.archetype);
+
+          const researchModeLabel = isResSol
+            ? 'Emulatore HPC SOL — calcolo quantistico (Pasqal / Pulser)'
+            : isResIbm
+            ? 'Emulatore / Runtime IBM Quantum — Qiskit'
+            : 'HPC classico CINECA Leonardo (CPU/GPU)';
+
+          const researchBadgeLabel = isResSol
+            ? cUi.badgeSol
+            : isResIbm
+            ? '⚛️ IBM QUANTUM'
+            : cUi.badgeClassical;
+
+          const researchPresetLabel =
+            researchScenario.secondaryArchetypes.length > 0
+              ? `${researchScenario.archetype} (+${researchScenario.secondaryArchetypes.join(', ')})`
+              : `${researchScenario.archetype} · Default`;
+
+          const researchBannerSubtitle = isResSol
+            ? pick10(CW_I18N.bannerSubEmuSol, language)
+            : isResIbm
+            ? pick10(CW_I18N.bannerSubEmuNox, language)
+            : pick10(CW_I18N.bannerSubClassical, language);
+
+          const getResearchSummaryLines = (): string[] => {
+            switch (researchScenario.archetype) {
+              case 'QML': {
+                const csvInfo = researchQmlCsvValidation?.valid
+                  ? `CSV valido (${researchQmlCsvValidation.rowCount} righe, target=${researchQmlTargetCol})`
+                  : 'CSV non caricato (verrà usato il template predefinito)';
+                return [
+                  `${cUi.summaryData}: ${csvInfo}`,
+                  `QML: feature_dim=${researchQmlFeatureDimension}, reps=${researchQmlReps}, entanglement=${researchQmlEntanglement}, shots=${researchQmlShots}`,
+                ];
+              }
+              case 'QUBO': {
+                const parsedQubo = parseCsv(researchQuboCsvText);
+                const csvEdgesCount = parsedQubo.rows.filter((r) => {
+                  const u = Number(r[parsedQubo.headers.indexOf('u')]);
+                  const v = Number(r[parsedQubo.headers.indexOf('v')]);
+                  const w = Number(r[parsedQubo.headers.indexOf('w')]);
+                  return Number.isInteger(u) && Number.isInteger(v) && Number.isFinite(w);
+                }).length;
+                const dataLine = researchQuboCsvValidation?.valid
+                  ? `CSV valido (${researchQuboCsvValidation.rowCount} righe, ${csvEdgesCount} archi validi)`
+                  : `nodi=${researchQuboNumNodes}, archi="${researchQuboEdgesText || '—'}"`;
+                return [
+                  `${cUi.summaryData}: ${dataLine}`,
+                  `QUBO: nodes=${researchQuboNumNodes}, cardinality=${researchQuboCardinality}, pulser_shots=${DEFAULT_SOL_PARAMS.shots}, max_iter=${DEFAULT_SOL_PARAMS.maxIter}`,
+                ];
+              }
+              case 'funnel':
+                return [
+                  `${cUi.summaryData}: ${researchFunnelNumCandidates} candidati`,
+                  `Funnel: stages=${researchFunnelStages}, topK=${researchFunnelTopK}, threshold=${researchFunnelThreshold}`,
+                ];
+              case 'simulazione':
+                return [
+                  `${cUi.summaryParamsClassical}: size=${researchSimProblemSize}, CPU=${researchSimCpuCores}, max_iter=${researchSimMaxIter}`,
+                ];
+              case 'ML':
+                return [
+                  `${cUi.summaryParamsClassical}: size=${researchMlProblemSize}, model=${researchMlModelType}, split=${researchMlTrainSplit}, estimators=${researchMlNEstimators}, max_iter=${researchMlMaxIter}`,
+                ];
+              case 'MILP':
+                return [
+                  `${cUi.summaryData}: vars=${researchMilpNumVariables}, objective="${researchMilpObjectiveText}"`,
+                  `MILP: constraints="${researchMilpConstraintsText}", time_limit=${researchMilpTimeLimit} s`,
+                ];
+              case 'VQE':
+                return [
+                  `${cUi.summaryData}: atomi=${researchVqeNumAtoms}, atomic_numbers=[${researchVqeAtomicNumbersText}]`,
+                  `VQE: ansatz=${researchVqeAnsatz}, optimizer=${researchVqeOptimizer}, shots=${researchVqeShots}`,
+                ];
+              case 'DFT':
+                return [
+                  `${cUi.summaryData}: geometry="${researchDftGeometryText}"`,
+                  `DFT: functional=${researchDftFunctional}, basis_set=${researchDftBasisSet}, charge=${researchDftCharge}, spin=${researchDftSpin}`,
+                ];
+              case 'MD':
+                return [
+                  `${cUi.summaryParamsClassical}: atomi=${researchMdNumAtoms}, T=${researchMdTemperatureK} K, dt=${researchMdTimestepFs} fs, steps=${researchMdSteps}`,
+                ];
+              case 'DP':
+                return [
+                  `${cUi.summaryParamsClassical}: horizon=${researchDpHorizonSteps}, state_space=${researchDpStateSpaceSize}, discount=${researchDpDiscountFactor}`,
+                ];
+              default:
+                return [];
+            }
+          };
+
+          const handleGenerateResearchCode = () => {
+            let discoveryBundle: GeneratedCodeBundle | null = null;
+            if (researchScenario.archetype === 'QML') {
+              const parsed = parseCsv(researchQmlCsvText);
+              const numericCols = parsed.headers.filter((h) => h !== researchQmlTargetCol);
+              const featuresMatrix = csvToNumberMatrix(parsed, numericCols);
+              const targetWeights = csvToNumberVector(parsed, researchQmlTargetCol);
+              discoveryBundle = generateDiscoveryBundleQmlKernel(
+                researchScenario as unknown as QuantumScenario,
+                DEFAULT_SOL_PARAMS,
+                {
+                  featuresMatrix,
+                  targetWeights,
+                  featureDimension: featuresMatrix[0]?.length ?? researchQmlFeatureDimension,
+                  reps: researchQmlReps,
+                  entanglement: researchQmlEntanglement,
+                  shots: researchQmlShots,
+                } as unknown as ValidatedStep1Data,
+                'emulator'
+              );
+            } else if (researchScenario.archetype === 'QUBO') {
+              const parsed = parseCsv(researchQuboCsvText);
+              const edges: Array<[number, number]> = [];
+              const weights: number[] = [];
+              parsed.rows.forEach((r) => {
+                const u = Number(r[parsed.headers.indexOf('u')]);
+                const v = Number(r[parsed.headers.indexOf('v')]);
+                const w = Number(r[parsed.headers.indexOf('w')]);
+                if (Number.isInteger(u) && Number.isInteger(v) && Number.isFinite(w)) {
+                  edges.push([u, v]);
+                  weights.push(w);
+                }
+              });
+              const numNodes = Math.max(
+                researchQuboNumNodes,
+                edges.length > 0 ? Math.max(...edges.flat()) + 1 : 0
+              );
+              discoveryBundle = generateDiscoveryBundleQuboGeneric(
+                researchScenario as unknown as QuantumScenario,
+                DEFAULT_SOL_PARAMS,
+                {
+                  numNodes,
+                  cardinality: researchQuboCardinality,
+                  edges,
+                  weights,
+                } as unknown as ValidatedStep1Data,
+                'emulator'
+              );
+            } else if (researchScenario.archetype === 'funnel') {
+              discoveryBundle = generateDiscoveryBundleFunnelGeneric(
+                researchScenario as unknown as QuantumScenario,
+                DEFAULT_SOL_PARAMS,
+                {
+                  candidates: Array.from({ length: researchFunnelNumCandidates }, (_, i) => ({
+                    id: `cand_${i + 1}`,
+                    score: Number((0.95 - i * 0.05).toFixed(2)),
+                  })),
+                  stages: researchFunnelStages,
+                  topK: researchFunnelTopK,
+                  threshold: researchFunnelThreshold,
+                } as unknown as ValidatedStep1Data,
+                'emulator'
+              );
+            } else if (researchScenario.archetype === 'simulazione') {
+              discoveryBundle = generateDiscoveryBundleSimulazioneGeneric(
+                researchScenario as unknown as QuantumScenario,
+                DEFAULT_SOL_PARAMS,
+                {
+                  problemSize: researchSimProblemSize,
+                  cpuCores: researchSimCpuCores,
+                  maxIter: researchSimMaxIter,
+                  scenarioParams: {},
+                } as unknown as ValidatedStep1Data,
+                'emulator'
+              );
+            } else if (researchScenario.archetype === 'ML') {
+              discoveryBundle = generateDiscoveryBundleMlGeneric(
+                researchScenario as unknown as QuantumScenario,
+                DEFAULT_SOL_PARAMS,
+                {
+                  problemSize: researchMlProblemSize,
+                  modelType: researchMlModelType,
+                  trainSplit: researchMlTrainSplit,
+                  maxIter: researchMlMaxIter,
+                  nEstimators: researchMlNEstimators,
+                } as unknown as ValidatedStep1Data,
+                'emulator'
+              );
+            } else if (researchScenario.archetype === 'MILP') {
+              discoveryBundle = generateDiscoveryBundleMilpGeneric(
+                researchScenario as unknown as QuantumScenario,
+                DEFAULT_SOL_PARAMS,
+                {
+                  numVariables: researchMilpNumVariables,
+                  constraintsText: researchMilpConstraintsText,
+                  objectiveText: researchMilpObjectiveText,
+                  timeLimit: researchMilpTimeLimit,
+                } as unknown as ValidatedStep1Data,
+                'emulator'
+              );
+            } else if (researchScenario.archetype === 'VQE') {
+              discoveryBundle = generateDiscoveryBundleVqeGeneric(
+                researchScenario as unknown as QuantumScenario,
+                DEFAULT_SOL_PARAMS,
+                {
+                  numAtoms: researchVqeNumAtoms,
+                  coordsText: researchVqeCoordsText,
+                  atomicNumbersText: researchVqeAtomicNumbersText,
+                  energyCoeffsText: researchVqeEnergyCoeffsText,
+                  ansatz: researchVqeAnsatz,
+                  optimizer: researchVqeOptimizer,
+                  shots: researchVqeShots,
+                } as unknown as ValidatedStep1Data,
+                'emulator'
+              );
+            } else if (researchScenario.archetype === 'DFT') {
+              discoveryBundle = generateDiscoveryBundleDftGeneric(
+                researchScenario as unknown as QuantumScenario,
+                DEFAULT_SOL_PARAMS,
+                {
+                  functional: researchDftFunctional,
+                  basisSet: researchDftBasisSet,
+                  geometryText: researchDftGeometryText,
+                  charge: researchDftCharge,
+                  spin: researchDftSpin,
+                } as unknown as ValidatedStep1Data,
+                'emulator'
+              );
+            } else if (researchScenario.archetype === 'MD') {
+              discoveryBundle = generateDiscoveryBundleMdGeneric(
+                researchScenario as unknown as QuantumScenario,
+                DEFAULT_SOL_PARAMS,
+                {
+                  numAtoms: researchMdNumAtoms,
+                  temperatureK: researchMdTemperatureK,
+                  timestepFs: researchMdTimestepFs,
+                  steps: researchMdSteps,
+                } as unknown as ValidatedStep1Data,
+                'emulator'
+              );
+            } else if (researchScenario.archetype === 'DP') {
+              discoveryBundle = generateDiscoveryBundleDpGeneric(
+                researchScenario as unknown as QuantumScenario,
+                DEFAULT_SOL_PARAMS,
+                {
+                  horizonSteps: researchDpHorizonSteps,
+                  stateSpaceSize: researchDpStateSpaceSize,
+                  discountFactor: researchDpDiscountFactor,
+                } as unknown as ValidatedStep1Data,
+                'emulator'
+              );
+            }
+            if (discoveryBundle) {
+              setResearchGeneratedCode(discoveryBundle);
+              setCopiedTarget(null);
+            }
+          };
+
+          const researchSummaryLines = getResearchSummaryLines();
+          const researchChecklistItems = [
+            `Destinazione configurata: ${researchScenario.destination}`,
+            `Archetipo selezionato: ${researchPresetLabel}`,
+            ...(researchGeneratedCode
+              ? [`File generati pronti: ${researchGeneratedCode.pythonFilename} · ${researchGeneratedCode.slurmFilename}`]
+              : []),
+            'Verifica eventuale account CINECA/IBM e parametri di coda Slurm prima dell’invio.',
+          ];
+
+          return (
+            <div data-testid="research-wizard-step4" className="space-y-6">
+              {/* Box riepilogo */}
+              <div
+                id="research-wizard-summary-box"
+                className="rounded-xl border border-slate-800 bg-[#080B12] p-5 space-y-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
+                  <h3 className="text-base sm:text-lg font-display font-semibold text-white">
+                    {cUi.summaryTitle}
+                  </h3>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {isResSol ? (
+                      <span className="px-2.5 py-1 rounded-md border border-amber-500/40 bg-amber-950/35 text-amber-200 text-xs font-mono font-semibold">
+                        {researchBadgeLabel}
+                      </span>
+                    ) : isResIbm ? (
+                      <span className="px-2.5 py-1 rounded-md border border-cyan-500/40 bg-cyan-950/35 text-cyan-200 text-xs font-mono font-semibold">
+                        {researchBadgeLabel}
+                      </span>
+                    ) : (
+                      <span className="px-2.5 py-1 rounded-md border border-slate-600/60 bg-slate-800 text-slate-200 text-xs font-mono font-semibold">
+                        {researchBadgeLabel}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-xs sm:text-sm">
+                  <div>
+                    <dt className="text-slate-400">{cUi.summaryCategory}</dt>
+                    <dd className="text-white font-medium mt-0.5">{researchScenario.category}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-400">{cUi.summaryScenario}</dt>
+                    <dd className="text-white font-medium mt-0.5">{researchScenario.title}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-400">{cUi.summaryMode}</dt>
+                    <dd className="text-purple-200 font-medium mt-0.5">{researchModeLabel}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-400">{cUi.summaryPreset}</dt>
+                    <dd className="text-white font-medium mt-0.5">{researchPresetLabel}</dd>
+                  </div>
+                </dl>
+
+                {researchSummaryLines.length > 0 && (
+                  <div className="pt-3 border-t border-slate-800/80 text-xs font-mono text-slate-300 space-y-1">
+                    {researchSummaryLines.map((line) => (
+                      <div key={line}>{line}</div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="pt-2 flex flex-wrap items-center gap-3">
+                  {isSupportedArchetype ? (
+                    <button
+                      id="research-generate-code-btn"
+                      type="button"
+                      onClick={handleGenerateResearchCode}
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-purple-400 hover:bg-purple-300 text-slate-950 text-sm font-semibold transition-colors cursor-pointer"
+                    >
+                      <Terminal className="w-4 h-4 shrink-0" />
+                      <span>{cUi.generateCodeBtn}</span>
+                    </button>
+                  ) : (
+                    <div className="rounded-lg border border-amber-500/40 bg-amber-950/20 p-3 text-xs text-amber-200">
+                      Per l&apos;archetipo <strong>{researchScenario.archetype}</strong> la generazione automatica del codice non è ancora disponibile.
+                    </div>
+                  )}
+
+                  {researchScenario.archetype === 'QML' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setResearchWizardStep(3)}
+                        className="text-xs font-mono text-slate-300 hover:text-white underline underline-offset-2 cursor-pointer"
+                      >
+                        Modifica dati CSV / parametri (Step 3)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const blob = new Blob([QML_FEATURES_TARGET_TEMPLATE_CSV], { type: 'text/csv' });
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement('a');
+                          a.href = url;
+                          a.download = QML_FEATURES_TARGET_TEMPLATE_FILENAME;
+                          a.click();
+                          URL.revokeObjectURL(url);
+                        }}
+                        className="text-xs font-mono text-purple-300 hover:text-purple-200 underline underline-offset-2 cursor-pointer"
+                      >
+                        Scarica esempio CSV
+                      </button>
+                      {researchQmlCsvValidation?.valid && (
+                        <span className="text-xs font-mono text-emerald-300">
+                          CSV pronto: {researchQmlCsvValidation.rowCount} righe · target: {researchQmlTargetCol}
+                        </span>
+                      )}
+                    </>
                   )}
                 </div>
-              ) : researchScenario.archetype === 'QUBO' ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const parsed = parseCsv(researchQuboCsvText);
-                    const edges: Array<[number, number]> = [];
-                    const weights: number[] = [];
-                    parsed.rows.forEach((r) => {
-                      const u = Number(r[parsed.headers.indexOf('u')]);
-                      const v = Number(r[parsed.headers.indexOf('v')]);
-                      const w = Number(r[parsed.headers.indexOf('w')]);
-                      if (Number.isInteger(u) && Number.isInteger(v) && Number.isFinite(w)) {
-                        edges.push([u, v]);
-                        weights.push(w);
+              </div>
+
+              {/* Output generato dopo click su "Genera codice" */}
+              {researchGeneratedCode && (
+                <div className="space-y-5">
+                  <div
+                    id="research-generated-machine-banner"
+                    className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-lg border ${
+                      isResSol
+                        ? 'bg-amber-500/15 border-amber-400/50 text-amber-200'
+                        : isResIbm
+                        ? 'bg-cyan-500/15 border-cyan-400/50 text-cyan-200'
+                        : 'bg-slate-800/70 border-slate-500/60 text-slate-100'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <Terminal className="w-5 h-5 shrink-0" />
+                      <span className="font-mono text-sm sm:text-base font-bold tracking-wide">
+                        {researchGeneratedCode.machineBanner}
+                      </span>
+                    </div>
+                    <span className="text-xs font-mono text-slate-300">
+                      {researchBannerSubtitle}
+                    </span>
+                  </div>
+
+                  {/* Riepilogo verifiche */}
+                  <div
+                    id="research-pre-submit-checklist"
+                    className="rounded-xl border border-slate-800 bg-[#080B12] p-4 sm:p-5 space-y-3"
+                  >
+                    <h4 className="text-sm sm:text-base font-display font-semibold text-white">
+                      {pick10(CW_I18N.step4VerifTitle, language)}
+                    </h4>
+                    <ul className="space-y-2">
+                      {researchChecklistItems.map((label, idx) => (
+                        <li
+                          key={label}
+                          className="flex items-start gap-2.5 text-xs sm:text-sm text-slate-200 leading-relaxed"
+                        >
+                          {idx < researchChecklistItems.length - 1 ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                          ) : (
+                            <Info className="w-4 h-4 text-purple-300 shrink-0 mt-0.5" />
+                          )}
+                          <span>{label}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  {/* Azioni copia / download */}
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <button
+                      id="research-copy-generated-code-btn"
+                      type="button"
+                      onClick={() => handleCopyCode(researchGeneratedCode.pythonCode, 'python')}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-purple-400 hover:bg-purple-300 text-slate-950 text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      {copiedTarget === 'python' ? (
+                        <>
+                          <Check className="w-4 h-4" />
+                          <span>{pick10(CW_I18N.copiedPyBtn, language)}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-4 h-4" />
+                          <span>{pick10(CW_I18N.copyPyBtn, language)}</span>
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      id="research-download-python-btn"
+                      type="button"
+                      onClick={() =>
+                        downloadTextFile(
+                          researchGeneratedCode.pythonFilename,
+                          researchGeneratedCode.pythonCode
+                        )
                       }
-                    });
-                    const numNodes = Math.max(
-                      researchQuboNumNodes,
-                      edges.length > 0 ? Math.max(...edges.flat()) + 1 : 0
-                    );
-                    const discoveryBundle = generateDiscoveryBundleQuboGeneric(
-                      researchScenario as unknown as QuantumScenario,
-                      DEFAULT_SOL_PARAMS,
-                      {
-                        numNodes,
-                        cardinality: researchQuboCardinality,
-                        edges,
-                        weights,
-                      } as unknown as ValidatedStep1Data,
-                      'emulator'
-                    );
-                    setResearchGeneratedCode(discoveryBundle);
-                  }}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-purple-400 hover:bg-purple-300 text-slate-950 text-sm font-semibold transition-colors cursor-pointer"
-                >
-                  <Terminal className="w-4 h-4" />
-                  Genera codice
-                </button>
-              ) : researchScenario.archetype === 'funnel' ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const discoveryBundle = generateDiscoveryBundleFunnelGeneric(
-                      researchScenario as unknown as QuantumScenario,
-                      DEFAULT_SOL_PARAMS,
-                      {
-                        candidates: Array.from({ length: researchFunnelNumCandidates }, (_, i) => ({
-                          id: `cand_${i + 1}`,
-                          score: Number((0.95 - i * 0.05).toFixed(2)),
-                        })),
-                        stages: researchFunnelStages,
-                        topK: researchFunnelTopK,
-                        threshold: researchFunnelThreshold,
-                      } as unknown as ValidatedStep1Data,
-                      'emulator'
-                    );
-                    setResearchGeneratedCode(discoveryBundle);
-                  }}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-purple-400 hover:bg-purple-300 text-slate-950 text-sm font-semibold transition-colors cursor-pointer"
-                >
-                  <Terminal className="w-4 h-4" />
-                  Genera codice
-                </button>
-              ) : researchScenario.archetype === 'simulazione' ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const discoveryBundle = generateDiscoveryBundleSimulazioneGeneric(
-                      researchScenario as unknown as QuantumScenario,
-                      DEFAULT_SOL_PARAMS,
-                      {
-                        problemSize: researchSimProblemSize,
-                        cpuCores: researchSimCpuCores,
-                        maxIter: researchSimMaxIter,
-                        scenarioParams: {},
-                      } as unknown as ValidatedStep1Data,
-                      'emulator'
-                    );
-                    setResearchGeneratedCode(discoveryBundle);
-                  }}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-purple-400 hover:bg-purple-300 text-slate-950 text-sm font-semibold transition-colors cursor-pointer"
-                >
-                  <Terminal className="w-4 h-4" />
-                  Genera codice
-                </button>
-              ) : researchScenario.archetype === 'ML' ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const discoveryBundle = generateDiscoveryBundleMlGeneric(
-                      researchScenario as unknown as QuantumScenario,
-                      DEFAULT_SOL_PARAMS,
-                      {
-                        problemSize: researchMlProblemSize,
-                        modelType: researchMlModelType,
-                        trainSplit: researchMlTrainSplit,
-                        maxIter: researchMlMaxIter,
-                        nEstimators: researchMlNEstimators,
-                      } as unknown as ValidatedStep1Data,
-                      'emulator'
-                    );
-                    setResearchGeneratedCode(discoveryBundle);
-                  }}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-purple-400 hover:bg-purple-300 text-slate-950 text-sm font-semibold transition-colors cursor-pointer"
-                >
-                  <Terminal className="w-4 h-4" />
-                  Genera codice
-                </button>
-              ) : researchScenario.archetype === 'MILP' ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const discoveryBundle = generateDiscoveryBundleMilpGeneric(
-                      researchScenario as unknown as QuantumScenario,
-                      DEFAULT_SOL_PARAMS,
-                      {
-                        numVariables: researchMilpNumVariables,
-                        constraintsText: researchMilpConstraintsText,
-                        objectiveText: researchMilpObjectiveText,
-                        timeLimit: researchMilpTimeLimit,
-                      } as unknown as ValidatedStep1Data,
-                      'emulator'
-                    );
-                    setResearchGeneratedCode(discoveryBundle);
-                  }}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-purple-400 hover:bg-purple-300 text-slate-950 text-sm font-semibold transition-colors cursor-pointer"
-                >
-                  <Terminal className="w-4 h-4" />
-                  Genera codice
-                </button>
-              ) : researchScenario.archetype === 'VQE' ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const discoveryBundle = generateDiscoveryBundleVqeGeneric(
-                      researchScenario as unknown as QuantumScenario,
-                      DEFAULT_SOL_PARAMS,
-                      {
-                        numAtoms: researchVqeNumAtoms,
-                        coordsText: researchVqeCoordsText,
-                        atomicNumbersText: researchVqeAtomicNumbersText,
-                        energyCoeffsText: researchVqeEnergyCoeffsText,
-                        ansatz: researchVqeAnsatz,
-                        optimizer: researchVqeOptimizer,
-                        shots: researchVqeShots,
-                      } as unknown as ValidatedStep1Data,
-                      'emulator'
-                    );
-                    setResearchGeneratedCode(discoveryBundle);
-                  }}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-purple-400 hover:bg-purple-300 text-slate-950 text-sm font-semibold transition-colors cursor-pointer"
-                >
-                  <Terminal className="w-4 h-4" />
-                  Genera codice
-                </button>
-              ) : researchScenario.archetype === 'DFT' ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const discoveryBundle = generateDiscoveryBundleDftGeneric(
-                      researchScenario as unknown as QuantumScenario,
-                      DEFAULT_SOL_PARAMS,
-                      {
-                        functional: researchDftFunctional,
-                        basisSet: researchDftBasisSet,
-                        geometryText: researchDftGeometryText,
-                        charge: researchDftCharge,
-                        spin: researchDftSpin,
-                      } as unknown as ValidatedStep1Data,
-                      'emulator'
-                    );
-                    setResearchGeneratedCode(discoveryBundle);
-                  }}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-purple-400 hover:bg-purple-300 text-slate-950 text-sm font-semibold transition-colors cursor-pointer"
-                >
-                  <Terminal className="w-4 h-4" />
-                  Genera codice
-                </button>
-              ) : researchScenario.archetype === 'MD' ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const discoveryBundle = generateDiscoveryBundleMdGeneric(
-                      researchScenario as unknown as QuantumScenario,
-                      DEFAULT_SOL_PARAMS,
-                      {
-                        numAtoms: researchMdNumAtoms,
-                        temperatureK: researchMdTemperatureK,
-                        timestepFs: researchMdTimestepFs,
-                        steps: researchMdSteps,
-                      } as unknown as ValidatedStep1Data,
-                      'emulator'
-                    );
-                    setResearchGeneratedCode(discoveryBundle);
-                  }}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-purple-400 hover:bg-purple-300 text-slate-950 text-sm font-semibold transition-colors cursor-pointer"
-                >
-                  <Terminal className="w-4 h-4" />
-                  Genera codice
-                </button>
-              ) : researchScenario.archetype === 'DP' ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const discoveryBundle = generateDiscoveryBundleDpGeneric(
-                      researchScenario as unknown as QuantumScenario,
-                      DEFAULT_SOL_PARAMS,
-                      {
-                        horizonSteps: researchDpHorizonSteps,
-                        stateSpaceSize: researchDpStateSpaceSize,
-                        discountFactor: researchDpDiscountFactor,
-                      } as unknown as ValidatedStep1Data,
-                      'emulator'
-                    );
-                    setResearchGeneratedCode(discoveryBundle);
-                  }}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-purple-400 hover:bg-purple-300 text-slate-950 text-sm font-semibold transition-colors cursor-pointer"
-                >
-                  <Terminal className="w-4 h-4" />
-                  Genera codice
-                </button>
-              ) : (
-                <div className="rounded-lg border border-amber-500/40 bg-amber-950/20 p-3 text-xs text-amber-200">
-                  Per l'archetipo <strong>{researchScenario.archetype}</strong> la generazione automatica del codice non è ancora disponibile.
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-900 hover:bg-slate-800 text-sm font-medium text-white transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>{pick10(CW_I18N.dlPyBtn, language)}</span>
+                    </button>
+
+                    <button
+                      id="research-download-slurm-btn"
+                      type="button"
+                      onClick={() =>
+                        downloadTextFile(
+                          researchGeneratedCode.slurmFilename,
+                          researchGeneratedCode.slurmScript
+                        )
+                      }
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-900 hover:bg-slate-800 text-sm font-medium text-white transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>{pick10(CW_I18N.dlSlurmBtn, language)}</span>
+                    </button>
+                  </div>
+
+                  {/* File 1: Script Python */}
+                  <div className="rounded-xl border border-slate-800 bg-[#06080D] overflow-hidden">
+                    <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-800 bg-slate-900/60 text-xs font-mono text-slate-300">
+                      <span className="flex items-center gap-2">
+                        <FileCode2 className="w-3.5 h-3.5 text-slate-400" />
+                        <span>{researchGeneratedCode.pythonFilename}</span>
+                      </span>
+                      <span className="text-slate-400">{pick10(CW_I18N.templateReady, language)}</span>
+                    </div>
+                    <pre
+                      id="research-generated-python-code"
+                      className="p-4 text-xs sm:text-sm font-mono text-slate-100 overflow-x-auto max-h-[420px] overflow-y-auto leading-relaxed"
+                    >
+                      <code>{researchGeneratedCode.pythonCode}</code>
+                    </pre>
+                  </div>
+
+                  {/* File 2: Script Slurm */}
+                  <div className="rounded-xl border border-slate-800 bg-[#06080D] overflow-hidden">
+                    <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-800 bg-slate-900/60 text-xs font-mono text-slate-300">
+                      <span className="flex items-center gap-2">
+                        <Terminal className="w-3.5 h-3.5 text-slate-400" />
+                        <span>{researchGeneratedCode.slurmFilename}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyCode(researchGeneratedCode.slurmScript, 'slurm')}
+                        className="inline-flex items-center gap-1.5 text-xs text-slate-300 hover:text-white cursor-pointer"
+                      >
+                        {copiedTarget === 'slurm' ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-400" />
+                            <span>{pick10(CW_I18N.copiedShort, language)}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>{pick10(CW_I18N.copySlurmBtn, language)}</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                    <pre
+                      id="research-generated-slurm-code"
+                      className="p-4 text-xs font-mono text-slate-200 overflow-x-auto leading-relaxed"
+                    >
+                      <code>{researchGeneratedCode.slurmScript}</code>
+                    </pre>
+                  </div>
+
+                  {/* Avviso CINECA */}
+                  <div className="flex items-start gap-3 p-4 rounded-xl border border-amber-500/35 bg-amber-950/20 text-amber-100">
+                    <AlertTriangle className="w-5 h-5 text-amber-300 shrink-0 mt-0.5" />
+                    <p className="text-xs sm:text-sm leading-relaxed">
+                      {researchGeneratedCode.warningMessage}
+                    </p>
+                  </div>
                 </div>
               )}
             </div>
-
-            {researchGeneratedCode && (
-              <div className="space-y-4">
-                <div className="rounded-lg border border-purple-500/40 bg-purple-950/20 px-4 py-3 text-purple-200 font-mono text-sm">
-                  {researchGeneratedCode.machineBanner}
-                </div>
-                <div className="rounded-xl border border-slate-800 bg-[#06080D] overflow-hidden">
-                  <div className="px-4 py-2.5 border-b border-slate-800 bg-slate-900/60 text-xs font-mono text-slate-300">
-                    {researchGeneratedCode.pythonFilename}
-                  </div>
-                  <pre className="p-4 text-xs sm:text-sm font-mono text-slate-100 overflow-x-auto max-h-[420px] overflow-y-auto">
-                    <code>{researchGeneratedCode.pythonCode}</code>
-                  </pre>
-                </div>
-                <div className="rounded-xl border border-amber-500/35 bg-amber-950/20 p-4 text-amber-100 text-xs sm:text-sm">
-                  {researchGeneratedCode.warningMessage}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+          );
+        })()}
 
           {/* Navigazione */}
 
@@ -2724,6 +2982,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                   setResearchCategory(null);
                   setResearchScenario(null);
                   setResearchGeneratedCode(null);
+                  setCopiedTarget(null);
                 }}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-900 hover:bg-slate-800 text-sm font-medium text-slate-200 transition-colors cursor-pointer"
               >

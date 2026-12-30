@@ -35,7 +35,7 @@ export interface CyberHubPdfStrings {
 
 export const CYBER_HUB_PDF_STRINGS: Record<LanguageCode, CyberHubPdfStrings> = {
   it: {
-    title: 'CYBER IN QUANTUM HUB - REPORT CDA & AUDIT',
+    title: 'CYBER QUANTUM HUB - REPORT CDA & AUDIT',
     subtitle: 'Resilienza Operativa DORA/NIS2, Difesa AI & Transizione Post-Quantistica',
     generatedLabel: 'Generato il:',
     viewLabel: 'Vista:',
@@ -67,7 +67,7 @@ export const CYBER_HUB_PDF_STRINGS: Record<LanguageCode, CyberHubPdfStrings> = {
     toolTag: 'Strumento integrato',
   },
   en: {
-    title: 'CYBER IN QUANTUM HUB - BOARD & AUDIT REPORT',
+    title: 'CYBER QUANTUM HUB - BOARD & AUDIT REPORT',
     subtitle: 'DORA/NIS2 Operational Resilience, AI Defense & Post-Quantum Transition',
     generatedLabel: 'Generated on:',
     viewLabel: 'View:',
@@ -99,7 +99,7 @@ export const CYBER_HUB_PDF_STRINGS: Record<LanguageCode, CyberHubPdfStrings> = {
     toolTag: 'Integrated tool',
   },
   de: {
-    title: 'CYBER IN QUANTUM HUB - VORSTANDS- & AUDIT-BERICHT',
+    title: 'CYBER QUANTUM HUB - VORSTANDS- & AUDIT-BERICHT',
     subtitle: 'DORA/NIS2-Resilienz, KI-Abwehr & Post-Quanten-Transition',
     generatedLabel: 'Erstellt am:',
     viewLabel: 'Ansicht:',
@@ -131,7 +131,7 @@ export const CYBER_HUB_PDF_STRINGS: Record<LanguageCode, CyberHubPdfStrings> = {
     toolTag: 'Integriertes Tool',
   },
   fr: {
-    title: 'CYBER IN QUANTUM HUB - RAPPORT CONSEIL & AUDIT',
+    title: 'CYBER QUANTUM HUB - RAPPORT CONSEIL & AUDIT',
     subtitle: 'Résilience DORA/NIS2, Défense IA & Transition Post-Quantique',
     generatedLabel: 'Généré le :',
     viewLabel: 'Vue :',
@@ -163,7 +163,7 @@ export const CYBER_HUB_PDF_STRINGS: Record<LanguageCode, CyberHubPdfStrings> = {
     toolTag: 'Outil intégré',
   },
   es: {
-    title: 'CYBER IN QUANTUM HUB - INFORME CONSEJO Y AUDITORÍA',
+    title: 'CYBER QUANTUM HUB - INFORME CONSEJO Y AUDITORÍA',
     subtitle: 'Resiliencia Operativa DORA/NIS2, Defensa IA y Transición Postcuántica',
     generatedLabel: 'Generado el:',
     viewLabel: 'Vista:',
@@ -195,7 +195,7 @@ export const CYBER_HUB_PDF_STRINGS: Record<LanguageCode, CyberHubPdfStrings> = {
     toolTag: 'Herramienta integrada',
   },
   zh: {
-    title: 'CYBER IN QUANTUM HUB - 董事会与审计报告',
+    title: 'CYBER QUANTUM HUB - 董事会与审计报告',
     subtitle: 'DORA/NIS2 运营韧性、AI 防御与后量子迁移',
     generatedLabel: '生成时间：',
     viewLabel: '当前视图：',
@@ -227,7 +227,7 @@ export const CYBER_HUB_PDF_STRINGS: Record<LanguageCode, CyberHubPdfStrings> = {
     toolTag: '集成工具',
   },
   ja: {
-    title: 'CYBER IN QUANTUM HUB - 取締役会・監査レポート',
+    title: 'CYBER QUANTUM HUB - 取締役会・監査レポート',
     subtitle: 'DORA/NIS2 運用レジリエンス・AI 防御・耐量子暗号移行',
     generatedLabel: '生成日時：',
     viewLabel: '表示条件：',
@@ -259,7 +259,7 @@ export const CYBER_HUB_PDF_STRINGS: Record<LanguageCode, CyberHubPdfStrings> = {
     toolTag: '統合ツール',
   },
   ko: {
-    title: 'CYBER IN QUANTUM HUB - 이사회 및 감사 보고서',
+    title: 'CYBER QUANTUM HUB - 이사회 및 감사 보고서',
     subtitle: 'DORA/NIS2 운영 복원력, AI 방어 및 양자내성암호 전환',
     generatedLabel: '생성 일시:',
     viewLabel: '보기:',
@@ -291,7 +291,7 @@ export const CYBER_HUB_PDF_STRINGS: Record<LanguageCode, CyberHubPdfStrings> = {
     toolTag: '통합 도구',
   },
   ru: {
-    title: 'CYBER IN QUANTUM HUB - ОТЧЕТ ДЛЯ СОВЕТА И АУДИТА',
+    title: 'CYBER QUANTUM HUB - ОТЧЕТ ДЛЯ СОВЕТА И АУДИТА',
     subtitle: 'Устойчивость DORA/NIS2, защита ИИ и постквантовый переход',
     generatedLabel: 'Создано:',
     viewLabel: 'Вид:',
@@ -323,7 +323,7 @@ export const CYBER_HUB_PDF_STRINGS: Record<LanguageCode, CyberHubPdfStrings> = {
     toolTag: 'Встроенный инструмент',
   },
   uk: {
-    title: 'CYBER IN QUANTUM HUB - ЗВІТ ДЛЯ РАДИ ТА АУДИТУ',
+    title: 'CYBER QUANTUM HUB - ЗВІТ ДЛЯ РАДИ ТА АУДИТУ',
     subtitle: 'Стійкість DORA/NIS2, захист ШІ та постквантовий перехід',
     generatedLabel: 'Створено:',
     viewLabel: 'Вигляд:',
