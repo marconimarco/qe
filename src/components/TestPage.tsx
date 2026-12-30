@@ -2654,7 +2654,9 @@ ${ui.quantumFooterHint}`;
         </div>
       </div>
 
-      <DataHandlingNotice noticeKey="agent_ai" compact className="shrink-0 mx-2 sm:mx-4 mt-2" />
+      {currentPhase === '0_cat' && (
+        <DataHandlingNotice noticeKey="agent_ai" compact className="shrink-0 mx-2 sm:mx-4 mt-2" />
+      )}
 
       <div className="flex flex-1 min-h-0 overflow-hidden justify-center bg-slate-950/50 w-full px-2 sm:px-4 py-2 sm:py-3">
         <div className="w-full max-w-[1480px] mx-auto h-full min-h-0 flex flex-col border border-white/15 rounded-2xl relative bg-slate-950/90 shadow-[0_10px_50px_rgba(0,0,0,0.85)] overflow-hidden">

@@ -1785,7 +1785,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
           <p className="text-sm text-slate-300 leading-relaxed max-w-2xl mt-2">
             Catalogo di {DISCOVERY_ALL.length} scenari di scoperta. Scegli una categoria, poi uno scenario, configura i parametri e genera il codice.
           </p>
-          <DataHandlingNotice noticeKey="cineca" compact className="mt-4" />
+          {researchWizardStep === 1 && <DataHandlingNotice noticeKey="cineca" compact className="mt-4" />}
         </header>
 
         {/* WIZARD A 4 STEP PER IL CATALOGO DI SCOPERTA */}
@@ -2118,7 +2118,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                     </div>
                   </div>
                   <p className="text-xs text-slate-400">
-                    Incolla o carica un CSV con header (elaborato solo nel browser, mai inviato al server). Scegli la colonna target dal menu qui sotto.
+                    Incolla o carica un CSV con header. Scegli la colonna target dal menu qui sotto.
                   </p>
                   <textarea
                     rows={6}
@@ -2292,7 +2292,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
                     </div>
                   </div>
                   <p className="text-xs text-slate-400">
-                    Incolla o carica un CSV con colonne u,v,w (u e v = nodi, w = peso). Elaborato solo nel browser.
+                    Incolla o carica un CSV con colonne u,v,w (u e v = nodi, w = peso).
                   </p>
                   <textarea
                     rows={6}
@@ -3054,6 +3054,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
           {/* Opportunità di accesso alle risorse CINECA: a fianco del titolo (Step 1) o su richiesta dal modal accesso */}
           {(wizardStep === 1 || forceShowOpportunities) && renderAccessOpportunitiesCard(true)}
         </div>
+        {wizardStep === 1 && <DataHandlingNotice noticeKey="cineca" compact className="mt-4" />}
       </header>
 
       {/* WIZARD A 4 STEP */}

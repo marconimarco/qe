@@ -192,21 +192,21 @@ export default function PqcGuidedWizard({
       {/* Expandable wizard body */}
       {isExpanded && (
         <div className="px-4 sm:px-6 pb-5 pt-4 border-t border-white/10 space-y-5">
-          {/* Editorial step strip (horizontal scroll on narrow mobile) */}
+          {/* Step strip (2x2 non-truncated grid on mobile, inline row on desktop) */}
           <nav
             aria-label={ui.stepOf(safeIndex + 1, totalSteps)}
-            className="flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap"
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
           >
-            <ol className="flex items-center gap-2 overflow-x-auto pb-1 max-w-full scrollbar-hide">
+            <ol className="grid grid-cols-2 gap-1.5 w-full sm:w-auto sm:flex sm:flex-wrap sm:items-center sm:gap-2">
               {steps.map((step, idx) => {
                 const isActive = idx === safeIndex;
                 const isDone = idx < safeIndex;
                 return (
-                  <li key={step.id} className="shrink-0 flex items-center gap-2">
+                  <li key={step.id} className="min-w-0 flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => handleStepJump(idx)}
-                      className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-mono transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-quantum-primary/60 ${
+                      className={`w-full sm:w-auto min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-mono leading-tight transition-colors inline-flex items-center justify-center sm:justify-start gap-1.5 text-left break-words cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-quantum-primary/60 ${
                         isActive
                           ? 'bg-quantum-primary text-black font-bold'
                           : isDone
@@ -214,34 +214,34 @@ export default function PqcGuidedWizard({
                           : 'bg-white/[0.04] text-gray-400 hover:text-gray-200 hover:bg-white/[0.08]'
                       }`}
                     >
-                      <span className="tabular-nums">
-                        {isDone ? <Check className="w-3.5 h-3.5" /> : `${idx + 1}.`}
+                      <span className="tabular-nums shrink-0 font-bold">
+                        {isDone ? <Check className="w-3.5 h-3.5" /> : `${idx + 1}`}
                       </span>
-                      <span>{step.stepLabel}</span>
+                      <span className="leading-tight">{step.stepLabel}</span>
                     </button>
-                    <span aria-hidden="true" className="text-gray-600 text-xs select-none">
+                    <span aria-hidden="true" className="hidden sm:inline text-gray-600 text-xs select-none">
                       /
                     </span>
                   </li>
                 );
               })}
-              <li className="shrink-0">
+              <li className="min-w-0 flex items-center">
                 <button
                   type="button"
                   onClick={() => handleStepJump(steps.length)}
-                  className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-mono transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-quantum-primary/60 ${
+                  className={`w-full sm:w-auto min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-mono leading-tight transition-colors inline-flex items-center justify-center sm:justify-start gap-1.5 text-left break-words cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-quantum-primary/60 ${
                     isSummaryStep
                       ? 'bg-quantum-primary text-black font-bold'
                       : 'bg-white/[0.04] text-gray-400 hover:text-gray-200 hover:bg-white/[0.08]'
                   }`}
                 >
-                  <span className="tabular-nums">{totalSteps}.</span>
-                  <span>{summaryStepLabel}</span>
+                  <span className="tabular-nums shrink-0 font-bold">{totalSteps}</span>
+                  <span className="leading-tight">{summaryStepLabel}</span>
                 </button>
               </li>
             </ol>
 
-            <span className="text-xs font-mono text-gray-400 tabular-nums whitespace-nowrap shrink-0">
+            <span className="text-xs font-mono text-gray-400 tabular-nums whitespace-nowrap shrink-0 self-end sm:self-auto">
               {ui.stepOf(safeIndex + 1, totalSteps)}
             </span>
           </nav>

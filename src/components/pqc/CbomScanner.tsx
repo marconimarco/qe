@@ -1,7 +1,7 @@
 import React, { useState, useRef, useMemo, useEffect } from 'react';
 import DataHandlingNotice from '../DataHandlingNotice';
 import { UPLOAD_LIMIT_HINT_I18N } from '../../lib/dataHandlingStrings';
-import { pick10 } from '../../lib/cyberHubSubpageI18n';
+import { pick10, type L10 } from '../../lib/cyberHubSubpageI18n';
 import {
   FileSearch,
   Upload,
@@ -13,7 +13,6 @@ import {
   Trash2,
   CheckCircle2,
   FileJson,
-  Lock,
 } from 'lucide-react';
 import {
   scanCbomFiles,
@@ -27,6 +26,20 @@ import { useTranslation } from '../../lib/TranslationContext';
 import { getCbomUi } from '../../lib/pqc/cbomTranslations';
 import PqcGuidedWizard, { WizardChoiceStep, WizardSummaryRow } from './PqcGuidedWizard';
 import { getPqcWizardUi } from '../../lib/pqc/pqcWizardTranslations';
+
+// Order: [it, en, zh, ja, ko, de, fr, es, ru, uk]
+const CBOM_STEP2_LOAD_LABEL: L10 = [
+  'Carico',
+  'Load',
+  '加载',
+  '読込',
+  '로드',
+  'Laden',
+  'Charger',
+  'Carga',
+  'Загрузка',
+  'Завантаж.',
+];
 
 export const CBOM_LAST_SUMMARY_KEY = 'qe_last_cbom_scan_summary';
 
@@ -230,11 +243,12 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
       ],
     };
 
+    const shortLoadLabel = pick10(CBOM_STEP2_LOAD_LABEL, language);
     const inputStep: WizardChoiceStep =
       wizSource === 'upload'
         ? {
             id: 'input-upload',
-            stepLabel: wizardUi.cbomInputUpload.title,
+            stepLabel: shortLoadLabel,
             title: ui.dropTitle,
             selectedValue: 'upload',
             onSelect: () => {},
@@ -242,12 +256,6 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
             canProceed: loadedFiles.length > 0,
             renderBody: () => (
               <div className="space-y-3">
-                <div className="flex items-center justify-end">
-                  <span className="text-[11px] font-mono text-emerald-300 flex items-center gap-1.5">
-                    <Lock className="w-3.5 h-3.5" />
-                    {ui.localRamBadge}
-                  </span>
-                </div>
                 <div
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={(e) => {
@@ -289,7 +297,7 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
         : wizSource === 'paste'
         ? {
             id: 'input-paste',
-            stepLabel: wizardUi.cbomInputPaste.title,
+            stepLabel: shortLoadLabel,
             title: wizardUi.cbomStepPasteTypeTitle,
             selectedValue: pasteFileName,
             onSelect: (v) => setPasteFileName(v as CbomWizardPasteFile),
@@ -344,7 +352,7 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
           }
         : {
             id: 'preset',
-            stepLabel: wizardUi.cbomStepPresetLabel,
+            stepLabel: shortLoadLabel,
             title: wizardUi.cbomStepPresetTitle,
             selectedValue: wizPresetId,
             onSelect: (v) => handleLoadPreset(v),
@@ -484,7 +492,7 @@ export default function CbomScanner({ onBack: _onBack }: { onBack?: (forceHome?:
         </div>
       </div>
 
-      <DataHandlingNotice noticeKey="cbom" compact />
+      {wizStepIndex === 0 && <DataHandlingNotice noticeKey="cbom" compact />}
 
       {/* Guided Selection Wizard (Contains Upload / Paste / Preset panels individually inside Step 2) */}
       <PqcGuidedWizard
