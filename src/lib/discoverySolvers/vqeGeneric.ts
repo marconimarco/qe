@@ -1,14 +1,6 @@
 // src/lib/discoverySolvers/vqeGeneric.ts
 import type { GeneratedCodeBundle } from '../cinecaQuantumGenerator';
 
-/**
- * Discovery VQE Generic — pipeline VQE per il Catalogo di scoperta
- *
- * Modello: variational quantum eigensolver (Qiskit Nature + PySCF).
- *   - Input: numAtoms, coordsText, atomicNumbersText, energyCoeffsText, ansatz, optimizer, shots
- *   - Output: energia dello stato fondamentale, configurazione ottima
- */
-
 function sha256Hex(input: string): string {
   const utf8 = new TextEncoder().encode(input);
   const K = new Uint32Array([
@@ -118,6 +110,7 @@ function buildPythonScript(input: VqeGenericInput, scenarioId: string): string {
 # Modello: variational quantum eigensolver (Qiskit Nature + PySCF).
 
 import json
+import re
 import numpy as np
 from qiskit_nature.second_q.drivers import PySCFDriver
 from qiskit_nature.second_q.mappers import JordanWignerMapper
@@ -134,8 +127,28 @@ ANSATZ = "${ansatz}"
 OPTIMIZER = "${optimizer}"
 SHOTS = ${shots}
 
-def run_vqe(num_atoms, ansatz_name, optimizer_name, shots):
-    driver = PySCFDriver(atom="H 0 0 0; H 0 0 0.735", basis="sto3g")
+def build_atom_string(coords_text: str, atomic_numbers_text: str) -> str:
+    """Converte COORDS_TEXT e ATOMIC_NUMBERS_TEXT in stringa atomi PySCF."""
+    z_map = {1: 'H', 2: 'He', 3: 'Li', 4: 'Be', 5: 'B', 6: 'C', 7: 'N', 8: 'O', 9: 'F', 10: 'Ne',
+             11: 'Na', 12: 'Mg', 13: 'Al', 14: 'Si', 15: 'P', 16: 'S', 17: 'Cl', 18: 'Ar'}
+    zs = [int(z.strip()) for z in atomic_numbers_text.split(',') if z.strip()]
+    entries = [e.strip() for e in coords_text.split(';') if e.strip()]
+    atoms = []
+    for i, entry in enumerate(entries):
+        coords = entry.split(':', 1)[-1].split(',')
+        if len(coords) < 3:
+            continue
+        x, y, z = (float(c.strip()) for c in coords[:3])
+        z_num = zs[i] if i < len(zs) else 1
+        el = z_map.get(z_num, 'H')
+        atoms.append(f"{el} {x} {y} {z}")
+    return "; ".join(atoms)
+
+def run_vqe(num_atoms, ansatz_name, optimizer_name, shots, coords_text, atomic_numbers_text):
+    atom_string = build_atom_string(coords_text, atomic_numbers_text)
+    if not atom_string:
+        atom_string = "H 0 0 0; H 0 0 0.735"
+    driver = PySCFDriver(atom=atom_string, basis="sto3g")
     problem = driver.run()
     mapper = JordanWignerMapper()
     ansatz = EfficientSU2(problem.num_spatial_orbitals * 2, reps=2)
@@ -149,10 +162,11 @@ def run_vqe(num_atoms, ansatz_name, optimizer_name, shots):
         "ansatz": ansatz_name,
         "optimizer": optimizer_name,
         "shots": shots,
+        "atom_string": atom_string,
         "ground_state_energy": float(result.total_energies[0]) if hasattr(result, "total_energies") else 0.0,
     }
 
-result = run_vqe(NUM_ATOMS, ANSATZ, OPTIMIZER, SHOTS)
+result = run_vqe(NUM_ATOMS, ANSATZ, OPTIMIZER, SHOTS, COORDS_TEXT, ATOMIC_NUMBERS_TEXT)
 print(json.dumps(result, indent=2))
 `;
 }
