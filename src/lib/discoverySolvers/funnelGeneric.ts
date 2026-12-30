@@ -194,6 +194,7 @@ function buildQpuScript(input: FunnelInput, scenarioId: string): string {
 # Stadio 2: ranking per score
 # Stadio 3: shortlist topK
 
+import numpy as np
 import json
 
 candidate_ids = ${pyList(ids)}
@@ -311,6 +312,15 @@ export function funnelInputFromData(
     threshold?: number;
   },
 ): FunnelInput {
+  if (data?.candidates && data.candidates.length > 0) {
+    const topK = data.topK ?? Math.min(3, data.candidates.length);
+    return {
+      candidates: data.candidates,
+      stages: data.stages ?? 3,
+      topK,
+      threshold: data.threshold ?? 0.5,
+    };
+  }
   const defaultCandidates = [
     { id: 'cand_1', score: 0.92 },
     { id: 'cand_2', score: 0.85 },
@@ -318,11 +328,10 @@ export function funnelInputFromData(
     { id: 'cand_4', score: 0.65 },
     { id: 'cand_5', score: 0.55 },
   ];
-
-  const candidates = data?.candidates ?? defaultCandidates;
-  const stages = data?.stages ?? 3;
-  const topK = data?.topK ?? Math.min(3, candidates.length);
-  const threshold = data?.threshold ?? 0.5;
-
-  return { candidates, stages, topK, threshold };
+  return {
+    candidates: defaultCandidates,
+    stages: data?.stages ?? 3,
+    topK: data?.topK ?? Math.min(3, defaultCandidates.length),
+    threshold: data?.threshold ?? 0.5,
+  };
 }

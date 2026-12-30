@@ -228,6 +228,5 @@ export function vqeGenericInputFromData(
   const ansatz = data?.ansatz ?? 'EfficientSU2';
   const optimizer = data?.optimizer ?? 'SLSQP';
   const shots = Math.max(100, Math.min(100000, data?.shots ?? 1024));
-
   return { numAtoms, coordsText, atomicNumbersText, energyCoeffsText, ansatz, optimizer, shots };
 }

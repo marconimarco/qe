@@ -1,18 +1,6 @@
 // src/lib/discoverySolvers/mlGeneric.ts
 import type { GeneratedCodeBundle } from '../cinecaQuantumGenerator';
 
-/**
- * Discovery ML Generic — pipeline ML classico per il Catalogo di scoperta
- *
- * Modello: machine learning classico (scikit-learn: GradientBoosting, RandomForest, LogisticRegression).
- *   - Input: problemSize, modelType, trainSplit, maxIter, nEstimators
- *   - Output: score (accuracy), tempo di esecuzione, feature importance
- *
- * Nota: modello ML classico. Se Leonardo esegue scikit-learn con API diverse,
- * verificare la versione con: python -c "import sklearn; print(sklearn.__version__)" dopo module load python.
- */
-
-// SHA-256 puro TypeScript (sincrono, browser-safe, zero dipendenze)
 function sha256Hex(input: string): string {
   const utf8 = new TextEncoder().encode(input);
   const K = new Uint32Array([
@@ -69,12 +57,11 @@ function sha256Hex(input: string): string {
   return Array.from(H).map((x) => x.toString(16).padStart(8, '0')).join('');
 }
 
-// ---------- TYPES ----------
-
 export type MlModelType = 'gradient_boosting' | 'random_forest' | 'logistic_regression';
 
 export interface MlGenericInput {
-  problemSize: number;
+  featuresMatrix: number[][];
+  targetWeights: number[];
   modelType: MlModelType;
   trainSplit: number;
   maxIter: number;
@@ -89,66 +76,37 @@ export interface MlGenericValidation {
   trainSplit: number;
 }
 
-// ---------- VALIDATION ----------
-
 export function validateMlGenericInput(input: MlGenericInput): MlGenericValidation {
-  if (!Number.isInteger(input.problemSize) || input.problemSize < 100) {
-    return {
-      valid: false,
-      reason: `PROBLEM_SIZE_ERRATO size=${input.problemSize} min=100`,
-      problemSize: input.problemSize,
-      modelType: input.modelType,
-      trainSplit: input.trainSplit,
-    };
+  if (!Array.isArray(input.featuresMatrix) || input.featuresMatrix.length === 0) {
+    return { valid: false, reason: 'MATRICE_FEATURE_VUOTA', problemSize: 0, modelType: input.modelType, trainSplit: input.trainSplit };
+  }
+  if (input.targetWeights.length !== input.featuresMatrix.length) {
+    return { valid: false, reason: `TARGET_ERRATI count=${input.targetWeights.length} atteso=${input.featuresMatrix.length}`, problemSize: input.featuresMatrix.length, modelType: input.modelType, trainSplit: input.trainSplit };
   }
   if (input.trainSplit < 0.5 || input.trainSplit > 0.95) {
-    return {
-      valid: false,
-      reason: `TRAIN_SPLIT_ERRATO split=${input.trainSplit} range=0.5-0.95`,
-      problemSize: input.problemSize,
-      modelType: input.modelType,
-      trainSplit: input.trainSplit,
-    };
+    return { valid: false, reason: `TRAIN_SPLIT_ERRATO split=${input.trainSplit} range=0.5-0.95`, problemSize: input.featuresMatrix.length, modelType: input.modelType, trainSplit: input.trainSplit };
   }
-  if (!Number.isInteger(input.maxIter) || input.maxIter < 1 || input.maxIter > 10000) {
-    return {
-      valid: false,
-      reason: `MAX_ITER_ERRATO iter=${input.maxIter} range=1-10000`,
-      problemSize: input.problemSize,
-      modelType: input.modelType,
-      trainSplit: input.trainSplit,
-    };
-  }
-  return {
-    valid: true,
-    reason: null,
-    problemSize: input.problemSize,
-    modelType: input.modelType,
-    trainSplit: input.trainSplit,
-  };
+  return { valid: true, reason: null, problemSize: input.featuresMatrix.length, modelType: input.modelType, trainSplit: input.trainSplit };
 }
 
-// ---------- PYTHON GENERATORS ----------
-
 function buildPythonScript(input: MlGenericInput, scenarioId: string): string {
-  const { problemSize, modelType, trainSplit, maxIter, nEstimators } = input;
-  const hash = sha256Hex(JSON.stringify({ scenarioId, problemSize, modelType, trainSplit, maxIter, nEstimators }));
+  const { featuresMatrix, targetWeights, modelType, trainSplit, maxIter, nEstimators } = input;
+  const hash = sha256Hex(JSON.stringify({ scenarioId, n: featuresMatrix.length, modelType, trainSplit, maxIter, nEstimators }));
 
   return `#!/usr/bin/env python3
 # ML Generic script — scenario: ${scenarioId}
 # Generato da mlGeneric.ts (Discovery ML) — hash ${hash}
-#
-# Modello: machine learning classico (scikit-learn).
 
 import json
 import numpy as np
-from sklearn.datasets import make_classification
 from sklearn.model_selection import train_test_split
 from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score
 
-PROBLEM_SIZE = ${problemSize}
+features = np.array(${JSON.stringify(featuresMatrix)}, dtype=float)
+targets = np.array(${JSON.stringify(targetWeights)}, dtype=float)
+
 MODEL_TYPE = "${modelType}"
 TRAIN_SPLIT = ${trainSplit}
 MAX_ITER = ${maxIter}
@@ -161,8 +119,7 @@ def get_model(model_type, max_iter, n_estimators):
         return RandomForestClassifier(n_estimators=n_estimators, max_depth=max_iter, random_state=42)
     return LogisticRegression(max_iter=max_iter, random_state=42)
 
-X, y = make_classification(n_samples=PROBLEM_SIZE, n_features=20, n_informative=10, random_state=42)
-X_train, X_test, y_train, y_test = train_test_split(X, y, train_size=TRAIN_SPLIT, random_state=42)
+X_train, X_test, y_train, y_test = train_test_split(features, targets, train_size=TRAIN_SPLIT, random_state=42)
 
 model = get_model(MODEL_TYPE, MAX_ITER, N_ESTIMATORS)
 model.fit(X_train, y_train)
@@ -171,7 +128,7 @@ score = accuracy_score(y_test, predictions)
 
 result = {
     "scenario": "${scenarioId}",
-    "problem_size": PROBLEM_SIZE,
+    "problem_size": int(len(features)),
     "model_type": MODEL_TYPE,
     "train_split": TRAIN_SPLIT,
     "accuracy": float(score),
@@ -206,8 +163,6 @@ python3 ml_${tag}.py
 `;
 }
 
-// ---------- PUBLIC GENERATOR ----------
-
 export function generateDiscoveryBundleMlGeneric(
   selectedScenario: any,
   solParams: any,
@@ -215,15 +170,11 @@ export function generateDiscoveryBundleMlGeneric(
   executionMode?: any,
 ): GeneratedCodeBundle {
   const scenarioId: string = selectedScenario.id;
-
   const input: MlGenericInput = mlGenericInputFromData(scenarioId, step1Data);
-
   const pythonCode = buildPythonScript(input, scenarioId);
   const slurmScript = buildSlurmScript(scenarioId, 8, input.maxIter);
-
   const machine = 'CINECA Leonardo';
   const machineBanner = `CODICE ML — CINECA Leonardo (${scenarioId})`;
-
   const pythonFilename = `ml_${scenarioId.replace(/[^a-z0-9]/gi, '_')}.py`;
   const slurmFilename = `job_ml_${scenarioId.replace(/[^a-z0-9]/gi, '_')}.sh`;
 
@@ -242,18 +193,19 @@ export function generateDiscoveryBundleMlGeneric(
 export function mlGenericInputFromData(
   scenarioId: string,
   data?: {
-    problemSize?: number;
+    featuresMatrix?: number[][];
+    targetWeights?: number[];
     modelType?: MlModelType;
     trainSplit?: number;
     maxIter?: number;
     nEstimators?: number;
   },
 ): MlGenericInput {
-  const problemSize = Math.max(100, Math.min(1000000, data?.problemSize ?? 1000));
+  const featuresMatrix = data?.featuresMatrix ?? [[0.1, 0.2, 0.3, 0.4], [0.5, 0.6, 0.7, 0.8]];
+  const targetWeights = data?.targetWeights ?? [0, 1];
   const modelType = data?.modelType ?? 'gradient_boosting';
   const trainSplit = Math.max(0.5, Math.min(0.95, data?.trainSplit ?? 0.8));
   const maxIter = Math.max(1, Math.min(10000, data?.maxIter ?? 100));
   const nEstimators = Math.max(1, Math.min(1000, data?.nEstimators ?? 100));
-
-  return { problemSize, modelType, trainSplit, maxIter, nEstimators };
+  return { featuresMatrix, targetWeights, modelType, trainSplit, maxIter, nEstimators };
 }

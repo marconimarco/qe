@@ -240,10 +240,10 @@ export function simulazioneInputFromData(
     scenarioParams?: Record<string, number>;
   },
 ): SimulazioneInput {
+  const scenarioParams = data?.scenarioParams ?? {};
   const problemSize = Math.max(100, Math.min(10000000, data?.problemSize ?? 10000));
   const cpuCores = Math.max(1, Math.min(128, data?.cpuCores ?? 8));
   const maxIter = Math.max(1, Math.min(10000, data?.maxIter ?? 100));
-  const scenarioParams = data?.scenarioParams ?? {};
 
   return { problemSize, cpuCores, maxIter, scenarioParams };
 }

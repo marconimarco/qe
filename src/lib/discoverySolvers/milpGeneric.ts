@@ -1,14 +1,6 @@
 // src/lib/discoverySolvers/milpGeneric.ts
 import type { GeneratedCodeBundle } from '../cinecaQuantumGenerator';
 
-/**
- * Discovery MILP Generic — pipeline MILP per il Catalogo di scoperta
- *
- * Modello: ottimizzazione classica esatta (MILP/LP/CP-SAT).
- *   - Input: numVariables, constraintsText, objectiveText, timeLimit
- *   - Output: soluzione, valore obiettivo, tempo di esecuzione
- */
-
 function sha256Hex(input: string): string {
   const utf8 = new TextEncoder().encode(input);
   const K = new Uint32Array([
@@ -113,8 +105,10 @@ function buildPythonScript(input: MilpGenericInput, scenarioId: string): string 
 # Generato da milpGeneric.ts (Discovery MILP) — hash ${hash}
 #
 # Modello: ottimizzazione classica esatta (MILP/LP/CP-SAT).
+# Input: numVariables, constraintsText, objectiveText, timeLimit
 
 import json
+import re
 from ortools.linear_solver import pywraplp
 
 NUM_VARIABLES = ${numVariables}
@@ -122,24 +116,95 @@ CONSTRAINTS_TEXT = """${constraintsText.replace(/"""/g, '\\"\\"\\"')}"""
 OBJECTIVE_TEXT = """${objectiveText.replace(/"""/g, '\\"\\"\\"')}"""
 TIME_LIMIT_SECONDS = ${timeLimit}
 
-def solve_milp(num_vars, time_limit):
+def parse_objective(text: str):
+    """Estrae 'maximize'/'minimize' e l'espressione."""
+    t = text.strip()
+    if re.match(r"^maximize", t, re.IGNORECASE):
+        return "maximize", re.sub(r"^maximize\\s*", "", t, flags=re.IGNORECASE).strip()
+    if re.match(r"^minimize", t, re.IGNORECASE):
+        return "minimize", re.sub(r"^minimize\\s*", "", t, flags=re.IGNORECASE).strip()
+    return "maximize", t
+
+def parse_constraints(text: str):
+    """Divide i vincoli per ';' o nuova riga, ignora righe vuote."""
+    parts = re.split(r"[;\\n]", text)
+    out = []
+    for p in parts:
+        s = p.strip()
+        if s and not s.lower().startswith("subject to") and not s.lower().startswith("s.t."):
+            out.append(s)
+    return out
+
+def apply_linear_expression(solver, x, expr: str):
+    """Applica un'espressione lineare semplice su x (es. 'sum(x)' o 'x_0 + 2*x_1')."""
+    e = expr.strip()
+    if e.lower() == "sum(x)":
+        return solver.Sum(x)
+    # sostituisci x_i con le variabili
+    tokens = re.split(r"(\\+|-)", e)
+    total = 0
+    sign = 1
+    for tok in tokens:
+        t = tok.strip()
+        if t == "+":
+            sign = 1
+            continue
+        if t == "-":
+            sign = -1
+            continue
+        if not t:
+            continue
+        m = re.match(r"^(\\d*\\.?\\d*)\\s*\\*?\\s*x_(\\d+)$", t)
+        if m:
+            coeff = float(m.group(1)) if m.group(1) else 1.0
+            idx = int(m.group(2))
+            if 0 <= idx < len(x):
+                total += sign * coeff * x[idx]
+            sign = 1
+        else:
+            # costante o variabile non riconosciuta: ignora
+            sign = 1
+    return total
+
+def solve_milp(num_vars, constraints_text, objective_text, time_limit):
     solver = pywraplp.Solver.CreateSolver("SCIP")
     if solver is None:
         return {"error": "SCIP solver non disponibile"}
     solver.SetTimeLimit(int(time_limit * 1000))
     x = [solver.NumVar(0, 1, f"x_{i}") for i in range(num_vars)]
-    solver.Maximize(sum(x))
-    solver.Add(sum(x) <= max(1, num_vars // 2))
+
+    sense, obj_expr = parse_objective(objective_text)
+    obj = apply_linear_expression(solver, x, obj_expr)
+    if sense == "maximize":
+        solver.Maximize(obj)
+    else:
+        solver.Minimize(obj)
+
+    for c in parse_constraints(constraints_text):
+        m = re.match(r"^(.+?)(<=|>=|=)(.+)$", c)
+        if not m:
+            continue
+        lhs = apply_linear_expression(solver, x, m.group(1))
+        op = m.group(2)
+        rhs_expr = m.group(3).strip()
+        rhs = float(rhs_expr) if re.match(r"^-?\\d*\\.?\\d+$", rhs_expr) else 0.0
+        if op == "<=":
+            solver.Add(lhs <= rhs)
+        elif op == ">=":
+            solver.Add(lhs >= rhs)
+        else:
+            solver.Add(lhs == rhs)
+
     status = solver.Solve()
     return {
         "scenario": "${scenarioId}",
         "num_variables": num_vars,
         "status": "OPTIMAL" if status == pywraplp.Solver.OPTIMAL else "FEASIBLE",
-        "objective": float(solver.Objective().Value()) if status == pywraplp.Solver.OPTIMAL else 0.0,
+        "objective": float(solver.Objective().Value()) if status in (pywraplp.Solver.OPTIMAL, pywraplp.Solver.FEASIBLE) else 0.0,
         "time_limit_seconds": time_limit,
     }
 
-result = solve_milp(NUM_VARIABLES, TIME_LIMIT_SECONDS)
+result = solve_milp(NUM_VARIABLES, CONSTRAINTS_TEXT, OBJECTIVE_TEXT, TIME_LIMIT_SECONDS)
 print(json.dumps(result, indent=2))
 `;
 }
@@ -191,7 +256,7 @@ export function generateDiscoveryBundleMilpGeneric(
     slurmFilename,
     slurmScript,
     warningMessage:
-      'Pipeline MILP classico (OR-Tools SCIP). Verificare la versione con: python -c "import ortools; print(ortools.__version__)" dopo module load python.',
+      'Pipeline MILP classico (OR-Tools SCIP). Il parser LP gestisce espressioni semplici (sum(x), x_i, coefficienti). Per vincoli/obiettivi complessi, adattare il testo LP al formato dello script. Verificare: python -c "import ortools; print(ortools.__version__)" dopo module load python.',
   };
 }
 

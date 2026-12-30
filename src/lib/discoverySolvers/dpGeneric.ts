@@ -1,14 +1,6 @@
 // src/lib/discoverySolvers/dpGeneric.ts
 import type { GeneratedCodeBundle } from '../cinecaQuantumGenerator';
 
-/**
- * Discovery DP Generic — pipeline DP per il Catalogo di scoperta
- *
- * Modello: programmazione dinamica / ricorsione su stati.
- *   - Input: horizonSteps, stateSpaceSize, discountFactor
- *   - Output: policy, valore atteso, sequenza decisioni
- */
-
 function sha256Hex(input: string): string {
   const utf8 = new TextEncoder().encode(input);
   const K = new Uint32Array([
@@ -65,10 +57,18 @@ function sha256Hex(input: string): string {
   return Array.from(H).map((x) => x.toString(16).padStart(8, '0')).join('');
 }
 
+export interface DpTransition {
+  state: number;
+  action: number;
+  reward: number;
+  nextState: number;
+}
+
 export interface DpGenericInput {
   horizonSteps: number;
   stateSpaceSize: number;
   discountFactor: number;
+  transitions: DpTransition[];
 }
 
 export interface DpGenericValidation {
@@ -80,31 +80,16 @@ export interface DpGenericValidation {
 
 export function validateDpGenericInput(input: DpGenericInput): DpGenericValidation {
   if (!Number.isInteger(input.horizonSteps) || input.horizonSteps < 1 || input.horizonSteps > 10000) {
-    return {
-      valid: false,
-      reason: `HORIZON_ERRATO steps=${input.horizonSteps} range=1-10000`,
-      horizonSteps: input.horizonSteps,
-      stateSpaceSize: input.stateSpaceSize,
-    };
+    return { valid: false, reason: `HORIZON_ERRATO steps=${input.horizonSteps} range=1-10000`, horizonSteps: input.horizonSteps, stateSpaceSize: input.stateSpaceSize };
   }
   if (!Number.isInteger(input.stateSpaceSize) || input.stateSpaceSize < 1 || input.stateSpaceSize > 100000) {
-    return {
-      valid: false,
-      reason: `STATE_SPACE_ERRATO size=${input.stateSpaceSize} range=1-100000`,
-      horizonSteps: input.horizonSteps,
-      stateSpaceSize: input.stateSpaceSize,
-    };
+    return { valid: false, reason: `STATE_SPACE_ERRATO size=${input.stateSpaceSize} range=1-100000`, horizonSteps: input.horizonSteps, stateSpaceSize: input.stateSpaceSize };
   }
-  return {
-    valid: true,
-    reason: null,
-    horizonSteps: input.horizonSteps,
-    stateSpaceSize: input.stateSpaceSize,
-  };
+  return { valid: true, reason: null, horizonSteps: input.horizonSteps, stateSpaceSize: input.stateSpaceSize };
 }
 
 function buildPythonScript(input: DpGenericInput, scenarioId: string): string {
-  const { horizonSteps, stateSpaceSize, discountFactor } = input;
+  const { horizonSteps, stateSpaceSize, discountFactor, transitions } = input;
   const hash = sha256Hex(JSON.stringify({ scenarioId, horizonSteps, stateSpaceSize, discountFactor }));
 
   return `#!/usr/bin/env python3
@@ -112,6 +97,7 @@ function buildPythonScript(input: DpGenericInput, scenarioId: string): string {
 # Generato da dpGeneric.ts (Discovery DP) — hash ${hash}
 #
 # Modello: programmazione dinamica / ricorsione su stati.
+# Input: horizonSteps, stateSpaceSize, discountFactor, transitions
 
 import json
 import numpy as np
@@ -119,18 +105,29 @@ import numpy as np
 HORIZON_STEPS = ${horizonSteps}
 STATE_SPACE_SIZE = ${stateSpaceSize}
 DISCOUNT_FACTOR = ${discountFactor}
+TRANSITIONS = ${JSON.stringify(transitions)}
 
-def solve_dp(horizon, state_size, discount):
-    rng = np.random.default_rng(42)
-    values = rng.normal(0.0, 1.0, size=state_size)
+def solve_dp(horizon, state_size, discount, transitions):
+    values = np.zeros(state_size)
     policy = np.zeros((horizon, state_size), dtype=int)
-    for t in range(horizon - 1, -1, -1):
+    by_state = {}
+    for t in transitions:
+        by_state.setdefault(int(t["state"]), []).append(t)
+    for h in range(horizon - 1, -1, -1):
         for s in range(state_size):
-            action_values = [values[s] + discount * values[min(s + 1, state_size - 1)],
-                             values[s] + discount * values[max(s - 1, 0)]]
-            best_action = int(np.argmax(action_values))
-            policy[t, s] = best_action
-            values[s] = action_values[best_action]
+            actions = by_state.get(s, [])
+            if not actions:
+                continue
+            best_val = -1e18
+            best_act = 0
+            for tr in actions:
+                ns = int(tr["nextState"])
+                val = float(tr["reward"]) + discount * values[min(ns, state_size - 1)]
+                if val > best_val:
+                    best_val = val
+                    best_act = int(tr["action"])
+            values[s] = best_val
+            policy[h, s] = best_act
     return {
         "scenario": "${scenarioId}",
         "horizon_steps": horizon,
@@ -140,7 +137,7 @@ def solve_dp(horizon, state_size, discount):
         "policy_first_step": policy[0].tolist()[:10],
     }
 
-result = solve_dp(HORIZON_STEPS, STATE_SPACE_SIZE, DISCOUNT_FACTOR)
+result = solve_dp(HORIZON_STEPS, STATE_SPACE_SIZE, DISCOUNT_FACTOR, TRANSITIONS)
 print(json.dumps(result, indent=2))
 `;
 }
@@ -201,11 +198,26 @@ export function dpGenericInputFromData(
     horizonSteps?: number;
     stateSpaceSize?: number;
     discountFactor?: number;
+    transitions?: DpTransition[];
   },
 ): DpGenericInput {
+  const transitions = data?.transitions ?? [
+    { state: 0, action: 0, reward: 0.1, nextState: 1 },
+    { state: 1, action: 1, reward: 0.25, nextState: 2 },
+    { state: 2, action: 0, reward: 0.4, nextState: 3 },
+    { state: 3, action: 1, reward: 0.55, nextState: 0 },
+  ];
   const horizonSteps = Math.max(1, Math.min(10000, data?.horizonSteps ?? 100));
-  const stateSpaceSize = Math.max(1, Math.min(100000, data?.stateSpaceSize ?? 1000));
+  const stateSpaceSize = Math.max(
+    1,
+    Math.min(
+      100000,
+      data?.stateSpaceSize ??
+        (transitions.length > 0
+          ? Math.max(...transitions.map((t) => Math.max(t.state, t.nextState))) + 1
+          : 1000)
+    )
+  );
   const discountFactor = Math.max(0.0, Math.min(1.0, data?.discountFactor ?? 0.95));
-
-  return { horizonSteps, stateSpaceSize, discountFactor };
+  return { horizonSteps, stateSpaceSize, discountFactor, transitions };
 }

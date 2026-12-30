@@ -214,6 +214,5 @@ export function dftGenericInputFromData(
   const geometryText = data?.geometryText ?? 'H 0 0 0; H 0 0 0.735';
   const charge = Math.max(-10, Math.min(10, data?.charge ?? 0));
   const spin = Math.max(0, Math.min(10, data?.spin ?? 0));
-
   return { functional, basisSet, geometryText, charge, spin };
 }

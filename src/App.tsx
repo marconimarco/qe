@@ -1,23 +1,24 @@
-import React, { useState, useEffect, Suspense, lazy } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import LanguageSelector from './components/LanguageSelector';
 import PublicLandingPage from './components/PublicLandingPage';
+import { lazyWithRetry } from './lib/lazyWithRetry';
 
-const SectorSelector = lazy(() => import('./components/SectorSelector'));
-const LoginScreen = lazy(() => import('./components/LoginScreen'));
-const DailyTimerExpiredScreen = lazy(() => import('./components/DailyTimerExpiredScreen'));
-const AppLockScreen = lazy(() => import('./components/AppLockScreen'));
-const PrivacyPolicyModal = lazy(() => import('./components/PrivacyPolicyModal'));
-const DisclaimerModal = lazy(() => import('./components/DisclaimerModal'));
-const HelpModal = lazy(() => import('./components/HelpModal'));
-const AccessDeniedModal = lazy(() => import('./components/AccessDeniedModal'));
-const TrialDisclaimerModal = lazy(() => import('./components/TrialDisclaimerModal'));
+const SectorSelector = lazyWithRetry(() => import('./components/SectorSelector'));
+const LoginScreen = lazyWithRetry(() => import('./components/LoginScreen'));
+const DailyTimerExpiredScreen = lazyWithRetry(() => import('./components/DailyTimerExpiredScreen'));
+const AppLockScreen = lazyWithRetry(() => import('./components/AppLockScreen'));
+const PrivacyPolicyModal = lazyWithRetry(() => import('./components/PrivacyPolicyModal'));
+const DisclaimerModal = lazyWithRetry(() => import('./components/DisclaimerModal'));
+const HelpModal = lazyWithRetry(() => import('./components/HelpModal'));
+const AccessDeniedModal = lazyWithRetry(() => import('./components/AccessDeniedModal'));
+const TrialDisclaimerModal = lazyWithRetry(() => import('./components/TrialDisclaimerModal'));
 
-const QuantumDashboard = lazy(() => import('./components/QuantumDashboard'));
-const IBMQuantumInterface = lazy(() => import('./components/IBMQuantumInterface'));
-const SendToDamaInterface = lazy(() => import('./components/SendToDamaInterface'));
-const AdminUserManagementModal = lazy(() => import('./components/AdminUserManagementModal'));
-const TestPage = lazy(() => import('./components/TestPage'));
-const CyberQuantumHub = lazy(() => import('./components/CyberQuantumHub'));
+const QuantumDashboard = lazyWithRetry(() => import('./components/QuantumDashboard'));
+const IBMQuantumInterface = lazyWithRetry(() => import('./components/IBMQuantumInterface'));
+const SendToDamaInterface = lazyWithRetry(() => import('./components/SendToDamaInterface'));
+const AdminUserManagementModal = lazyWithRetry(() => import('./components/AdminUserManagementModal'));
+const TestPage = lazyWithRetry(() => import('./components/TestPage'));
+const CyberQuantumHub = lazyWithRetry(() => import('./components/CyberQuantumHub'));
 
 const ModuleLoadingFallback = () => (
   <div className="flex-1 min-h-[240px] flex items-center justify-center bg-[#050505] text-cyan-300 font-mono text-xs tracking-widest uppercase">

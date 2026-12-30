@@ -114,6 +114,38 @@ import {
   QUBO_EDGES_TEMPLATE_CSV,
   QUBO_EDGES_TEMPLATE_FILENAME,
 } from '../lib/discoveryCatalog/sampleFiles/quboEdgesTemplate';
+import {
+  FUNNEL_CANDIDATES_TEMPLATE_CSV,
+  FUNNEL_CANDIDATES_TEMPLATE_FILENAME,
+} from '../lib/discoveryCatalog/sampleFiles/funnelCandidatesTemplate';
+import {
+  SIMULAZIONE_SERIES_TEMPLATE_CSV,
+  SIMULAZIONE_SERIES_TEMPLATE_FILENAME,
+} from '../lib/discoveryCatalog/sampleFiles/simulazioneSeriesTemplate';
+import {
+  ML_FEATURES_TARGET_TEMPLATE_CSV,
+  ML_FEATURES_TARGET_TEMPLATE_FILENAME,
+} from '../lib/discoveryCatalog/sampleFiles/mlFeaturesTargetTemplate';
+import {
+  MILP_LP_TEMPLATE_TEXT,
+  MILP_LP_TEMPLATE_FILENAME,
+} from '../lib/discoveryCatalog/sampleFiles/milpLpTemplate';
+import {
+  VQE_GEOMETRY_TEMPLATE_TEXT,
+  VQE_GEOMETRY_TEMPLATE_FILENAME,
+} from '../lib/discoveryCatalog/sampleFiles/vqeGeometryTemplate';
+import {
+  DFT_GEOMETRY_TEMPLATE_TEXT,
+  DFT_GEOMETRY_TEMPLATE_FILENAME,
+} from '../lib/discoveryCatalog/sampleFiles/dftGeometryTemplate';
+import {
+  MD_STRUCTURE_TEMPLATE_TEXT,
+  MD_STRUCTURE_TEMPLATE_FILENAME,
+} from '../lib/discoveryCatalog/sampleFiles/mdStructureTemplate';
+import {
+  DP_STATES_TEMPLATE_CSV,
+  DP_STATES_TEMPLATE_FILENAME,
+} from '../lib/discoveryCatalog/sampleFiles/dpStatesTemplate';
 import { getCinecaUi } from '../lib/cinecaTranslations';
 import { pick10 } from '../lib/cyberHubSubpageI18n';
 import { CINECA_EXTRA } from '../lib/cinecaExtraStrings';
@@ -567,6 +599,36 @@ export default function SendToDamaInterface({ onBack }: Props) {
     headers: string[];
     preview: string[][];
   } | null>(null);
+  const [researchFunnelCsvText, setResearchFunnelCsvText] = useState<string>('');
+  const [researchFunnelCsvValidation, setResearchFunnelCsvValidation] = useState<{
+    valid: boolean;
+    reason: string | null;
+    rowCount: number;
+    colCount: number;
+    headers: string[];
+    preview: string[][];
+  } | null>(null);
+  const [researchSimCsvText, setResearchSimCsvText] = useState<string>('');
+  const [researchSimCsvValidation, setResearchSimCsvValidation] = useState<{
+    valid: boolean;
+    reason: string | null;
+    rowCount: number;
+    colCount: number;
+    headers: string[];
+    preview: string[][];
+  } | null>(null);
+  const [researchMlCsvText, setResearchMlCsvText] = useState<string>('');
+  const [researchMlCsvValidation, setResearchMlCsvValidation] = useState<{ valid: boolean; reason: string | null; rowCount: number; colCount: number; headers: string[]; preview: string[][] } | null>(null);
+  const [researchMilpText, setResearchMilpText] = useState<string>('');
+  const [researchMilpValidation, setResearchMilpValidation] = useState<{ valid: boolean; reason: string | null } | null>(null);
+  const [researchVqeText, setResearchVqeText] = useState<string>('');
+  const [researchVqeValidation, setResearchVqeValidation] = useState<{ valid: boolean; reason: string | null; numAtoms: number } | null>(null);
+  const [researchDftText, setResearchDftText] = useState<string>('');
+  const [researchDftValidation, setResearchDftValidation] = useState<{ valid: boolean; reason: string | null } | null>(null);
+  const [researchMdText, setResearchMdText] = useState<string>('');
+  const [researchMdValidation, setResearchMdValidation] = useState<{ valid: boolean; reason: string | null; numAtoms: number } | null>(null);
+  const [researchDpCsvText, setResearchDpCsvText] = useState<string>('');
+  const [researchDpCsvValidation, setResearchDpCsvValidation] = useState<{ valid: boolean; reason: string | null; rowCount: number; colCount: number; headers: string[]; preview: string[][] } | null>(null);
   const [researchQuboNumNodes, setResearchQuboNumNodes] = useState<number>(5);
   const [researchQuboCardinality, setResearchQuboCardinality] = useState<number>(3);
   const [researchQuboEdgesText, setResearchQuboEdgesText] = useState<string>('0-1, 1-2, 2-3, 3-4, 0-4');
@@ -1539,6 +1601,84 @@ export default function SendToDamaInterface({ onBack }: Props) {
     });
   };
 
+  const validateResearchFunnelCsv = (text: string) => {
+    if (!text.trim()) {
+      setResearchFunnelCsvValidation(null);
+      return;
+    }
+    const parsed = parseCsv(text);
+    const v = validateCsvAgainstSchema(parsed, ['id', 'score'], ['score']);
+    setResearchFunnelCsvValidation({
+      valid: v.valid,
+      reason: v.reason,
+      rowCount: v.rowCount,
+      colCount: v.colCount,
+      headers: parsed.headers,
+      preview: previewRows(parsed.rows, 5),
+    });
+  };
+
+  const validateResearchSimCsv = (text: string) => {
+    if (!text.trim()) {
+      setResearchSimCsvValidation(null);
+      return;
+    }
+    const parsed = parseCsv(text);
+    const v = validateCsvAgainstSchema(parsed, ['t', 'value'], ['t', 'value']);
+    setResearchSimCsvValidation({
+      valid: v.valid,
+      reason: v.reason,
+      rowCount: v.rowCount,
+      colCount: v.colCount,
+      headers: parsed.headers,
+      preview: previewRows(parsed.rows, 5),
+    });
+  };
+
+  const validateResearchMlCsv = (text: string) => {
+    if (!text.trim()) { setResearchMlCsvValidation(null); return; }
+    const parsed = parseCsv(text);
+    const v = validateCsvAgainstSchema(parsed, ['target'], parsed.headers.filter((h) => h !== 'target'));
+    setResearchMlCsvValidation({ valid: v.valid, reason: v.reason, rowCount: v.rowCount, colCount: v.colCount, headers: parsed.headers, preview: previewRows(parsed.rows, 5) });
+  };
+
+  const validateResearchMilpText = (text: string) => {
+    if (!text.trim()) { setResearchMilpValidation(null); return; }
+    const hasObj = /maximize|minimize/i.test(text);
+    const hasSubj = /subject to|s\.t\.|constraints?/i.test(text);
+    setResearchMilpValidation({ valid: hasObj && hasSubj, reason: !hasObj ? 'Manca objective (maximize/minimize)' : !hasSubj ? 'Manca subject to' : null });
+  };
+
+  const validateResearchVqeText = (text: string) => {
+    if (!text.trim()) { setResearchVqeValidation(null); return; }
+    const lines = text.trim().split(/\r?\n/).filter((l) => l.trim());
+    const first = Number(lines[0]);
+    const valid = Number.isInteger(first) && first >= 2 && lines.length === first + 1;
+    setResearchVqeValidation({ valid, reason: valid ? null : 'Formato XYZ non valido (prima riga = numero atomi, poi righe "Elemento X Y Z")', numAtoms: Number.isInteger(first) ? first : 0 });
+  };
+
+  const validateResearchDftText = (text: string) => {
+    if (!text.trim()) { setResearchDftValidation(null); return; }
+    const lines = text.trim().split(/\r?\n/).filter((l) => l.trim());
+    const valid = lines.length > 0 && lines.every((l) => /^[A-Za-z]{1,2}\s+[-\d.]+\s+[-\d.]+\s+[-\d.]+$/.test(l));
+    setResearchDftValidation({ valid, reason: valid ? null : 'Formato non valido: righe "Elemento X Y Z"' });
+  };
+
+  const validateResearchMdText = (text: string) => {
+    if (!text.trim()) { setResearchMdValidation(null); return; }
+    const lines = text.trim().split(/\r?\n/).filter((l) => l.trim());
+    const first = Number(lines[0]);
+    const valid = Number.isInteger(first) && first >= 2 && lines.length === first + 1;
+    setResearchMdValidation({ valid, reason: valid ? null : 'Formato XYZ non valido', numAtoms: Number.isInteger(first) ? first : 0 });
+  };
+
+  const validateResearchDpCsv = (text: string) => {
+    if (!text.trim()) { setResearchDpCsvValidation(null); return; }
+    const parsed = parseCsv(text);
+    const v = validateCsvAgainstSchema(parsed, ['state', 'action', 'reward', 'next_state'], ['state', 'action', 'reward', 'next_state']);
+    setResearchDpCsvValidation({ valid: v.valid, reason: v.reason, rowCount: v.rowCount, colCount: v.colCount, headers: parsed.headers, preview: previewRows(parsed.rows, 5) });
+  };
+
   const activeChecklistItems = (isSol ? CW_CHECKLIST_SOL : CW_CHECKLIST_NOX).map((item) =>
     pick10(item, language)
   );
@@ -2393,6 +2533,373 @@ export default function SendToDamaInterface({ onBack }: Props) {
                   </div>
                 </div>
               </div>
+                        ) : researchScenario.archetype === 'funnel' ? (
+              <div className="space-y-6">
+                <div className="rounded-xl border border-slate-800 bg-[#080B12] p-4 sm:p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-sm font-display font-semibold text-white">
+                      Dati in ingresso (CSV: candidati id,score)
+                    </h4>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <label className="text-xs font-mono text-purple-300 hover:text-purple-200 underline underline-offset-2 cursor-pointer">
+                        Carica file CSV
+                        <input
+                          type="file"
+                          accept=".csv,.txt,text/csv"
+                          className="sr-only"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            const text = await file.text();
+                            setResearchFunnelCsvText(text);
+                            validateResearchFunnelCsv(text);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const blob = new Blob([FUNNEL_CANDIDATES_TEMPLATE_CSV], { type: 'text/csv' });
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement('a');
+                          a.href = url;
+                          a.download = FUNNEL_CANDIDATES_TEMPLATE_FILENAME;
+                          a.click();
+                          URL.revokeObjectURL(url);
+                        }}
+                        className="text-xs font-mono text-purple-300 hover:text-purple-200 underline underline-offset-2 cursor-pointer"
+                      >
+                        Scarica esempio CSV
+                      </button>
+                    </div>
+                  </div>
+                  <p className="text-xs text-slate-400">
+                    Incolla o carica un CSV con colonne id,score.
+                  </p>
+                  <textarea
+                    rows={6}
+                    value={researchFunnelCsvText}
+                    onChange={(e) => {
+                      setResearchFunnelCsvText(e.target.value);
+                      validateResearchFunnelCsv(e.target.value);
+                    }}
+                    placeholder="id,score&#10;cand_1,0.92&#10;cand_2,0.85"
+                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3 text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-purple-400"
+                  />
+                  {researchFunnelCsvValidation && (
+                    <div className={`rounded-lg border p-3 text-xs ${researchFunnelCsvValidation.valid ? 'border-emerald-500/40 bg-emerald-950/20 text-emerald-200' : 'border-rose-500/40 bg-rose-950/25 text-rose-100'}`}>
+                      {researchFunnelCsvValidation.valid ? (
+                        <span>
+                          CSV valido: {researchFunnelCsvValidation.rowCount} righe, {researchFunnelCsvValidation.colCount} colonne ({researchFunnelCsvValidation.headers.join(', ')}).
+                        </span>
+                      ) : (
+                        <span>{researchFunnelCsvValidation.reason}</span>
+                      )}
+                    </div>
+                  )}
+                  {researchFunnelCsvValidation?.valid && researchFunnelCsvValidation.preview.length > 0 && (
+                    <div className="rounded-lg border border-slate-800 bg-[#06080D] overflow-hidden">
+                      <div className="px-3 py-2 border-b border-slate-800 text-[11px] font-mono text-slate-400">
+                        Anteprima (prime 5 righe)
+                      </div>
+                      <pre className="p-3 text-[11px] font-mono text-slate-200 overflow-x-auto">
+{researchFunnelCsvValidation.headers.join('\t')}
+{researchFunnelCsvValidation.preview.map((r) => r.join('\t')).join('\n')}
+                      </pre>
+                    </div>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  <div>
+                    <label className="block text-sm font-medium text-slate-200 mb-2">
+                      Numero candidati
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={1000}
+                      value={researchFunnelNumCandidates}
+                      onChange={(e) => setResearchFunnelNumCandidates(Number(e.target.value))}
+                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
+                    />
+                    <p className="mt-1 text-xs text-slate-400">
+                      Numero di candidati in ingresso.
+                    </p>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-slate-200 mb-2">
+                      Stadi di screening
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={5}
+                      value={researchFunnelStages}
+                      onChange={(e) => setResearchFunnelStages(Number(e.target.value))}
+                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-slate-200 mb-2">
+                      Top K (shortlist)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={researchFunnelNumCandidates}
+                      value={researchFunnelTopK}
+                      onChange={(e) => setResearchFunnelTopK(Number(e.target.value))}
+                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-slate-200 mb-2">
+                      Soglia minima (0–1)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={researchFunnelThreshold}
+                      onChange={(e) => setResearchFunnelThreshold(Number(e.target.value))}
+                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
+                    />
+                  </div>
+                </div>
+              </div>
+            ) : researchScenario.archetype === 'simulazione' ? (
+              <div className="space-y-6">
+                <div className="rounded-xl border border-slate-800 bg-[#080B12] p-4 sm:p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-sm font-display font-semibold text-white">
+                      Dati in ingresso (CSV: serie t,value)
+                    </h4>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <label className="text-xs font-mono text-purple-300 hover:text-purple-200 underline underline-offset-2 cursor-pointer">
+                        Carica file CSV
+                        <input
+                          type="file"
+                          accept=".csv,.txt,text/csv"
+                          className="sr-only"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            const text = await file.text();
+                            setResearchSimCsvText(text);
+                            validateResearchSimCsv(text);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const blob = new Blob([SIMULAZIONE_SERIES_TEMPLATE_CSV], { type: 'text/csv' });
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement('a');
+                          a.href = url;
+                          a.download = SIMULAZIONE_SERIES_TEMPLATE_FILENAME;
+                          a.click();
+                          URL.revokeObjectURL(url);
+                        }}
+                        className="text-xs font-mono text-purple-300 hover:text-purple-200 underline underline-offset-2 cursor-pointer"
+                      >
+                        Scarica esempio CSV
+                      </button>
+                    </div>
+                  </div>
+                  <p className="text-xs text-slate-400">
+                    Incolla o carica un CSV con colonne t,value (serie temporale).
+                  </p>
+                  <textarea
+                    rows={6}
+                    value={researchSimCsvText}
+                    onChange={(e) => {
+                      setResearchSimCsvText(e.target.value);
+                      validateResearchSimCsv(e.target.value);
+                    }}
+                    placeholder="t,value&#10;0,0.10&#10;1,0.25&#10;2,0.40"
+                    className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3 text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-purple-400"
+                  />
+                  {researchSimCsvValidation && (
+                    <div className={`rounded-lg border p-3 text-xs ${researchSimCsvValidation.valid ? 'border-emerald-500/40 bg-emerald-950/20 text-emerald-200' : 'border-rose-500/40 bg-rose-950/25 text-rose-100'}`}>
+                      {researchSimCsvValidation.valid ? (
+                        <span>
+                          CSV valido: {researchSimCsvValidation.rowCount} righe, {researchSimCsvValidation.colCount} colonne ({researchSimCsvValidation.headers.join(', ')}).
+                        </span>
+                      ) : (
+                        <span>{researchSimCsvValidation.reason}</span>
+                      )}
+                    </div>
+                  )}
+                  {researchSimCsvValidation?.valid && researchSimCsvValidation.preview.length > 0 && (
+                    <div className="rounded-lg border border-slate-800 bg-[#06080D] overflow-hidden">
+                      <div className="px-3 py-2 border-b border-slate-800 text-[11px] font-mono text-slate-400">
+                        Anteprima (prime 5 righe)
+                      </div>
+                      <pre className="p-3 text-[11px] font-mono text-slate-200 overflow-x-auto">
+{researchSimCsvValidation.headers.join('\t')}
+{researchSimCsvValidation.preview.map((r) => r.join('\t')).join('\n')}
+                      </pre>
+                    </div>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  <div>
+                    <label className="block text-sm font-medium text-slate-200 mb-2">
+                      Dimensione problema (problemSize)
+                    </label>
+                    <input
+                      type="number"
+                      min={100}
+                      max={10000000}
+                      step={100}
+                      value={researchSimProblemSize}
+                      onChange={(e) => setResearchSimProblemSize(Number(e.target.value))}
+                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
+                    />
+                    <p className="mt-1 text-xs text-slate-400">
+                      Numero di elementi simulati (100–10.000.000).
+                    </p>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-slate-200 mb-2">
+                      Core CPU (Leonardo)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={128}
+                      value={researchSimCpuCores}
+                      onChange={(e) => setResearchSimCpuCores(Number(e.target.value))}
+                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-slate-200 mb-2">
+                      Iterazioni massime (maxIter)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={10000}
+                      value={researchSimMaxIter}
+                      onChange={(e) => setResearchSimMaxIter(Number(e.target.value))}
+                      className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400"
+                    />
+                  </div>
+                </div>
+              </div>
+            ) : researchScenario.archetype === 'ML' ? (
+              <div className="space-y-6">
+                <div className="rounded-xl border border-slate-800 bg-[#080B12] p-4 sm:p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-sm font-display font-semibold text-white">Dati in ingresso (CSV: feature + target)</h4>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <label className="text-xs font-mono text-purple-300 hover:text-purple-200 underline underline-offset-2 cursor-pointer">
+                        Carica file CSV
+                        <input type="file" accept=".csv,.txt,text/csv" className="sr-only" onChange={async (e) => { const file = e.target.files?.[0]; if (!file) return; const text = await file.text(); setResearchMlCsvText(text); validateResearchMlCsv(text); e.target.value = ''; }} />
+                      </label>
+                      <button type="button" onClick={() => { const blob = new Blob([ML_FEATURES_TARGET_TEMPLATE_CSV], { type: 'text/csv' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = ML_FEATURES_TARGET_TEMPLATE_FILENAME; a.click(); URL.revokeObjectURL(url); }} className="text-xs font-mono text-purple-300 hover:text-purple-200 underline underline-offset-2 cursor-pointer">Scarica esempio CSV</button>
+                    </div>
+                  </div>
+                  <textarea rows={6} value={researchMlCsvText} onChange={(e) => { setResearchMlCsvText(e.target.value); validateResearchMlCsv(e.target.value); }} placeholder="f1,f2,f3,f4,target&#10;0.1,0.2,0.3,0.4,0" className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3 text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-purple-400" />
+                  {researchMlCsvValidation && (<div className={`rounded-lg border p-3 text-xs ${researchMlCsvValidation.valid ? 'border-emerald-500/40 bg-emerald-950/20 text-emerald-200' : 'border-rose-500/40 bg-rose-950/25 text-rose-100'}`}>{researchMlCsvValidation.valid ? <span>CSV valido: {researchMlCsvValidation.rowCount} righe, {researchMlCsvValidation.colCount} colonne ({researchMlCsvValidation.headers.join(', ')}).</span> : <span>{researchMlCsvValidation.reason}</span>}</div>)}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  <div><label className="block text-sm font-medium text-slate-200 mb-2">Dimensione dataset (problemSize)</label><input type="number" min={100} max={1000000} step={100} value={researchMlProblemSize} onChange={(e) => setResearchMlProblemSize(Number(e.target.value))} className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400" /></div>
+                  <div><label className="block text-sm font-medium text-slate-200 mb-2">Modello</label><select value={researchMlModelType} onChange={(e) => setResearchMlModelType(e.target.value as 'gradient_boosting' | 'random_forest' | 'logistic_regression')} className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-purple-400"><option value="gradient_boosting">Gradient Boosting</option><option value="random_forest">Random Forest</option><option value="logistic_regression">Logistic Regression</option></select></div>
+                  <div><label className="block text-sm font-medium text-slate-200 mb-2">Train split</label><input type="number" min={0.5} max={0.95} step={0.05} value={researchMlTrainSplit} onChange={(e) => setResearchMlTrainSplit(Number(e.target.value))} className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400" /></div>
+                  <div><label className="block text-sm font-medium text-slate-200 mb-2">Iterazioni massime (maxIter)</label><input type="number" min={1} max={10000} value={researchMlMaxIter} onChange={(e) => setResearchMlMaxIter(Number(e.target.value))} className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400" /></div>
+                  <div><label className="block text-sm font-medium text-slate-200 mb-2">N. estimator</label><input type="number" min={1} max={1000} value={researchMlNEstimators} onChange={(e) => setResearchMlNEstimators(Number(e.target.value))} className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400" /></div>
+                </div>
+              </div>
+            ) : researchScenario.archetype === 'MILP' ? (
+              <div className="space-y-6">
+                <div className="rounded-xl border border-slate-800 bg-[#080B12] p-4 sm:p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-sm font-display font-semibold text-white">Dati in ingresso (testo LP)</h4>
+                    <button type="button" onClick={() => { const blob = new Blob([MILP_LP_TEMPLATE_TEXT], { type: 'text/plain' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = MILP_LP_TEMPLATE_FILENAME; a.click(); URL.revokeObjectURL(url); }} className="text-xs font-mono text-purple-300 hover:text-purple-200 underline underline-offset-2 cursor-pointer">Scarica esempio LP</button>
+                  </div>
+                  <textarea rows={6} value={researchMilpText} onChange={(e) => { setResearchMilpText(e.target.value); validateResearchMilpText(e.target.value); }} placeholder="maximize sum(x)&#10;subject to&#10;  sum(x) <= 50" className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3 text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-purple-400" />
+                  {researchMilpValidation && (<div className={`rounded-lg border p-3 text-xs ${researchMilpValidation.valid ? 'border-emerald-500/40 bg-emerald-950/20 text-emerald-200' : 'border-rose-500/40 bg-rose-950/25 text-rose-100'}`}>{researchMilpValidation.valid ? <span>Testo LP valido</span> : <span>{researchMilpValidation.reason}</span>}</div>)}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  <div><label className="block text-sm font-medium text-slate-200 mb-2">Numero variabili</label><input type="number" min={1} max={10000} value={researchMilpNumVariables} onChange={(e) => setResearchMilpNumVariables(Number(e.target.value))} className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400" /></div>
+                  <div><label className="block text-sm font-medium text-slate-200 mb-2">Time limit (secondi)</label><input type="number" min={1} max={3600} value={researchMilpTimeLimit} onChange={(e) => setResearchMilpTimeLimit(Number(e.target.value))} className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400" /></div>
+                </div>
+              </div>
+            ) : researchScenario.archetype === 'VQE' ? (
+              <div className="space-y-6">
+                <div className="rounded-xl border border-slate-800 bg-[#080B12] p-4 sm:p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-sm font-display font-semibold text-white">Dati in ingresso (geometria XYZ)</h4>
+                    <button type="button" onClick={() => { const blob = new Blob([VQE_GEOMETRY_TEMPLATE_TEXT], { type: 'text/plain' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = VQE_GEOMETRY_TEMPLATE_FILENAME; a.click(); URL.revokeObjectURL(url); }} className="text-xs font-mono text-purple-300 hover:text-purple-200 underline underline-offset-2 cursor-pointer">Scarica esempio XYZ</button>
+                  </div>
+                  <textarea rows={6} value={researchVqeText} onChange={(e) => { setResearchVqeText(e.target.value); validateResearchVqeText(e.target.value); }} placeholder="2&#10;H 0.0 0.0 0.0&#10;H 0.0 0.0 0.735" className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3 text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-purple-400" />
+                  {researchVqeValidation && (<div className={`rounded-lg border p-3 text-xs ${researchVqeValidation.valid ? 'border-emerald-500/40 bg-emerald-950/20 text-emerald-200' : 'border-rose-500/40 bg-rose-950/25 text-rose-100'}`}>{researchVqeValidation.valid ? <span>Geometria valida: {researchVqeValidation.numAtoms} atomi</span> : <span>{researchVqeValidation.reason}</span>}</div>)}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  <div><label className="block text-sm font-medium text-slate-200 mb-2">Numero atomi</label><input type="number" min={2} max={256} value={researchVqeNumAtoms} onChange={(e) => setResearchVqeNumAtoms(Number(e.target.value))} className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400" /></div>
+                  <div><label className="block text-sm font-medium text-slate-200 mb-2">Ansatz</label><select value={researchVqeAnsatz} onChange={(e) => setResearchVqeAnsatz(e.target.value)} className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-purple-400"><option value="EfficientSU2">EfficientSU2</option><option value="UCCSD">UCCSD</option><option value="RealAmplitudes">RealAmplitudes</option></select></div>
+                  <div><label className="block text-sm font-medium text-slate-200 mb-2">Optimizer</label><select value={researchVqeOptimizer} onChange={(e) => setResearchVqeOptimizer(e.target.value)} className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-purple-400"><option value="SLSQP">SLSQP</option><option value="L_BFGS_B">L_BFGS_B</option><option value="COBYLA">COBYLA</option></select></div>
+                  <div><label className="block text-sm font-medium text-slate-200 mb-2">Shots</label><input type="number" min={100} max={100000} step={100} value={researchVqeShots} onChange={(e) => setResearchVqeShots(Number(e.target.value))} className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400" /></div>
+                </div>
+              </div>
+            ) : researchScenario.archetype === 'DFT' ? (
+              <div className="space-y-6">
+                <div className="rounded-xl border border-slate-800 bg-[#080B12] p-4 sm:p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-sm font-display font-semibold text-white">Dati in ingresso (geometria)</h4>
+                    <button type="button" onClick={() => { const blob = new Blob([DFT_GEOMETRY_TEMPLATE_TEXT], { type: 'text/plain' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = DFT_GEOMETRY_TEMPLATE_FILENAME; a.click(); URL.revokeObjectURL(url); }} className="text-xs font-mono text-purple-300 hover:text-purple-200 underline underline-offset-2 cursor-pointer">Scarica esempio XYZ</button>
+                  </div>
+                  <textarea rows={6} value={researchDftText} onChange={(e) => { setResearchDftText(e.target.value); validateResearchDftText(e.target.value); }} placeholder="H 0 0 0&#10;H 0 0 0.735" className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3 text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-purple-400" />
+                  {researchDftValidation && (<div className={`rounded-lg border p-3 text-xs ${researchDftValidation.valid ? 'border-emerald-500/40 bg-emerald-950/20 text-emerald-200' : 'border-rose-500/40 bg-rose-950/25 text-rose-100'}`}>{researchDftValidation.valid ? <span>Geometria valida</span> : <span>{researchDftValidation.reason}</span>}</div>)}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  <div><label className="block text-sm font-medium text-slate-200 mb-2">Funzionale</label><input type="text" value={researchDftFunctional} onChange={(e) => setResearchDftFunctional(e.target.value)} placeholder="B3LYP" className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400" /></div>
+                  <div><label className="block text-sm font-medium text-slate-200 mb-2">Basis set</label><input type="text" value={researchDftBasisSet} onChange={(e) => setResearchDftBasisSet(e.target.value)} placeholder="6-31g" className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400" /></div>
+                  <div><label className="block text-sm font-medium text-slate-200 mb-2">Carica</label><input type="number" min={-10} max={10} value={researchDftCharge} onChange={(e) => setResearchDftCharge(Number(e.target.value))} className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400" /></div>
+                  <div><label className="block text-sm font-medium text-slate-200 mb-2">Spin</label><input type="number" min={0} max={10} value={researchDftSpin} onChange={(e) => setResearchDftSpin(Number(e.target.value))} className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400" /></div>
+                </div>
+              </div>
+            ) : researchScenario.archetype === 'MD' ? (
+              <div className="space-y-6">
+                <div className="rounded-xl border border-slate-800 bg-[#080B12] p-4 sm:p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-sm font-display font-semibold text-white">Dati in ingresso (struttura XYZ)</h4>
+                    <button type="button" onClick={() => { const blob = new Blob([MD_STRUCTURE_TEMPLATE_TEXT], { type: 'text/plain' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = MD_STRUCTURE_TEMPLATE_FILENAME; a.click(); URL.revokeObjectURL(url); }} className="text-xs font-mono text-purple-300 hover:text-purple-200 underline underline-offset-2 cursor-pointer">Scarica esempio XYZ</button>
+                  </div>
+                  <textarea rows={6} value={researchMdText} onChange={(e) => { setResearchMdText(e.target.value); validateResearchMdText(e.target.value); }} placeholder="2&#10;H 0.0 0.0 0.0&#10;H 0.0 0.0 0.735" className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3 text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-purple-400" />
+                  {researchMdValidation && (<div className={`rounded-lg border p-3 text-xs ${researchMdValidation.valid ? 'border-emerald-500/40 bg-emerald-950/20 text-emerald-200' : 'border-rose-500/40 bg-rose-950/25 text-rose-100'}`}>{researchMdValidation.valid ? <span>Struttura valida: {researchMdValidation.numAtoms} atomi</span> : <span>{researchMdValidation.reason}</span>}</div>)}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  <div><label className="block text-sm font-medium text-slate-200 mb-2">Numero atomi</label><input type="number" min={2} max={100000} value={researchMdNumAtoms} onChange={(e) => setResearchMdNumAtoms(Number(e.target.value))} className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400" /></div>
+                  <div><label className="block text-sm font-medium text-slate-200 mb-2">Temperatura (K)</label><input type="number" min={1} max={10000} value={researchMdTemperatureK} onChange={(e) => setResearchMdTemperatureK(Number(e.target.value))} className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400" /></div>
+                  <div><label className="block text-sm font-medium text-slate-200 mb-2">Timestep (fs)</label><input type="number" min={0.1} max={10} step={0.1} value={researchMdTimestepFs} onChange={(e) => setResearchMdTimestepFs(Number(e.target.value))} className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400" /></div>
+                  <div><label className="block text-sm font-medium text-slate-200 mb-2">Steps</label><input type="number" min={1} max={1000000} value={researchMdSteps} onChange={(e) => setResearchMdSteps(Number(e.target.value))} className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400" /></div>
+                </div>
+              </div>
+            ) : researchScenario.archetype === 'DP' ? (
+              <div className="space-y-6">
+                <div className="rounded-xl border border-slate-800 bg-[#080B12] p-4 sm:p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-sm font-display font-semibold text-white">Dati in ingresso (CSV: state,action,reward,next_state)</h4>
+                    <button type="button" onClick={() => { const blob = new Blob([DP_STATES_TEMPLATE_CSV], { type: 'text/csv' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = DP_STATES_TEMPLATE_FILENAME; a.click(); URL.revokeObjectURL(url); }} className="text-xs font-mono text-purple-300 hover:text-purple-200 underline underline-offset-2 cursor-pointer">Scarica esempio CSV</button>
+                  </div>
+                  <textarea rows={6} value={researchDpCsvText} onChange={(e) => { setResearchDpCsvText(e.target.value); validateResearchDpCsv(e.target.value); }} placeholder="state,action,reward,next_state&#10;0,0,0.10,1&#10;1,1,0.25,2" className="w-full bg-[#070A10] border border-slate-700 rounded-lg p-3 text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-purple-400" />
+                  {researchDpCsvValidation && (<div className={`rounded-lg border p-3 text-xs ${researchDpCsvValidation.valid ? 'border-emerald-500/40 bg-emerald-950/20 text-emerald-200' : 'border-rose-500/40 bg-rose-950/25 text-rose-100'}`}>{researchDpCsvValidation.valid ? <span>CSV valido: {researchDpCsvValidation.rowCount} righe, {researchDpCsvValidation.colCount} colonne ({researchDpCsvValidation.headers.join(', ')}).</span> : <span>{researchDpCsvValidation.reason}</span>}</div>)}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  <div><label className="block text-sm font-medium text-slate-200 mb-2">Orizzonte (step)</label><input type="number" min={1} max={10000} value={researchDpHorizonSteps} onChange={(e) => setResearchDpHorizonSteps(Number(e.target.value))} className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400" /></div>
+                  <div><label className="block text-sm font-medium text-slate-200 mb-2">Dimensione spazio stati</label><input type="number" min={1} max={100000} value={researchDpStateSpaceSize} onChange={(e) => setResearchDpStateSpaceSize(Number(e.target.value))} className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400" /></div>
+                  <div><label className="block text-sm font-medium text-slate-200 mb-2">Fattore di sconto</label><input type="number" min={0} max={1} step={0.05} value={researchDpDiscountFactor} onChange={(e) => setResearchDpDiscountFactor(Number(e.target.value))} className="w-full bg-[#070A10] border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-purple-400" /></div>
+                </div>
+              </div>
             ) : (
               <div className="rounded-lg border border-slate-800 bg-[#080B12] p-4 text-xs text-slate-300">
                 Parametri predefiniti attivi per l’archetipo <strong className="text-purple-200">{researchScenario.archetype}</strong>. Puoi procedere al passaggio successivo per il riepilogo e la generazione del codice.
@@ -2558,22 +3065,35 @@ export default function SendToDamaInterface({ onBack }: Props) {
                 } as unknown as ValidatedStep1Data,
                 'emulator'
               );
-            } else if (researchScenario.archetype === 'funnel') {
+                        } else if (researchScenario.archetype === 'funnel') {
+              const parsed = parseCsv(researchFunnelCsvText);
+              const candidates = parsed.rows
+                .map((r) => ({
+                  id: r[parsed.headers.indexOf('id')] ?? '',
+                  score: Number(r[parsed.headers.indexOf('score')]),
+                }))
+                .filter((c) => c.id && Number.isFinite(c.score));
               discoveryBundle = generateDiscoveryBundleFunnelGeneric(
                 researchScenario as unknown as QuantumScenario,
                 DEFAULT_SOL_PARAMS,
                 {
-                  candidates: Array.from({ length: researchFunnelNumCandidates }, (_, i) => ({
-                    id: `cand_${i + 1}`,
-                    score: Number((0.95 - i * 0.05).toFixed(2)),
-                  })),
+                  candidates,
                   stages: researchFunnelStages,
                   topK: researchFunnelTopK,
                   threshold: researchFunnelThreshold,
                 } as unknown as ValidatedStep1Data,
                 'emulator'
               );
-            } else if (researchScenario.archetype === 'simulazione') {
+                        } else if (researchScenario.archetype === 'simulazione') {
+              const parsed = parseCsv(researchSimCsvText);
+              const series: Record<string, number> = {};
+              parsed.rows.forEach((r) => {
+                const t = Number(r[parsed.headers.indexOf('t')]);
+                const value = Number(r[parsed.headers.indexOf('value')]);
+                if (Number.isFinite(t) && Number.isFinite(value)) {
+                  series[`t_${t}`] = value;
+                }
+              });
               discoveryBundle = generateDiscoveryBundleSimulazioneGeneric(
                 researchScenario as unknown as QuantumScenario,
                 DEFAULT_SOL_PARAMS,
@@ -2581,16 +3101,22 @@ export default function SendToDamaInterface({ onBack }: Props) {
                   problemSize: researchSimProblemSize,
                   cpuCores: researchSimCpuCores,
                   maxIter: researchSimMaxIter,
-                  scenarioParams: {},
+                  scenarioParams: series,
                 } as unknown as ValidatedStep1Data,
                 'emulator'
               );
-            } else if (researchScenario.archetype === 'ML') {
+
+
+                        } else if (researchScenario.archetype === 'ML') {
+              const parsed = parseCsv(researchMlCsvText);
+              const numericCols = parsed.headers.filter((h) => h !== 'target');
+              const featuresMatrix = csvToNumberMatrix(parsed, numericCols);
+              const targetWeights = csvToNumberVector(parsed, 'target');
               discoveryBundle = generateDiscoveryBundleMlGeneric(
                 researchScenario as unknown as QuantumScenario,
                 DEFAULT_SOL_PARAMS,
                 {
-                  problemSize: researchMlProblemSize,
+                  problemSize: featuresMatrix.length,
                   modelType: researchMlModelType,
                   trainSplit: researchMlTrainSplit,
                   maxIter: researchMlMaxIter,
@@ -2599,25 +3125,47 @@ export default function SendToDamaInterface({ onBack }: Props) {
                 'emulator'
               );
             } else if (researchScenario.archetype === 'MILP') {
+              const lines = researchMilpText.trim().split(/\r?\n/).filter((l) => l.trim());
+              const objLine = lines.find((l) => /maximize|minimize/i.test(l)) ?? '';
+              const objMatch = objLine.match(/maximize\s+(.+)|minimize\s+(.+)/i);
+              const objectiveText = objMatch ? (objMatch[1] ?? objMatch[2] ?? '').trim() : '';
+              const constraintsStart = lines.findIndex((l) => /subject to|s\.t\.|constraints?/i.test(l));
+              const constraintsText = constraintsStart >= 0
+                ? lines.slice(constraintsStart + 1).join('; ')
+                : '';
               discoveryBundle = generateDiscoveryBundleMilpGeneric(
                 researchScenario as unknown as QuantumScenario,
                 DEFAULT_SOL_PARAMS,
                 {
                   numVariables: researchMilpNumVariables,
-                  constraintsText: researchMilpConstraintsText,
-                  objectiveText: researchMilpObjectiveText,
+                  constraintsText,
+                  objectiveText,
                   timeLimit: researchMilpTimeLimit,
                 } as unknown as ValidatedStep1Data,
                 'emulator'
               );
             } else if (researchScenario.archetype === 'VQE') {
+              const lines = researchVqeText.trim().split(/\r?\n/).filter((l) => l.trim());
+              const numAtoms = Number(lines[0]) || researchVqeNumAtoms;
+              const coords: string[] = [];
+              const atomicNumbers: number[] = [];
+              const elementToZ: Record<string, number> = { H: 1, C: 6, N: 7, O: 8, F: 9, S: 16, P: 15 };
+              for (let i = 1; i <= numAtoms && i < lines.length; i++) {
+                const parts = lines[i].trim().split(/\s+/);
+                const el = parts[0] ?? 'H';
+                const x = Number(parts[1] ?? 0);
+                const y = Number(parts[2] ?? 0);
+                const z = Number(parts[3] ?? 0);
+                coords.push(`${i - 1}: ${x}, ${y}, ${z}`);
+                atomicNumbers.push(elementToZ[el] ?? 1);
+              }
               discoveryBundle = generateDiscoveryBundleVqeGeneric(
                 researchScenario as unknown as QuantumScenario,
                 DEFAULT_SOL_PARAMS,
                 {
-                  numAtoms: researchVqeNumAtoms,
-                  coordsText: researchVqeCoordsText,
-                  atomicNumbersText: researchVqeAtomicNumbersText,
+                  numAtoms,
+                  coordsText: coords.join('; '),
+                  atomicNumbersText: atomicNumbers.join(', '),
                   energyCoeffsText: researchVqeEnergyCoeffsText,
                   ansatz: researchVqeAnsatz,
                   optimizer: researchVqeOptimizer,
@@ -2626,38 +3174,57 @@ export default function SendToDamaInterface({ onBack }: Props) {
                 'emulator'
               );
             } else if (researchScenario.archetype === 'DFT') {
+              const geometryText = researchDftText.trim().split(/\r?\n/).filter((l) => l.trim()).join('; ');
               discoveryBundle = generateDiscoveryBundleDftGeneric(
                 researchScenario as unknown as QuantumScenario,
                 DEFAULT_SOL_PARAMS,
                 {
                   functional: researchDftFunctional,
                   basisSet: researchDftBasisSet,
-                  geometryText: researchDftGeometryText,
+                  geometryText,
                   charge: researchDftCharge,
                   spin: researchDftSpin,
                 } as unknown as ValidatedStep1Data,
                 'emulator'
               );
             } else if (researchScenario.archetype === 'MD') {
+              const lines = researchMdText.trim().split(/\r?\n/).filter((l) => l.trim());
+              const numAtoms = Number(lines[0]) || researchMdNumAtoms;
               discoveryBundle = generateDiscoveryBundleMdGeneric(
                 researchScenario as unknown as QuantumScenario,
                 DEFAULT_SOL_PARAMS,
                 {
-                  numAtoms: researchMdNumAtoms,
+                  numAtoms,
                   temperatureK: researchMdTemperatureK,
                   timestepFs: researchMdTimestepFs,
                   steps: researchMdSteps,
                 } as unknown as ValidatedStep1Data,
                 'emulator'
               );
-            } else if (researchScenario.archetype === 'DP') {
+                        } else if (researchScenario.archetype === 'DP') {
+              const parsed = parseCsv(researchDpCsvText);
+              const transitions = parsed.rows
+                .map((r) => ({
+                  state: Number(r[parsed.headers.indexOf('state')]),
+                  action: Number(r[parsed.headers.indexOf('action')]),
+                  reward: Number(r[parsed.headers.indexOf('reward')]),
+                  nextState: Number(r[parsed.headers.indexOf('next_state')]),
+                }))
+                .filter((t) => Number.isFinite(t.state) && Number.isFinite(t.action) && Number.isFinite(t.reward) && Number.isFinite(t.nextState));
+              const stateSpaceSize = Math.max(
+                researchDpStateSpaceSize,
+                transitions.length > 0
+                  ? Math.max(...transitions.map((t) => Math.max(t.state, t.nextState))) + 1
+                  : 0
+              );
               discoveryBundle = generateDiscoveryBundleDpGeneric(
                 researchScenario as unknown as QuantumScenario,
                 DEFAULT_SOL_PARAMS,
                 {
                   horizonSteps: researchDpHorizonSteps,
-                  stateSpaceSize: researchDpStateSpaceSize,
+                  stateSpaceSize,
                   discountFactor: researchDpDiscountFactor,
+                  transitions,
                 } as unknown as ValidatedStep1Data,
                 'emulator'
               );

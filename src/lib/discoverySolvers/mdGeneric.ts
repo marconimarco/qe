@@ -210,6 +210,5 @@ export function mdGenericInputFromData(
   const temperatureK = Math.max(1, Math.min(10000, data?.temperatureK ?? 300));
   const timestepFs = Math.max(0.1, Math.min(10, data?.timestepFs ?? 1));
   const steps = Math.max(1, Math.min(1000000, data?.steps ?? 1000));
-
   return { numAtoms, temperatureK, timestepFs, steps };
 }
