@@ -1,14 +1,6 @@
 // src/lib/discoverySolvers/mdGeneric.ts
 import type { GeneratedCodeBundle } from '../cinecaQuantumGenerator';
 
-/**
- * Discovery MD Generic — pipeline MD per il Catalogo di scoperta
- *
- * Modello: molecular dynamics (OpenMM).
- *   - Input: numAtoms, temperatureK, timestepFs, steps
- *   - Output: energia, temperatura media, traiettoria
- */
-
 function sha256Hex(input: string): string {
   const utf8 = new TextEncoder().encode(input);
   const K = new Uint32Array([
@@ -70,6 +62,8 @@ export interface MdGenericInput {
   temperatureK: number;
   timestepFs: number;
   steps: number;
+  coordsText: string;
+  atomicNumbersText: string;
 }
 
 export interface MdGenericValidation {
@@ -81,38 +75,24 @@ export interface MdGenericValidation {
 
 export function validateMdGenericInput(input: MdGenericInput): MdGenericValidation {
   if (!Number.isInteger(input.numAtoms) || input.numAtoms < 2 || input.numAtoms > 100000) {
-    return {
-      valid: false,
-      reason: `NUM_ATOMS_ERRATO atoms=${input.numAtoms} range=2-100000`,
-      numAtoms: input.numAtoms,
-      steps: input.steps,
-    };
+    return { valid: false, reason: `NUM_ATOMS_ERRATO atoms=${input.numAtoms} range=2-100000`, numAtoms: input.numAtoms, steps: input.steps };
   }
   if (!Number.isInteger(input.steps) || input.steps < 1 || input.steps > 1000000) {
-    return {
-      valid: false,
-      reason: `STEPS_ERRATO steps=${input.steps} range=1-1000000`,
-      numAtoms: input.numAtoms,
-      steps: input.steps,
-    };
+    return { valid: false, reason: `STEPS_ERRATO steps=${input.steps} range=1-1000000`, numAtoms: input.numAtoms, steps: input.steps };
   }
-  return {
-    valid: true,
-    reason: null,
-    numAtoms: input.numAtoms,
-    steps: input.steps,
-  };
+  return { valid: true, reason: null, numAtoms: input.numAtoms, steps: input.steps };
 }
 
 function buildPythonScript(input: MdGenericInput, scenarioId: string): string {
-  const { numAtoms, temperatureK, timestepFs, steps } = input;
+  const { numAtoms, temperatureK, timestepFs, steps, coordsText, atomicNumbersText } = input;
   const hash = sha256Hex(JSON.stringify({ scenarioId, numAtoms, temperatureK, timestepFs, steps }));
 
   return `#!/usr/bin/env python3
 # MD Generic script — scenario: ${scenarioId}
 # Generato da mdGeneric.ts (Discovery MD) — hash ${hash}
 #
-# Modello: molecular dynamics (OpenMM).
+# Modello: molecular dynamics (OpenMM/numpy).
+# Input: numAtoms, temperatureK, timestepFs, steps, coordsText, atomicNumbersText
 
 import json
 import numpy as np
@@ -121,10 +101,25 @@ NUM_ATOMS = ${numAtoms}
 TEMPERATURE_K = ${temperatureK}
 TIMESTEP_FS = ${timestepFs}
 STEPS = ${steps}
+COORDS_TEXT = """${coordsText.replace(/"""/g, '\\"\\"\\"')}"""
+ATOMIC_NUMBERS_TEXT = """${atomicNumbersText.replace(/"""/g, '\\"\\"\\"')}"""
 
-def run_md(num_atoms, temperature_k, timestep_fs, steps):
+def parse_positions(coords_text: str, num_atoms: int) -> np.ndarray:
+    entries = [e.strip() for e in coords_text.split(';') if e.strip()]
+    pos = []
+    for entry in entries[:num_atoms]:
+        coords = entry.split(':', 1)[-1].split(',')
+        if len(coords) < 3:
+            continue
+        x, y, z = (float(c.strip()) for c in coords[:3])
+        pos.append([x, y, z])
+    while len(pos) < num_atoms:
+        pos.append([0.0, 0.0, 0.0])
+    return np.array(pos, dtype=float)
+
+def run_md(num_atoms, temperature_k, timestep_fs, steps, coords_text):
+    positions = parse_positions(coords_text, num_atoms)
     rng = np.random.default_rng(42)
-    positions = rng.normal(0.0, 1.0, size=(num_atoms, 3))
     velocities = rng.normal(0.0, 1.0, size=(num_atoms, 3))
     energies = []
     for step in range(min(steps, 10000)):
@@ -137,11 +132,12 @@ def run_md(num_atoms, temperature_k, timestep_fs, steps):
         "temperature_k": temperature_k,
         "timestep_fs": timestep_fs,
         "steps": steps,
+        "initial_positions": positions[0].tolist() if len(positions) > 0 else [],
         "mean_energy": float(np.mean(energies)) if energies else 0.0,
         "final_energy": float(energies[-1]) if energies else 0.0,
     }
 
-result = run_md(NUM_ATOMS, TEMPERATURE_K, TIMESTEP_FS, STEPS)
+result = run_md(NUM_ATOMS, TEMPERATURE_K, TIMESTEP_FS, STEPS, COORDS_TEXT)
 print(json.dumps(result, indent=2))
 `;
 }
@@ -204,11 +200,16 @@ export function mdGenericInputFromData(
     temperatureK?: number;
     timestepFs?: number;
     steps?: number;
+    coordsText?: string;
+    atomicNumbersText?: string;
   },
 ): MdGenericInput {
   const numAtoms = Math.max(2, Math.min(100000, data?.numAtoms ?? 100));
   const temperatureK = Math.max(1, Math.min(10000, data?.temperatureK ?? 300));
   const timestepFs = Math.max(0.1, Math.min(10, data?.timestepFs ?? 1));
   const steps = Math.max(1, Math.min(1000000, data?.steps ?? 1000));
-  return { numAtoms, temperatureK, timestepFs, steps };
+  const coordsText = data?.coordsText ?? '0: 0.0, 0.0, 0.0; 1: 0.0, 0.0, 0.735';
+  const atomicNumbersText = data?.atomicNumbersText ?? '1, 1';
+
+  return { numAtoms, temperatureK, timestepFs, steps, coordsText, atomicNumbersText };
 }

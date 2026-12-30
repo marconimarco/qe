@@ -14,6 +14,13 @@ function withDefaults(s: DiscoveryScenario): DiscoveryScenario {
   return { ...s, inputKind: s.inputKind ?? DEFAULT_INPUT_KIND };
 }
 
+function normalizeDestination(s: DiscoveryScenario): DiscoveryScenario {
+  if (s.destination === 'IBM Quantum') {
+    return { ...s, destination: 'CINECA NOX' };
+  }
+  return s;
+}
+
 const RAW_BY_CATEGORY: Record<CategoryName, DiscoveryScenario[]> = {
   'Finanza e Mercati': FINANZA_SCENARIOS,
   'Logistica e Supply Chain': LOGISTICA_SCENARIOS,
@@ -27,7 +34,7 @@ const RAW_BY_CATEGORY: Record<CategoryName, DiscoveryScenario[]> = {
 const BY_CATEGORY: Record<CategoryName, DiscoveryScenario[]> = Object.fromEntries(
   Object.entries(RAW_BY_CATEGORY).map(([cat, scenarios]) => [
     cat,
-    scenarios.map(withDefaults),
+    scenarios.map(withDefaults).map(normalizeDestination),
   ])
 ) as Record<CategoryName, DiscoveryScenario[]>;
 

@@ -2912,6 +2912,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
         {researchWizardStep === 4 && researchScenario && (() => {
           const isResSol = researchScenario.destination === 'CINECA SOL';
           const isResIbm = researchScenario.destination === 'IBM Quantum';
+          const isResNox = researchScenario.destination === 'CINECA NOX';
           const supportedArchetypes = [
             'QML',
             'QUBO',
@@ -2928,12 +2929,16 @@ export default function SendToDamaInterface({ onBack }: Props) {
 
           const researchModeLabel = isResSol
             ? 'Emulatore HPC SOL — calcolo quantistico (Pasqal / Pulser)'
+            : isResNox
+            ? 'Emulatore / Runtime CINECA NOX — Qiskit'
             : isResIbm
             ? 'Emulatore / Runtime IBM Quantum — Qiskit'
             : 'HPC classico CINECA Leonardo (CPU/GPU)';
 
           const researchBadgeLabel = isResSol
             ? cUi.badgeSol
+            : isResNox
+            ? cUi.badgeNox
             : isResIbm
             ? '⚛️ IBM QUANTUM'
             : cUi.badgeClassical;
@@ -2945,6 +2950,8 @@ export default function SendToDamaInterface({ onBack }: Props) {
 
           const researchBannerSubtitle = isResSol
             ? pick10(CW_I18N.bannerSubEmuSol, language)
+            : isResNox
+            ? pick10(CW_I18N.bannerSubEmuNox, language)
             : isResIbm
             ? pick10(CW_I18N.bannerSubEmuNox, language)
             : pick10(CW_I18N.bannerSubClassical, language);
@@ -3261,6 +3268,10 @@ export default function SendToDamaInterface({ onBack }: Props) {
                       <span className="px-2.5 py-1 rounded-md border border-amber-500/40 bg-amber-950/35 text-amber-200 text-xs font-mono font-semibold">
                         {researchBadgeLabel}
                       </span>
+                    ) : isResNox ? (
+                      <span className="px-2.5 py-1 rounded-md border border-cyan-500/40 bg-cyan-950/35 text-cyan-200 text-xs font-mono font-semibold">
+                        {researchBadgeLabel}
+                      </span>  
                     ) : isResIbm ? (
                       <span className="px-2.5 py-1 rounded-md border border-cyan-500/40 bg-cyan-950/35 text-cyan-200 text-xs font-mono font-semibold">
                         {researchBadgeLabel}
