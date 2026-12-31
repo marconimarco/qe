@@ -19,6 +19,7 @@ import {
 } from '../../lib/cyberHubTranslations';
 import { pick10 } from '../../lib/cyberHubSubpageI18n';
 import { CONSULTING_PATH_I18N, EXPECTED_DATE_I18N } from './subpageStringsMeta';
+import { QuantumAnimatedBackdrop } from '../QuantumParticleCanvas';
 
 interface ShellProps {
   module: CyberHubModule;
@@ -50,9 +51,10 @@ export default function CyberModuleSubPageShell({
   return (
     <div
       id={`cyber-subpage-${module.id}`}
-      className="w-full min-h-screen bg-[#06090E] text-slate-200 px-2 sm:px-4 pb-20"
+      className="relative w-full min-h-screen bg-[#071626] text-slate-200 px-2 sm:px-4 pb-20"
     >
-      <div className="w-full max-w-[1480px] mx-auto py-5 sm:py-7 space-y-6">
+      <QuantumAnimatedBackdrop variant="azure" />
+      <div className="relative z-10 w-full max-w-[1480px] mx-auto py-5 sm:py-7 space-y-6">
         {/* Top Bar with Back Button & Breadcrumb */}
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800/90">
           <button

@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from '../lib/TranslationContext';
 import { getHelpCenterPack } from '../lib/helpCenterTranslations';
+import { QuantumAnimatedBackdrop } from './QuantumParticleCanvas';
 
 interface HelpModalProps {
   isOpen: boolean;
@@ -188,9 +189,10 @@ export default function HelpModal({
     null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-md animate-fadeIn select-none text-white font-sans">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-[#140507]/90 backdrop-blur-md animate-fadeIn select-none text-white font-sans">
+      <QuantumAnimatedBackdrop variant="red" />
       <div 
-        className="relative w-full max-w-4xl max-h-[92vh] bg-gradient-to-b from-[#0e1628] via-[#090e1a] to-[#050811] border border-cyan-500/30 rounded-2xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden text-white"
+        className="relative z-10 w-full max-w-4xl max-h-[92vh] bg-gradient-to-b from-[#210a0f]/95 via-[#120609]/95 to-[#090305]/95 border border-red-500/35 rounded-2xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden text-white"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

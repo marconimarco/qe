@@ -8,6 +8,7 @@ import QuantumChat from './pqc/QuantumChat';
 import CbomScanner from './pqc/CbomScanner';
 import { Sector, SectorId } from '../types';
 import { useTranslation } from '../lib/TranslationContext';
+import { QuantumAnimatedBackdrop } from './QuantumParticleCanvas';
 
 interface Props {
   sector: Sector;
@@ -19,20 +20,23 @@ interface Props {
 export default function QuantumDashboard({ sector, onBack, onSectorChange, onOpenHelp }: Props) {
   const { t } = useTranslation();
   const isViewportLocked = sector.id === 'mitigation' || sector.id === 'pqc_chat';
+  const isPqcSector = ['pqc_locker', 'pqc_keygen', 'pqc_chat', 'pqc_cbom'].includes(sector.id);
+  const backdropVariant = sector.id === 'mitigation' ? 'orange' : isPqcSector ? 'green' : null;
 
   return (
     <div
       className={
         isViewportLocked
-          ? 'flex flex-col flex-1 lg:min-h-0 w-full max-w-screen-2xl mx-auto px-3 sm:px-6 pt-2 sm:pt-3 pb-24 lg:pb-16 lg:overflow-hidden'
-          : 'min-h-[100dvh] p-3 sm:p-6 max-w-screen-2xl mx-auto pb-28 sm:pb-32'
+          ? 'relative flex flex-col flex-1 lg:min-h-0 w-full max-w-screen-2xl mx-auto px-3 sm:px-6 pt-2 sm:pt-3 pb-24 lg:pb-16 lg:overflow-hidden'
+          : 'relative min-h-[100dvh] p-3 sm:p-6 max-w-screen-2xl mx-auto pb-28 sm:pb-32'
       }
     >
+      {backdropVariant && <QuantumAnimatedBackdrop variant={backdropVariant} />}
       <nav
         className={
           isViewportLocked
-            ? 'shrink-0 flex items-center justify-between mb-2 gap-2 flex-wrap'
-            : 'flex flex-col sm:flex-row items-stretch sm:items-center justify-between mb-4 sm:mb-8 gap-3 sm:gap-0'
+            ? 'relative z-10 shrink-0 flex items-center justify-between mb-2 gap-2 flex-wrap'
+            : 'relative z-10 flex flex-col sm:flex-row items-stretch sm:items-center justify-between mb-4 sm:mb-8 gap-3 sm:gap-0'
         }
       >
         <div className="flex items-center gap-2.5 sm:gap-4 flex-wrap">
@@ -69,8 +73,8 @@ export default function QuantumDashboard({ sector, onBack, onSectorChange, onOpe
       <div
         className={
           isViewportLocked
-            ? 'flex-1 lg:min-h-0 flex flex-col lg:overflow-hidden'
-            : 'grid grid-cols-1 xl:grid-cols-4 gap-4 sm:gap-6 items-start'
+            ? 'relative z-10 flex-1 lg:min-h-0 flex flex-col lg:overflow-hidden'
+            : 'relative z-10 grid grid-cols-1 xl:grid-cols-4 gap-4 sm:gap-6 items-start'
         }
       >
         <div className={isViewportLocked ? 'flex-1 lg:min-h-0 flex flex-col lg:overflow-hidden' : 'xl:col-span-4'}>

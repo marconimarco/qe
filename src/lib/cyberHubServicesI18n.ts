@@ -206,6 +206,18 @@ export const HUB_ENV_I18N: Record<string, L10> = {
     'Детерминированная локальная обработка в браузере. Без отправки в Gemini.',
     'Детермінована локальна обробка у браузері. Без надсилання до Gemini.',
   ],
+  backToEnvChoices: [
+    'Torna alla scelta (Moduli / Servizi)',
+    'Back to choice (Modules / Services)',
+    '返回选择（模块 / 服务）',
+    '選択画面へ戻る（モジュール / サービス）',
+    '선택 화면으로 돌아가기 (모듈 / 서비스)',
+    'Zurück zur Auswahl (Module / Dienste)',
+    'Retour au choix (Modules / Services)',
+    'Volver a elegir (Módulos / Servicios)',
+    'Назад к выбору (Модули / Сервисы)',
+    'Назад до вибору (Модулі / Сервіси)',
+  ],
 };
 
 export const STEP_6_PHASES_I18N: Array<{ id: number; title: L10; desc: L10; codes: string[] }> = [

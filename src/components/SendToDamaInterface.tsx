@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import DataHandlingNotice from './DataHandlingNotice';
+import { QuantumAnimatedBackdrop } from './QuantumParticleCanvas';
 import { UPLOAD_LIMIT_HINT_I18N } from '../lib/dataHandlingStrings';
 import {
   AlertTriangle,
@@ -1794,6 +1795,8 @@ export default function SendToDamaInterface({ onBack }: Props) {
   if (damaSection === 'hub') {
     return (
       <div className="flex flex-col flex-1 min-h-0 w-full max-w-[1480px] mx-auto px-4 sm:px-6 pt-3 sm:pt-4 pb-12 relative text-slate-100 overflow-y-auto scrollbar-hide">
+        <QuantumAnimatedBackdrop variant="purple" />
+        <div className="relative z-10 flex flex-col flex-1 w-full">
         <nav className="shrink-0 flex items-center justify-between gap-4 border-b border-slate-800/90 pb-3">
           <button
             id="dama-back-home-btn"
@@ -1884,6 +1887,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
             </div>
           </div>
         </div>
+        </div>
       </div>
     );
   }
@@ -1891,6 +1895,8 @@ export default function SendToDamaInterface({ onBack }: Props) {
     if (damaSection === 'research') {
     return (
       <div className="flex flex-col flex-1 min-h-0 w-full max-w-[1480px] mx-auto px-4 sm:px-6 pt-3 sm:pt-4 pb-24 relative text-slate-100 overflow-y-auto scrollbar-hide">
+        <QuantumAnimatedBackdrop variant="purple" />
+        <div className="relative z-10 flex flex-col flex-1 w-full">
         <nav className="shrink-0 flex items-center justify-between gap-4 border-b border-slate-800/90 pb-3 mb-8">
           <div className="flex items-center gap-3 shrink-0">
             <button
@@ -3570,6 +3576,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
             )}
           </div>
         </section>
+        </div>
       </div>
     );
   }
@@ -3578,6 +3585,8 @@ export default function SendToDamaInterface({ onBack }: Props) {
 
   return (
     <div className="flex flex-col flex-1 min-h-0 w-full max-w-[1480px] mx-auto px-4 sm:px-6 pt-3 sm:pt-4 pb-24 relative text-slate-100 overflow-y-auto scrollbar-hide">
+      <QuantumAnimatedBackdrop variant="purple" />
+      <div className="relative z-10 flex flex-col flex-1 w-full">
       {/* Barra di navigazione superiore */}
       <nav className="shrink-0 flex items-center justify-between gap-4 border-b border-slate-800/90 pb-3 mb-6">
         <div className="flex items-center gap-3 shrink-0">
@@ -5681,6 +5690,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
           )}
         </footer>
       )}
+      </div>
 
       {/* MODAL "COME OTTENERE L'ACCESSO?" (AGGIUNTA 11) */}
       {isAccessModalOpen && (

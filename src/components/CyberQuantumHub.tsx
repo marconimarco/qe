@@ -170,6 +170,7 @@ import {
 import { PROFILE_UI_I18N } from './cyberHub/profileStrings';
 import { pick10 } from '../lib/cyberHubSubpageI18n';
 import DataHandlingNotice from './DataHandlingNotice';
+import { QuantumAnimatedBackdrop } from './QuantumParticleCanvas';
 import { HUB_ENV_I18N, STEP_6_PHASES_I18N } from '../lib/cyberHubServicesI18n';
 import {
   type CyberHubOpsState,
@@ -233,7 +234,7 @@ export default function CyberQuantumHub({
 
   const isCatalogVisible = profileChoice !== null && !isChangingProfile;
   const [showAdvancedControls, setShowAdvancedControls] = useState(false);
-  const [hubEnv, setHubEnv] = useState<'info' | 'ops'>('info');
+  const [hubEnv, setHubEnv] = useState<'info' | 'ops' | null>(null);
   const [infoViewMode, setInfoViewMode] = useState<'urgency' | 'step' | 'regulation'>('urgency');
   const [opsState, setOpsState] = useState<CyberHubOpsState>(() => readOpsState());
 
@@ -783,15 +784,16 @@ export default function CyberQuantumHub({
       id="cyber-quantum-hub-page"
       className={
         isCatalogVisible
-          ? 'w-full min-h-screen bg-[#06090E] text-slate-200 px-2 sm:px-4 pb-20'
-          : 'w-full flex-1 min-h-0 bg-[#06090E] text-slate-200 px-3 sm:px-5 pb-14 lg:pb-12'
+          ? 'relative w-full min-h-screen bg-[#071626] text-slate-200 px-2 sm:px-4 pb-20'
+          : 'relative w-full flex-1 min-h-0 bg-[#071626] text-slate-200 px-3 sm:px-5 pb-14 lg:pb-12'
       }
     >
+      <QuantumAnimatedBackdrop variant="azure" />
       <div
         className={
           isCatalogVisible
-            ? 'w-full max-w-[1480px] mx-auto py-3 sm:py-4 space-y-3.5'
-            : 'w-full max-w-[1480px] mx-auto py-2 sm:py-2.5 space-y-2.5'
+            ? 'relative z-10 w-full max-w-[1480px] mx-auto py-3 sm:py-4 space-y-3.5'
+            : 'relative z-10 w-full max-w-[1480px] mx-auto py-2 sm:py-2.5 space-y-2.5'
         }
       >
         {/* Top Action Bar */}
@@ -1009,79 +1011,108 @@ export default function CyberQuantumHub({
               onChangeProfile={handleOpenProfileChanger}
             />
 
-            {/* Two Primary Hub Environments */}
-            <div
-              id="cyber-hub-env-switcher"
-              className="grid grid-cols-1 md:grid-cols-2 gap-3"
-            >
-              <button
-                id="cyber-hub-env-info-btn"
-                type="button"
-                onClick={() => {
-                  setHubEnv('info');
-                  setInlineToolTarget(null);
-                }}
-                className={`flex items-start gap-3 p-4 rounded-2xl border-2 text-left transition-all cursor-pointer ${
-                  hubEnv === 'info'
-                    ? 'bg-[#0E1E2E] border-[#06B6D4] text-white shadow-lg shadow-cyan-950/40'
-                    : 'bg-[#0B111A] border-slate-800 text-slate-300 hover:border-slate-600'
-                }`}
+            {/* Environment Entry Choice Screen OR Entered Environment View */}
+            {hubEnv === null ? (
+              <div
+                id="cyber-hub-env-switcher"
+                className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1"
               >
-                <div
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                    hubEnv === 'info'
-                      ? 'bg-[#06B6D4]/20 text-[#06B6D4]'
-                      : 'bg-slate-800 text-slate-400'
-                  }`}
+                <button
+                  id="cyber-hub-env-info-btn"
+                  type="button"
+                  onClick={() => {
+                    setHubEnv('info');
+                    setInlineToolTarget(null);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="flex items-start gap-3.5 p-5 sm:p-6 rounded-2xl border-2 bg-[#0B111A] border-[#06B6D4]/60 hover:border-[#06B6D4] hover:bg-[#0E1E2E] text-white text-left transition-all cursor-pointer shadow-lg shadow-cyan-950/20"
                 >
-                  <BookOpen className="w-5 h-5" />
-                </div>
-                <div className="min-w-0 space-y-1">
-                  <p className="text-sm sm:text-base font-display font-bold tracking-tight uppercase">
-                    {pick10(HUB_ENV_I18N.envInfoTitle, language)}
-                  </p>
-                  <p className="text-xs text-slate-400 leading-snug">
-                    {pick10(HUB_ENV_I18N.envInfoDesc, language)}
-                  </p>
-                </div>
-              </button>
+                  <div className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 bg-[#06B6D4]/20 text-[#06B6D4]">
+                    <BookOpen className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm sm:text-base font-display font-bold tracking-tight uppercase">
+                        {pick10(HUB_ENV_I18N.envInfoTitle, language)}
+                      </p>
+                      <ChevronRight className="w-4 h-4 text-[#06B6D4] shrink-0" />
+                    </div>
+                    <p className="text-xs text-slate-300 leading-snug">
+                      {pick10(HUB_ENV_I18N.envInfoDesc, language)}
+                    </p>
+                  </div>
+                </button>
 
-              <button
-                id="cyber-hub-env-ops-btn"
-                type="button"
-                onClick={() => {
-                  setHubEnv('ops');
-                  setInlineToolTarget(null);
-                }}
-                className={`flex items-start gap-3 p-4 rounded-2xl border-2 text-left transition-all cursor-pointer ${
-                  hubEnv === 'ops'
-                    ? 'bg-[#111E1B] border-[#10B981] text-white shadow-lg shadow-emerald-950/40'
-                    : 'bg-[#0B111A] border-slate-800 text-slate-300 hover:border-slate-600'
-                }`}
-              >
-                <div
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                    hubEnv === 'ops'
-                      ? 'bg-[#10B981]/20 text-[#10B981]'
-                      : 'bg-slate-800 text-slate-400'
-                  }`}
+                <button
+                  id="cyber-hub-env-ops-btn"
+                  type="button"
+                  onClick={() => {
+                    setHubEnv('ops');
+                    setInlineToolTarget(null);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="flex items-start gap-3.5 p-5 sm:p-6 rounded-2xl border-2 bg-[#0B111A] border-[#10B981]/60 hover:border-[#10B981] hover:bg-[#111E1B] text-white text-left transition-all cursor-pointer shadow-lg shadow-emerald-950/20"
                 >
-                  <Wrench className="w-5 h-5" />
-                </div>
-                <div className="min-w-0 space-y-1">
-                  <p className="text-sm sm:text-base font-display font-bold tracking-tight uppercase">
-                    {pick10(HUB_ENV_I18N.envOpsTitle, language)}
-                  </p>
-                  <p className="text-xs text-slate-400 leading-snug">
-                    {pick10(HUB_ENV_I18N.envOpsDesc, language)}
-                  </p>
-                </div>
-              </button>
-            </div>
-
-            {hubEnv === 'ops' ? (
+                  <div className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 bg-[#10B981]/20 text-[#10B981]">
+                    <Wrench className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm sm:text-base font-display font-bold tracking-tight uppercase">
+                        {pick10(HUB_ENV_I18N.envOpsTitle, language)}
+                      </p>
+                      <ChevronRight className="w-4 h-4 text-[#10B981] shrink-0" />
+                    </div>
+                    <p className="text-xs text-slate-300 leading-snug">
+                      {pick10(HUB_ENV_I18N.envOpsDesc, language)}
+                    </p>
+                  </div>
+                </button>
+              </div>
+            ) : (
               <div className="space-y-4">
-                <DataHandlingNotice noticeKey="cyber_hub" compact />
+                <div
+                  id="cyber-hub-active-env-bar"
+                  className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#0B111A] border border-slate-700/80"
+                >
+                  <button
+                    id="cyber-hub-env-back-btn"
+                    type="button"
+                    onClick={() => {
+                      setHubEnv(null);
+                      setInlineToolTarget(null);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="inline-flex items-center gap-2 px-3 py-1.5 min-h-[34px] rounded-lg bg-[#0E1621] hover:bg-slate-800 border border-slate-700 text-xs font-mono font-semibold text-slate-200 hover:text-white transition-colors cursor-pointer"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+                    <span>{pick10(HUB_ENV_I18N.backToEnvChoices, language)}</span>
+                  </button>
+
+                  <div
+                    className={`inline-flex items-center gap-2 px-3 py-1 rounded-lg border text-xs font-mono font-bold uppercase tracking-wide ${
+                      hubEnv === 'ops'
+                        ? 'bg-[#10B981]/15 border-[#10B981]/50 text-[#6EE7B7]'
+                        : 'bg-[#06B6D4]/15 border-[#06B6D4]/50 text-[#67E8F9]'
+                    }`}
+                  >
+                    {hubEnv === 'ops' ? (
+                      <>
+                        <Wrench className="w-3.5 h-3.5 shrink-0" />
+                        <span>{pick10(HUB_ENV_I18N.envOpsTitle, language)}</span>
+                      </>
+                    ) : (
+                      <>
+                        <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                        <span>{pick10(HUB_ENV_I18N.envInfoTitle, language)}</span>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {hubEnv === 'ops' ? (
+                  <div className="space-y-4">
+                    <DataHandlingNotice noticeKey="cyber_hub" compact />
                 <Suspense fallback={<SubPageLoadingFallback />}>
                   <OperationalServicesView
                     profileId={activeProfileId}
@@ -1927,6 +1958,8 @@ export default function CyberQuantumHub({
               </>
               )}
             </div>
+            )}
+              </div>
             )}
           </div>
         )}

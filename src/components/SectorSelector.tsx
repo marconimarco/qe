@@ -30,6 +30,7 @@ import { CurrentUserSession, isIconAllowedForUser } from '../services/authServic
 import { PWAInstallButton } from './pwa/PWAInstallButton';
 import { getPwaUi } from '../lib/pwa/pwaTranslations';
 import { isLocalAppAllowedForUser } from '../lib/appLicense';
+import { QuantumAnimatedBackdrop } from './QuantumParticleCanvas';
 
 const ICON_MAP: Record<string, LucideIcon> = {
   Landmark,
@@ -189,8 +190,12 @@ export default function SectorSelector({
           : 'justify-start sm:justify-center h-full flex-1 py-2 overflow-y-auto sm:overflow-hidden'
       }`}
     >
-      {/* Background radial glow */}
-      <div className="absolute inset-x-0 top-0 h-full bg-[radial-gradient(circle_at_center,rgba(0,242,255,0.05)_0%,transparent_70%)] pointer-events-none" />
+      {/* Background radial glow / animated PQC backdrop */}
+      {activeSubMenu === 'pqc_group' ? (
+        <QuantumAnimatedBackdrop variant="green" />
+      ) : (
+        <div className="absolute inset-x-0 top-0 h-full bg-[radial-gradient(circle_at_center,rgba(0,242,255,0.05)_0%,transparent_70%)] pointer-events-none" />
+      )}
 
       {isSubActive && (
         <div className="w-full max-w-6xl flex items-center justify-between gap-3 z-20 mb-4 sm:mb-6">
