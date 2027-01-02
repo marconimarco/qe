@@ -1,5 +1,6 @@
 // src/lib/discoverySolvers/qmlKernel.ts
 import type { GeneratedCodeBundle } from '../cinecaQuantumGenerator';
+import { buildQmlSnippet } from './qmlSnippet';
 
 /**
  * Discovery QML Kernel — pipeline QML per il Catalogo di scoperta
@@ -197,26 +198,31 @@ function pyList(arr: number[]): string {
   return '[' + arr.map((v) => v.toString()).join(', ') + ']';
 }
 
-function buildQpuScript(input: QmlKernelInput, scenarioId: string): string {
+function buildQmlScript(
+  input: QmlKernelInput,
+  scenarioId: string,
+  comboId: string | undefined,
+  mode: 'qpu' | 'emulator',
+): string {
   const { featureDimension, reps, entanglement, shots, featuresMatrix, targetWeights } = input;
-  const hash = sha256Hex(JSON.stringify({ scenarioId, featureDimension, reps, entanglement, shots }));
+  const hash = sha256Hex(JSON.stringify({ scenarioId, featureDimension, reps, entanglement, shots, comboId }));
+  const snip = buildQmlSnippet(comboId);
+
+  const header =
+    mode === 'qpu'
+      ? `# QML Kernel script — scenario: ${scenarioId}\n# Generato da qmlKernel.ts (Discovery QML) — hash ${hash}`
+      : `# QML Kernel emulator script — scenario: ${scenarioId}\n# Generato da qmlKernel.ts (Discovery QML) — hash ${hash}`;
 
   return `#!/usr/bin/env python3
-# QML Kernel script — Qiskit 2.x — scenario: ${scenarioId}
-# Generato da qmlKernel.ts (Discovery QML) — hash ${hash}
+${header}
 #
-# ATTENZIONE: pipeline scritta per Qiskit 2.x (zz_feature_map, FidelityQuantumKernel, QSVC).
-# Se Leonardo esegue Qiskit < 2.1, sostituire zz_feature_map con ZZFeatureMap (deprecato ma funzionante).
-# Verificare la versione con: python -c "import qiskit; print(qiskit.__version__)"
-# dopo: module load qiskit
+# ${snip.warning}
+#
+# Requirements: ${snip.requirements}
 
 import os, json
 import numpy as np
-from qiskit.circuit.library import zz_feature_map
-from qiskit.primitives import StatevectorSampler
-from qiskit_machine_learning.kernels import FidelityQuantumKernel
-from qiskit_machine_learning.state_fidelities import ComputeUncompute
-from qiskit_machine_learning.algorithms import QSVC
+${snip.imports}
 
 # Dati inseriti dall'utente nello Step 1
 features = np.array(${pyMatrix(featuresMatrix)}, dtype=float)
@@ -227,15 +233,11 @@ reps = ${reps}
 entanglement = "${entanglement}"
 shots = ${shots}
 
-# 1. Feature map ZZ (Qiskit 2.x)
-feature_map = zz_feature_map(
-    feature_dimension=feature_dimension,
-    reps=reps,
-    entanglement=entanglement,
-)
+# 1. Feature map (dipende dalla combo)
+${snip.featureMap}
 
 # 2. Fidelity e kernel
-sampler = StatevectorSampler()
+${snip.sampler}
 fidelity = ComputeUncompute(sampler=sampler, options={"shots": shots})
 kernel = FidelityQuantumKernel(
     feature_map=feature_map,
@@ -254,65 +256,7 @@ score = qsvc.score(features, targets)
 
 result = {
     "scenario": "${scenarioId}",
-    "n_samples": int(len(features)),
-    "n_features": int(features.shape[1]),
-    "predictions": [int(p) for p in predictions],
-    "score": float(score),
-}
-print(json.dumps(result, indent=2))
-`;
-}
-
-function buildEmulatorScript(input: QmlKernelInput, scenarioId: string): string {
-  const { featureDimension, reps, entanglement, shots, featuresMatrix, targetWeights } = input;
-  const hash = sha256Hex(JSON.stringify({ scenarioId, featureDimension, reps, entanglement, shots }));
-
-  return `#!/usr/bin/env python3
-# QML Kernel emulator script — Qiskit 2.x — scenario: ${scenarioId}
-# Generato da qmlKernel.ts (Discovery QML) — hash ${hash}
-#
-# ATTENZIONE: pipeline scritta per Qiskit 2.x (zz_feature_map, FidelityQuantumKernel, QSVC).
-# Se Leonardo esegue Qiskit < 2.1, sostituire zz_feature_map con ZZFeatureMap (deprecato ma funzionante).
-
-import json
-import numpy as np
-from qiskit.circuit.library import zz_feature_map
-from qiskit.primitives import StatevectorSampler
-from qiskit_machine_learning.kernels import FidelityQuantumKernel
-from qiskit_machine_learning.state_fidelities import ComputeUncompute
-from qiskit_machine_learning.algorithms import QSVC
-
-features = np.array(${pyMatrix(featuresMatrix)}, dtype=float)
-targets = np.array(${pyList(targetWeights)}, dtype=float)
-
-feature_dimension = ${featureDimension}
-reps = ${reps}
-entanglement = "${entanglement}"
-shots = ${shots}
-
-feature_map = zz_feature_map(
-    feature_dimension=feature_dimension,
-    reps=reps,
-    entanglement=entanglement,
-)
-
-sampler = StatevectorSampler()
-fidelity = ComputeUncompute(sampler=sampler, options={"shots": shots})
-kernel = FidelityQuantumKernel(
-    feature_map=feature_map,
-    fidelity=fidelity,
-    evaluate_duplicates="off_diagonal",
-    enforce_psd=True,
-)
-
-qsvc = QSVC(quantum_kernel=kernel)
-qsvc.fit(features, targets)
-
-predictions = qsvc.predict(features)
-score = qsvc.score(features, targets)
-
-result = {
-    "scenario": "${scenarioId}",
+    "combo": "${comboId ?? 'qml-modern'}",
     "n_samples": int(len(features)),
     "n_features": int(features.shape[1]),
     "predictions": [int(p) for p in predictions],
@@ -353,6 +297,7 @@ export function generateDiscoveryBundleQmlKernel(
   solParams: any,
   step1Data: any,
   executionMode?: any,
+  comboId?: string,
 ): GeneratedCodeBundle {
   const scenarioId: string = selectedScenario.id;
 
@@ -365,10 +310,7 @@ export function generateDiscoveryBundleQmlKernel(
     modeStr.includes('IBM');
   const mode: 'qpu' | 'emulator' = isQpu ? 'qpu' : 'emulator';
 
-  const pythonCode =
-    mode === 'qpu'
-      ? buildQpuScript(input, scenarioId)
-      : buildEmulatorScript(input, scenarioId);
+  const pythonCode = buildQmlScript(input, scenarioId, comboId, mode);
 
   const slurmScript = buildSlurmScript(scenarioId, mode);
 
@@ -379,7 +321,8 @@ export function generateDiscoveryBundleQmlKernel(
 
   const pythonFilename = `qml_sequence_${scenarioId.replace(/[^a-z0-9]/gi, '_')}.py`;
   const slurmFilename = `job_qml_${scenarioId.replace(/[^a-z0-9]/gi, '_')}.sh`;
-
+  const snip = buildQmlSnippet(comboId);
+  
   return {
     machine,
     machineBanner,
@@ -387,8 +330,7 @@ export function generateDiscoveryBundleQmlKernel(
     pythonCode,
     slurmFilename,
     slurmScript,
-    warningMessage:
-      'Pipeline QML scritta per Qiskit 2.x (zz_feature_map, FidelityQuantumKernel, QSVC). Se Leonardo esegue Qiskit < 2.1, sostituire zz_feature_map con ZZFeatureMap (deprecato ma funzionante). Verificare la versione con: python -c "import qiskit; print(qiskit.__version__)" dopo module load qiskit.',
+    warningMessage: snip.warning,  // ← NUOVO (dalla combo)
   };
 }
 

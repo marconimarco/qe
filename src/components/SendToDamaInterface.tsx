@@ -164,6 +164,11 @@ import {
   CW_PARAM_LABELS,
   DAMA_HUB_I18N,
 } from '../lib/cinecaWizardFullI18n';
+import {
+  getCombosForArchetype,
+  getDefaultComboId,
+  getComboById,
+} from '../lib/discoverySolvers/codeCombos';
 
 interface Props {
   onBack: () => void;
@@ -669,6 +674,284 @@ export default function SendToDamaInterface({ onBack }: Props) {
   const [researchDpHorizonSteps, setResearchDpHorizonSteps] = useState<number>(100);
   const [researchDpStateSpaceSize, setResearchDpStateSpaceSize] = useState<number>(1000);
   const [researchDpDiscountFactor, setResearchDpDiscountFactor] = useState<number>(0.95);
+  const [researchComboId, setResearchComboId] = useState<string | null>(null);
+  const [isComboModalOpen, setIsComboModalOpen] = useState<boolean>(false);
+  const [comboModalCode, setComboModalCode] = useState<GeneratedCodeBundle | null>(null);
+
+  const generateResearchBundle = (comboId: string | null): GeneratedCodeBundle | null => {
+    if (!researchScenario) return null;
+    const isResSol = researchScenario.destination === 'CINECA SOL';
+    const isResNox = researchScenario.destination === 'CINECA NOX';
+    const isResIbm = researchScenario.destination === 'IBM Quantum';
+    const researchModeLabel = isResSol
+      ? 'QPU REAL'
+      : isResNox
+      ? 'QPU REAL NOX'
+      : isResIbm
+      ? 'IBM QUANTUM'
+      : 'HPC EMULATOR';
+    const scenarioObj = {
+      id: researchScenario.id,
+      title: researchScenario.title,
+      category: researchScenario.category,
+      destination: researchScenario.destination,
+    };
+    const resolvedCombo = comboId ?? researchComboId ?? undefined;
+
+    switch (researchScenario.archetype) {
+      case 'QML': {
+        let featuresMatrix: number[][] | undefined;
+        let targetWeights: number[] | undefined;
+        if (researchQmlCsvValidation?.valid && researchQmlCsvText.trim()) {
+          const parsed = parseCsv(researchQmlCsvText);
+          const tIdx = parsed.headers.indexOf(researchQmlTargetCol);
+          if (tIdx >= 0 && parsed.rows.length > 0) {
+            const feats: number[][] = [];
+            const tgts: number[] = [];
+            parsed.rows.forEach((row) => {
+              const tVal = Number(row[tIdx]);
+              if (!Number.isFinite(tVal)) return;
+              const fRow = row
+                .filter((_, i) => i !== tIdx)
+                .map((c) => Number(c))
+                .filter((n) => Number.isFinite(n));
+              if (fRow.length > 0) {
+                feats.push(fRow);
+                tgts.push(tVal);
+              }
+            });
+            if (feats.length > 0) {
+              featuresMatrix = feats;
+              targetWeights = tgts;
+            }
+          }
+        }
+        return generateDiscoveryBundleQmlKernel(
+          scenarioObj,
+          DEFAULT_SOL_PARAMS,
+          {
+            featuresMatrix,
+            targetWeights,
+            featureDimension: researchQmlFeatureDimension,
+            reps: researchQmlReps,
+            entanglement: researchQmlEntanglement,
+            shots: researchQmlShots,
+          },
+          researchModeLabel,
+          resolvedCombo
+        );
+      }
+      case 'QUBO': {
+        let edges: [number, number][] = [];
+        let weights: number[] = [];
+        if (researchQuboCsvValidation?.valid && researchQuboCsvText.trim()) {
+          const parsed = parseCsv(researchQuboCsvText);
+          const uIdx = parsed.headers.indexOf('u');
+          const vIdx = parsed.headers.indexOf('v');
+          const wIdx = parsed.headers.indexOf('w');
+          parsed.rows.forEach((row) => {
+            const u = Number(row[uIdx]);
+            const v = Number(row[vIdx]);
+            const w = wIdx >= 0 ? Number(row[wIdx]) : 1;
+            if (Number.isInteger(u) && Number.isInteger(v)) {
+              edges.push([u, v]);
+              weights.push(Number.isFinite(w) ? w : 1);
+            }
+          });
+        } else if (researchQuboEdgesText.trim()) {
+          const parsedEdges = researchQuboEdgesText
+            .split(',')
+            .map((tok) => tok.trim().split('-').map((n) => Number(n.trim())))
+            .filter((pair) => pair.length === 2 && Number.isInteger(pair[0]) && Number.isInteger(pair[1]));
+          edges = parsedEdges.map((pair) => [pair[0], pair[1]]);
+          if (researchQuboWeightsText.trim()) {
+            weights = researchQuboWeightsText
+              .split(',')
+              .map((w) => Number(w.trim()))
+              .filter((w) => Number.isFinite(w));
+          }
+        }
+        return generateDiscoveryBundleQuboGeneric(
+          scenarioObj,
+          DEFAULT_SOL_PARAMS,
+          {
+            numNodes: researchQuboNumNodes,
+            cardinality: researchQuboCardinality,
+            edges: edges.length > 0 ? edges : undefined,
+            weights: weights.length > 0 ? weights : undefined,
+          },
+          researchModeLabel
+        );
+      }
+      case 'funnel': {
+        let candidates: Array<{ id: string; score: number }> | undefined;
+        if (researchFunnelCsvValidation?.valid && researchFunnelCsvText.trim()) {
+          const parsed = parseCsv(researchFunnelCsvText);
+          const idIdx = parsed.headers.findIndex((h) => /id|name|cand/i.test(h));
+          const scoreIdx = parsed.headers.findIndex((h) => /score|val|weight/i.test(h));
+          if (parsed.rows.length > 0 && scoreIdx >= 0) {
+            const list = parsed.rows
+              .map((row, i) => ({
+                id: idIdx >= 0 ? String(row[idIdx] || `cand_${i + 1}`) : `cand_${i + 1}`,
+                score: Number(row[scoreIdx]),
+              }))
+              .filter((c) => Number.isFinite(c.score));
+            if (list.length > 0) candidates = list;
+          }
+        }
+        return generateDiscoveryBundleFunnelGeneric(
+          scenarioObj,
+          DEFAULT_SOL_PARAMS,
+          {
+            candidates,
+            stages: researchFunnelStages,
+            topK: researchFunnelTopK,
+            threshold: researchFunnelThreshold,
+          },
+          researchModeLabel
+        );
+      }
+      case 'simulazione':
+        return generateDiscoveryBundleSimulazioneGeneric(
+          scenarioObj,
+          DEFAULT_SOL_PARAMS,
+          {
+            problemSize: researchSimProblemSize,
+            cpuCores: researchSimCpuCores,
+            maxIter: researchSimMaxIter,
+          },
+          researchModeLabel
+        );
+      case 'ML': {
+        let featuresMatrix: number[][] | undefined;
+        let targetWeights: number[] | undefined;
+        if (researchMlCsvValidation?.valid && researchMlCsvText.trim()) {
+          const parsed = parseCsv(researchMlCsvText);
+          if (parsed.headers.length >= 2 && parsed.rows.length > 0) {
+            const lastIdx = parsed.headers.length - 1;
+            const feats: number[][] = [];
+            const tgts: number[] = [];
+            parsed.rows.forEach((row) => {
+              const tVal = Number(row[lastIdx]);
+              if (!Number.isFinite(tVal)) return;
+              const fRow = row.slice(0, lastIdx).map((c) => Number(c)).filter((n) => Number.isFinite(n));
+              if (fRow.length > 0) {
+                feats.push(fRow);
+                tgts.push(tVal);
+              }
+            });
+            if (feats.length > 0) {
+              featuresMatrix = feats;
+              targetWeights = tgts;
+            }
+          }
+        }
+        return generateDiscoveryBundleMlGeneric(
+          scenarioObj,
+          DEFAULT_SOL_PARAMS,
+          {
+            featuresMatrix,
+            targetWeights,
+            modelType: researchMlModelType,
+            trainSplit: researchMlTrainSplit,
+            maxIter: researchMlMaxIter,
+            nEstimators: researchMlNEstimators,
+          },
+          researchModeLabel
+        );
+      }
+      case 'MILP':
+        return generateDiscoveryBundleMilpGeneric(
+          scenarioObj,
+          DEFAULT_SOL_PARAMS,
+          {
+            numVariables: researchMilpNumVariables,
+            constraintsText: researchMilpConstraintsText,
+            objectiveText: researchMilpObjectiveText,
+            timeLimit: researchMilpTimeLimit,
+          },
+          researchModeLabel
+        );
+      case 'VQE':
+        return generateDiscoveryBundleVqeGeneric(
+          scenarioObj,
+          DEFAULT_SOL_PARAMS,
+          {
+            numAtoms: researchVqeNumAtoms,
+            coordsText: researchVqeCoordsText,
+            atomicNumbersText: researchVqeAtomicNumbersText,
+            energyCoeffsText: researchVqeEnergyCoeffsText,
+            ansatz: researchVqeAnsatz,
+            optimizer: researchVqeOptimizer,
+            shots: researchVqeShots,
+          },
+          researchModeLabel
+        );
+      case 'DFT':
+        return generateDiscoveryBundleDftGeneric(
+          scenarioObj,
+          DEFAULT_SOL_PARAMS,
+          {
+            functional: researchDftFunctional,
+            basisSet: researchDftBasisSet,
+            geometryText: researchDftGeometryText,
+            charge: researchDftCharge,
+            spin: researchDftSpin,
+          },
+          researchModeLabel
+        );
+      case 'MD':
+        return generateDiscoveryBundleMdGeneric(
+          scenarioObj,
+          DEFAULT_SOL_PARAMS,
+          {
+            numAtoms: researchMdNumAtoms,
+            temperatureK: researchMdTemperatureK,
+            timestepFs: researchMdTimestepFs,
+            steps: researchMdSteps,
+            coordsText: researchVqeCoordsText,
+            atomicNumbersText: researchVqeAtomicNumbersText,
+          },
+          researchModeLabel
+        );
+      case 'DP': {
+        let transitions: Array<{ state: number; action: number; reward: number; nextState: number }> | undefined;
+        if (researchDpCsvValidation?.valid && researchDpCsvText.trim()) {
+          const parsed = parseCsv(researchDpCsvText);
+          if (parsed.headers.length >= 4 && parsed.rows.length > 0) {
+            const list = parsed.rows
+              .map((row) => ({
+                state: Number(row[0]),
+                action: Number(row[1]),
+                reward: Number(row[2]),
+                nextState: Number(row[3]),
+              }))
+              .filter(
+                (t) =>
+                  Number.isFinite(t.state) &&
+                  Number.isFinite(t.action) &&
+                  Number.isFinite(t.reward) &&
+                  Number.isFinite(t.nextState)
+              );
+            if (list.length > 0) transitions = list;
+          }
+        }
+        return generateDiscoveryBundleDpGeneric(
+          scenarioObj,
+          DEFAULT_SOL_PARAMS,
+          {
+            horizonSteps: researchDpHorizonSteps,
+            stateSpaceSize: researchDpStateSpaceSize,
+            discountFactor: researchDpDiscountFactor,
+            transitions,
+          },
+          researchModeLabel
+        );
+      }
+      default:
+        return null;
+    }
+  };
 
   // Ripristino silenzioso parametri da localStorage, ma il wizard riparte sempre da Step 1 (Seleziona categoria)
   useEffect(() => {
@@ -3031,219 +3314,9 @@ export default function SendToDamaInterface({ onBack }: Props) {
           };
 
           const handleGenerateResearchCode = () => {
-            let discoveryBundle: GeneratedCodeBundle | null = null;
-            if (researchScenario.archetype === 'QML') {
-              const parsed = parseCsv(researchQmlCsvText);
-              const numericCols = parsed.headers.filter((h) => h !== researchQmlTargetCol);
-              const featuresMatrix = csvToNumberMatrix(parsed, numericCols);
-              const targetWeights = csvToNumberVector(parsed, researchQmlTargetCol);
-              discoveryBundle = generateDiscoveryBundleQmlKernel(
-                researchScenario as unknown as QuantumScenario,
-                DEFAULT_SOL_PARAMS,
-                {
-                  featuresMatrix,
-                  targetWeights,
-                  featureDimension: featuresMatrix[0]?.length ?? researchQmlFeatureDimension,
-                  reps: researchQmlReps,
-                  entanglement: researchQmlEntanglement,
-                  shots: researchQmlShots,
-                } as unknown as ValidatedStep1Data,
-                'emulator'
-              );
-            } else if (researchScenario.archetype === 'QUBO') {
-              const parsed = parseCsv(researchQuboCsvText);
-              const edges: Array<[number, number]> = [];
-              const weights: number[] = [];
-              parsed.rows.forEach((r) => {
-                const u = Number(r[parsed.headers.indexOf('u')]);
-                const v = Number(r[parsed.headers.indexOf('v')]);
-                const w = Number(r[parsed.headers.indexOf('w')]);
-                if (Number.isInteger(u) && Number.isInteger(v) && Number.isFinite(w)) {
-                  edges.push([u, v]);
-                  weights.push(w);
-                }
-              });
-              const numNodes = Math.max(
-                researchQuboNumNodes,
-                edges.length > 0 ? Math.max(...edges.flat()) + 1 : 0
-              );
-              discoveryBundle = generateDiscoveryBundleQuboGeneric(
-                researchScenario as unknown as QuantumScenario,
-                DEFAULT_SOL_PARAMS,
-                {
-                  numNodes,
-                  cardinality: researchQuboCardinality,
-                  edges,
-                  weights,
-                } as unknown as ValidatedStep1Data,
-                'emulator'
-              );
-                        } else if (researchScenario.archetype === 'funnel') {
-              const parsed = parseCsv(researchFunnelCsvText);
-              const candidates = parsed.rows
-                .map((r) => ({
-                  id: r[parsed.headers.indexOf('id')] ?? '',
-                  score: Number(r[parsed.headers.indexOf('score')]),
-                }))
-                .filter((c) => c.id && Number.isFinite(c.score));
-              discoveryBundle = generateDiscoveryBundleFunnelGeneric(
-                researchScenario as unknown as QuantumScenario,
-                DEFAULT_SOL_PARAMS,
-                {
-                  candidates,
-                  stages: researchFunnelStages,
-                  topK: researchFunnelTopK,
-                  threshold: researchFunnelThreshold,
-                } as unknown as ValidatedStep1Data,
-                'emulator'
-              );
-                        } else if (researchScenario.archetype === 'simulazione') {
-              const parsed = parseCsv(researchSimCsvText);
-              const series: Record<string, number> = {};
-              parsed.rows.forEach((r) => {
-                const t = Number(r[parsed.headers.indexOf('t')]);
-                const value = Number(r[parsed.headers.indexOf('value')]);
-                if (Number.isFinite(t) && Number.isFinite(value)) {
-                  series[`t_${t}`] = value;
-                }
-              });
-              discoveryBundle = generateDiscoveryBundleSimulazioneGeneric(
-                researchScenario as unknown as QuantumScenario,
-                DEFAULT_SOL_PARAMS,
-                {
-                  problemSize: researchSimProblemSize,
-                  cpuCores: researchSimCpuCores,
-                  maxIter: researchSimMaxIter,
-                  scenarioParams: series,
-                } as unknown as ValidatedStep1Data,
-                'emulator'
-              );
-
-
-                        } else if (researchScenario.archetype === 'ML') {
-              const parsed = parseCsv(researchMlCsvText);
-              const numericCols = parsed.headers.filter((h) => h !== 'target');
-              const featuresMatrix = csvToNumberMatrix(parsed, numericCols);
-              const targetWeights = csvToNumberVector(parsed, 'target');
-              discoveryBundle = generateDiscoveryBundleMlGeneric(
-                researchScenario as unknown as QuantumScenario,
-                DEFAULT_SOL_PARAMS,
-                {
-                  problemSize: featuresMatrix.length,
-                  modelType: researchMlModelType,
-                  trainSplit: researchMlTrainSplit,
-                  maxIter: researchMlMaxIter,
-                  nEstimators: researchMlNEstimators,
-                } as unknown as ValidatedStep1Data,
-                'emulator'
-              );
-            } else if (researchScenario.archetype === 'MILP') {
-              const lines = researchMilpText.trim().split(/\r?\n/).filter((l) => l.trim());
-              const objLine = lines.find((l) => /maximize|minimize/i.test(l)) ?? '';
-              const objMatch = objLine.match(/maximize\s+(.+)|minimize\s+(.+)/i);
-              const objectiveText = objMatch ? (objMatch[1] ?? objMatch[2] ?? '').trim() : '';
-              const constraintsStart = lines.findIndex((l) => /subject to|s\.t\.|constraints?/i.test(l));
-              const constraintsText = constraintsStart >= 0
-                ? lines.slice(constraintsStart + 1).join('; ')
-                : '';
-              discoveryBundle = generateDiscoveryBundleMilpGeneric(
-                researchScenario as unknown as QuantumScenario,
-                DEFAULT_SOL_PARAMS,
-                {
-                  numVariables: researchMilpNumVariables,
-                  constraintsText,
-                  objectiveText,
-                  timeLimit: researchMilpTimeLimit,
-                } as unknown as ValidatedStep1Data,
-                'emulator'
-              );
-            } else if (researchScenario.archetype === 'VQE') {
-              const lines = researchVqeText.trim().split(/\r?\n/).filter((l) => l.trim());
-              const numAtoms = Number(lines[0]) || researchVqeNumAtoms;
-              const coords: string[] = [];
-              const atomicNumbers: number[] = [];
-              const elementToZ: Record<string, number> = { H: 1, C: 6, N: 7, O: 8, F: 9, S: 16, P: 15 };
-              for (let i = 1; i <= numAtoms && i < lines.length; i++) {
-                const parts = lines[i].trim().split(/\s+/);
-                const el = parts[0] ?? 'H';
-                const x = Number(parts[1] ?? 0);
-                const y = Number(parts[2] ?? 0);
-                const z = Number(parts[3] ?? 0);
-                coords.push(`${i - 1}: ${x}, ${y}, ${z}`);
-                atomicNumbers.push(elementToZ[el] ?? 1);
-              }
-              discoveryBundle = generateDiscoveryBundleVqeGeneric(
-                researchScenario as unknown as QuantumScenario,
-                DEFAULT_SOL_PARAMS,
-                {
-                  numAtoms,
-                  coordsText: coords.join('; '),
-                  atomicNumbersText: atomicNumbers.join(', '),
-                  energyCoeffsText: researchVqeEnergyCoeffsText,
-                  ansatz: researchVqeAnsatz,
-                  optimizer: researchVqeOptimizer,
-                  shots: researchVqeShots,
-                } as unknown as ValidatedStep1Data,
-                'emulator'
-              );
-            } else if (researchScenario.archetype === 'DFT') {
-              const geometryText = researchDftText.trim().split(/\r?\n/).filter((l) => l.trim()).join('; ');
-              discoveryBundle = generateDiscoveryBundleDftGeneric(
-                researchScenario as unknown as QuantumScenario,
-                DEFAULT_SOL_PARAMS,
-                {
-                  functional: researchDftFunctional,
-                  basisSet: researchDftBasisSet,
-                  geometryText,
-                  charge: researchDftCharge,
-                  spin: researchDftSpin,
-                } as unknown as ValidatedStep1Data,
-                'emulator'
-              );
-            } else if (researchScenario.archetype === 'MD') {
-              const lines = researchMdText.trim().split(/\r?\n/).filter((l) => l.trim());
-              const numAtoms = Number(lines[0]) || researchMdNumAtoms;
-              discoveryBundle = generateDiscoveryBundleMdGeneric(
-                researchScenario as unknown as QuantumScenario,
-                DEFAULT_SOL_PARAMS,
-                {
-                  numAtoms,
-                  temperatureK: researchMdTemperatureK,
-                  timestepFs: researchMdTimestepFs,
-                  steps: researchMdSteps,
-                } as unknown as ValidatedStep1Data,
-                'emulator'
-              );
-                        } else if (researchScenario.archetype === 'DP') {
-              const parsed = parseCsv(researchDpCsvText);
-              const transitions = parsed.rows
-                .map((r) => ({
-                  state: Number(r[parsed.headers.indexOf('state')]),
-                  action: Number(r[parsed.headers.indexOf('action')]),
-                  reward: Number(r[parsed.headers.indexOf('reward')]),
-                  nextState: Number(r[parsed.headers.indexOf('next_state')]),
-                }))
-                .filter((t) => Number.isFinite(t.state) && Number.isFinite(t.action) && Number.isFinite(t.reward) && Number.isFinite(t.nextState));
-              const stateSpaceSize = Math.max(
-                researchDpStateSpaceSize,
-                transitions.length > 0
-                  ? Math.max(...transitions.map((t) => Math.max(t.state, t.nextState))) + 1
-                  : 0
-              );
-              discoveryBundle = generateDiscoveryBundleDpGeneric(
-                researchScenario as unknown as QuantumScenario,
-                DEFAULT_SOL_PARAMS,
-                {
-                  horizonSteps: researchDpHorizonSteps,
-                  stateSpaceSize,
-                  discountFactor: researchDpDiscountFactor,
-                  transitions,
-                } as unknown as ValidatedStep1Data,
-                'emulator'
-              );
-            }
-            if (discoveryBundle) {
-              setResearchGeneratedCode(discoveryBundle);
+            const bundle = generateResearchBundle(null);
+            if (bundle) {
+              setResearchGeneratedCode(bundle);
               setCopiedTarget(null);
             }
           };
@@ -3392,6 +3465,26 @@ export default function SendToDamaInterface({ onBack }: Props) {
                     </span>
                   </div>
 
+                  {(() => {
+  const combo = getComboById(
+    researchScenario.archetype,
+    researchComboId ?? getDefaultComboId(researchScenario.archetype)
+  );
+  if (!combo) return null;
+  return (
+    <div
+      id="research-generated-libreria-label"
+      className="text-xs font-mono text-slate-400 px-4 py-2 rounded-lg border border-slate-800 bg-[#080B12]"
+    >
+      <span className="text-slate-500">Libreria:</span>{' '}
+      <span className="text-purple-300">{combo.label}</span>
+      {' · '}
+      <span className="text-slate-500">{combo.requirements}</span>
+    </div>
+  );
+})()}
+                  
+
                   {/* Riepilogo verifiche */}
                   <div
                     id="research-pre-submit-checklist"
@@ -3467,6 +3560,27 @@ export default function SendToDamaInterface({ onBack }: Props) {
                       <Download className="w-4 h-4" />
                       <span>{pick10(CW_I18N.dlSlurmBtn, language)}</span>
                     </button>
+                                        <button
+                      id="research-generate-alt-code-btn"
+                      type="button"
+                      onClick={() => {
+                        console.log('=== CLICK GENERA ALTRO CODICE ===');
+                        console.log('researchScenario:', researchScenario?.id);
+                        console.log('researchComboId:', researchComboId);
+                        const defaultId = getDefaultComboId(researchScenario.archetype);
+                        console.log('defaultId:', defaultId);
+                        setResearchComboId(defaultId);
+                        const bundle = generateResearchBundle(defaultId);
+                        console.log('bundle:', bundle ? 'OK' : 'NULL');
+                        setComboModalCode(bundle);
+                        setIsComboModalOpen(true);
+                        console.log('setIsComboModalOpen(true) chiamato');
+                      }}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-purple-500/40 hover:border-purple-400 bg-purple-950/30 hover:bg-purple-950/50 text-sm font-medium text-purple-200 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <Sparkles className="w-4 h-4" />
+                      <span>Genera altro codice</span>
+                    </button>
                   </div>
 
                   {/* File 1: Script Python */}
@@ -3532,7 +3646,7 @@ export default function SendToDamaInterface({ onBack }: Props) {
           );
         })()}
 
-          {/* Navigazione */}
+                    {/* Navigazione */}
 
           <div className="mt-7 pt-5 border-t border-slate-800 flex items-center justify-between">
             <button
@@ -3576,6 +3690,133 @@ export default function SendToDamaInterface({ onBack }: Props) {
             )}
           </div>
         </section>
+
+        {/* MODALE COMBO — Genera codice con un'altra libreria */}
+        {isComboModalOpen && researchScenario && (() => {
+          const combos = getCombosForArchetype(researchScenario.archetype);
+          const currentCombo = getComboById(researchScenario.archetype, researchComboId);
+
+          return (
+            <div
+              id="research-combo-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="research-combo-modal-title"
+              className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+            >
+              <div className="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-xl border border-slate-700 bg-[#0B0F17] p-5 sm:p-6 shadow-2xl space-y-4">
+                <div className="flex items-start justify-between gap-3">
+                  <h3
+                    id="research-combo-modal-title"
+                    className="text-base sm:text-lg font-display font-semibold text-white"
+                  >
+                    Genera codice con un'altra libreria
+                  </h3>
+                  <button
+                    type="button"
+                    aria-label="Chiudi"
+                    onClick={() => setIsComboModalOpen(false)}
+                    className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-xs font-mono text-slate-400" htmlFor="research-combo-select">
+                    Libreria / combo
+                  </label>
+                  <select
+                    id="research-combo-select"
+                    value={researchComboId ?? ''}
+                    onChange={(e) => {
+                      const newId = e.target.value;
+                      setResearchComboId(newId);
+                      const bundle = generateResearchBundle(newId);
+                      setComboModalCode(bundle);
+                    }}
+                    className="w-full bg-[#070A10] border border-slate-700 hover:border-slate-500 focus:border-purple-400 rounded-lg px-3 py-2 text-sm font-mono text-white focus:outline-none cursor-pointer"
+                  >
+                    {combos.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                  {currentCombo && (
+                    <div className="text-[11px] font-mono text-slate-500">
+                      {currentCombo.requirements}
+                    </div>
+                  )}
+                </div>
+
+                {comboModalCode && (
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleCopyCode(comboModalCode.pythonCode, 'python')}
+                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-purple-400 hover:bg-purple-300 text-slate-950 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        {copiedTarget === 'python' ? (
+                          <>
+                            <Check className="w-3.5 h-3.5" />
+                            <span>{pick10(CW_I18N.copiedPyBtn, language)}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>{pick10(CW_I18N.copyPyBtn, language)}</span>
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadTextFile(comboModalCode.pythonFilename, comboModalCode.pythonCode)
+                        }
+                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-900 hover:bg-slate-800 text-xs font-medium text-white transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>{pick10(CW_I18N.dlPyBtn, language)}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadTextFile(comboModalCode.slurmFilename, comboModalCode.slurmScript)
+                        }
+                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-900 hover:bg-slate-800 text-xs font-medium text-white transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>{pick10(CW_I18N.dlSlurmBtn, language)}</span>
+                      </button>
+                    </div>
+
+                    <div className="rounded-xl border border-slate-800 bg-[#06080D] overflow-hidden">
+                      <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-800 bg-slate-900/60 text-xs font-mono text-slate-300">
+                        <span className="flex items-center gap-2">
+                          <FileCode2 className="w-3.5 h-3.5 text-slate-400" />
+                          <span>{comboModalCode.pythonFilename}</span>
+                        </span>
+                      </div>
+                      <pre
+                        id="research-combo-modal-python-code"
+                        className="p-4 text-xs font-mono text-slate-100 overflow-x-auto max-h-[400px] overflow-y-auto leading-relaxed"
+                      >
+                        <code>{comboModalCode.pythonCode}</code>
+                      </pre>
+                    </div>
+
+                    <div className="flex items-start gap-3 p-3.5 rounded-xl border border-amber-500/35 bg-amber-950/20 text-amber-100">
+                      <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+                      <p className="text-xs leading-relaxed">{comboModalCode.warningMessage}</p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })()}
         </div>
       </div>
     );
